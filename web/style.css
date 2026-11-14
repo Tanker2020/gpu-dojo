@@ -96,7 +96,7 @@ ul.plain { padding-left: 1.1em; margin: .3em 0; } ul.plain li { margin: .35em 0;
 .badge.tried { color: var(--amber); border-color: rgba(214,160,42,.5); }
 
 /* ---- puzzle layout */
-.pz { height: 100%; display: flex; position: relative; }
+div.pz { height: 100%; display: flex; position: relative; }
 .sb-toggle { position: absolute; z-index: 5; left: 6px; bottom: 6px; width: 30px; height: 30px; border-radius: 6px; border: 1px solid var(--border2); background: var(--panel2); color: var(--muted); cursor: pointer; }
 .sb-toggle:hover { color: var(--text); border-color: var(--accent); }
 .sidebar { width: 236px; flex: none; overflow-y: auto; background: var(--panel); border-right: 1px solid var(--border); padding: 10px 8px 46px; }
@@ -128,7 +128,7 @@ ul.plain { padding-left: 1.1em; margin: .3em 0; } ul.plain li { margin: .35em 0;
 
 @media (max-width: 899px) {
   body { overflow: auto; } #view.puzzle { overflow: visible; } #view { overflow: visible; }
-  .pz { display: block; height: auto; }
+  div.pz { display: block; height: auto; }
   .sidebar { width: auto; max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
   .sb-toggle { position: static; margin: 6px; }
   .pz-main { display: block; }
@@ -277,6 +277,35 @@ table.grid.small td { background: var(--bg); }
 .pz-gutter { width: 14px; }
 .pz-mark { color: var(--red); font-size: 12px; cursor: help; padding-left: 2px; } .pz-mark.warn { color: var(--amber); font-weight: 700; }
 .pz-line-err { background: rgba(248,81,73,.16) !important; } .pz-line-warn { background: rgba(214,160,42,.14) !important; }
+
+/* ---- autocomplete popup (show-hint).  The vendor CSS loads after this file, so use the `.pz` theme
+   class to win the cascade without !important. */
+.CodeMirror-hints.pz { z-index: 40; background: var(--panel); color: var(--text); border: 1px solid var(--border2); border-radius: 8px; box-shadow: 0 10px 30px -10px rgba(0,0,0,.55); font: 12.5px/1.45 var(--mono); max-height: 21em; max-width: min(680px, calc(100vw - 16px)); overflow-x: hidden; padding: 4px; }
+.CodeMirror-hints.pz .CodeMirror-hint { display: flex; align-items: baseline; gap: 10px; padding: 3px 8px; border-radius: 5px; color: var(--text); white-space: nowrap; }
+.CodeMirror-hints.pz li.CodeMirror-hint-active { background: var(--accent-bg) !important; color: var(--strong) !important; box-shadow: inset 2px 0 0 var(--accent); }
+.pz-hint-name { color: var(--code-text); }
+.pz-hint-meta { color: var(--muted); font-size: 11.5px; min-width: 0; max-width: 42ch; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 520px) {
+  .CodeMirror-hints.pz { max-width: calc(100vw - 16px); font-size: 12px; }
+  .pz-hint-meta { max-width: 15ch; }
+}
+/* ---- live lint (CodeMirror lint addon + status bar) */
+.CodeMirror-lint-markers { width: 15px; }
+.CodeMirror-lint-tooltip, .CodeMirror-lint-tooltip.cm-s-pz { background: var(--panel); color: var(--text); border: 1px solid var(--border2); border-radius: 8px; box-shadow: 0 10px 30px -12px rgba(0,0,0,.6); font: 12.5px/1.45 var(--sans); padding: 7px 10px; max-width: min(580px, calc(100vw - 24px)); }
+.CodeMirror-lint-tooltip .CodeMirror-lint-message { padding-left: 18px; }
+.CodeMirror-lint-line-error { background: var(--red-bg) !important; }
+.CodeMirror-lint-line-warning { background: var(--amber-bg) !important; }
+.lint-bar { position: absolute; right: 10px; bottom: 8px; z-index: 8; display: flex; align-items: center; gap: 6px; max-width: calc(100% - 20px); pointer-events: none; }
+.lint-bar > * { pointer-events: auto; }
+.lint-status { background: var(--panel); border: 1px solid var(--border); border-radius: 11px; padding: 1px 8px; font: 11.5px/1.5 var(--sans); color: var(--muted); opacity: .94; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 62vw; }
+.lint-status.err { color: var(--red); border-color: rgba(248,81,73,.5); }
+.lint-status.warn { color: var(--amber); border-color: rgba(214,160,42,.5); }
+.lint-status.ok { color: var(--muted); }
+.lint-toggle { padding: 1px 7px; font-size: 11px; background: var(--panel); opacity: .94; }
+@media (max-width: 520px) {
+  .lint-status { white-space: normal; text-align: right; line-height: 1.25; max-width: 52vw; }
+  .lint-toggle { font-size: 10.5px; padding: 1px 6px; }
+}
 
 .ta-editor { position: absolute; inset: 0; display: flex; background: var(--code-bg); font: 13.5px/var(--lh) var(--mono); }
 .ta-gutter { flex: none; width: 3.6em; overflow: hidden; background: var(--code-gutter); border-right: 1px solid var(--border); color: var(--code-dim); padding-top: 4px; }

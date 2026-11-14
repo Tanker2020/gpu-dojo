@@ -149,3 +149,11 @@ This is a **learning tool, not a sandbox**. It protects you from mistakes, not f
 | `puzzles/`, `puzzles_triton/` | one folder per puzzle |
 | `arena/problems/` | one folder per problem: `meta.json`, `description.md`, `editorial.md`, `reference.h`, `cuda/`, `triton/` |
 | `tests/` | unit tests (no GPU) and browser tests |
+
+The editor's autocomplete (`web/editor.js`) merges document words, the generated static dictionary
+`web/hints_data.js` (Triton names/docstrings from the installed triton, curated CUDA keywords/intrinsics/runtime/WMMA,
+Python keywords/builtins) and per-page context names. Live checks use the standard CodeMirror lint addon and
+`POST /api/lint`, implemented by `checker/live_lint.py`: Triton reuses `checker/triton_rules.py` plus a `symtable`
+undefined-name pass; CUDA reuses the puzzle regex rules / `arena_engine.languages.cuda_rules` and an `nvcc -ptx`
+compile check with the judge's flags and include paths. Compile results are cached under `build/live-lint/` and are
+skipped while `runner.GPU_LOCK` is held, so a timing run never shares the machine with a lint compiler.

@@ -42,6 +42,12 @@ press **Run** (Ctrl/Cmd+Enter). Your code autosaves to `workspace/`. Use `--port
 listens (`python3 pz.py serve --port 9000`). The server has no authentication and compiles and runs the code it
 receives, so keep it on `127.0.0.1`.
 
+The editor autocompletes document words, a generated Triton/CUDA dictionary (`web/hints_data.js`) and the current
+problem's names (Ctrl-Space opens it manually), and shows live checks from `POST /api/lint`: Triton syntax/rules and
+undefined-name warnings on every pause, plus an nvcc compile check for CUDA after a short idle. The compile check never
+runs on the GPU, reuses its own cache under `build/live-lint/`, and is skipped while a judge run is in progress; the
+small **Compile check** toggle next to the status text turns it off and leaves the static checks on.
+
 `python3 pz.py doctor` tells you what this machine can run (CUDA, Triton, Metal) and how to fix what is missing.
 
 ## Command line

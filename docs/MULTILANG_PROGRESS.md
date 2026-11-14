@@ -1563,3 +1563,48 @@ exit 0; `pz.py arena verify --lang triton` -> `OK 12 BAD 0 SKIP 3 MISSING 85`,
 exit 0; `pz.py verify --track triton` -> 16 OK, exit 0; 24 A1.3 wrong variants
 -> 24/24 non-Accepted; `correct_torch_device_031.py` -> Accepted. No server or
 Chrome was started.
+
+
+## Editor: autocomplete and live lint (2026-11-14)
+
+Built in the shared CodeMirror adapter (`web/editor.js`) and a new lint backend:
+
+- **Autocomplete** (`show-hint`): merges words already in the document, a generated dictionary
+  (`web/hints_data.js`, from `checker/gen_hints.py` run with the Triton venv), and page context names
+  (puzzle `#define`s / Triton test constants, arena `solve()` parameters). Prefix matches rank before
+  case-insensitive substrings; at most 30 items; each item shows the name plus a dimmed signature/first
+  docstring line. It opens after two word characters and after `.`/`::`, Ctrl-Space opens it manually,
+  Tab/Enter accept only while it is open, Esc closes it. Closebrackets and Ctrl-/ (Cmd-/) comment
+  toggling are enabled. The popup is themed in light/dark and fits 360 px.
+- **Hint data**: 362 Triton entries (153 public `triton.language` names from installed triton 3.9.0 with
+  signatures/docstrings, `triton.jit/cdiv/next_power_of_2/Config/autotune`, 29 torch/Tensor
+  allocation/query names, Python keywords/builtins) and 215 CUDA entries (C++ keywords/types, CUDA
+  qualifiers, built-ins, warp/atomic/math intrinsics, runtime API, vector types and WMMA). Context names:
+  11 constants from 9 CUDA puzzle `test.cu` files and 11 constants from 7 Triton puzzle `test.py` files.
+- **Live lint** (`POST /api/lint`, `checker/live_lint.py`): returns diagnostics in the user's line
+  numbers. Triton does a `compile()` syntax check, reuses the judge's puzzle/arena AST rules from
+  `checker/triton_rules.py`, and adds a `symtable`/builtins undefined-name warning. CUDA reuses the
+  puzzle regex rules / `arena_engine.languages.cuda_rules` on every pause and runs an `nvcc -ptx`
+  compile-only check (same flags/includes as the judge, no link, no GPU) after the client's 1 s
+  additional idle. Results are cached by code+context under `build/live-lint/` (64-entry pruning), one
+  nvcc job at a time (a newer request supersedes a queued older one), 20 s cap. While
+  `runner.GPU_LOCK` is held the nvcc part is skipped with `compile_skipped: "busy"`; the CodeMirror
+  lint addon shows squiggles, its own gutter, tooltips and a status line ("checking…", "N problems",
+  “compile check skipped while a run is in progress”). The **Compile check** toggle turns nvcc checks
+  off but leaves static checks on; stale responses are discarded.
+
+Typical latency: Triton lint median 3.5 ms (p95 3.6 ms); a cache-miss nvcc check ~340 ms, a cache hit
+~1 ms.
+
+False-positive sweep: all 23 CUDA puzzle solutions, all 16 Triton puzzle solutions, all 120 arena
+`cuda/solution.cu` and all 12 arena `triton/solution.py` (171 files) produced **zero error
+diagnostics**. One nvcc warning remains in arena `e2e-vector-add` (“variable `err` was set but never
+used”), classified as a warning, not an error.
+
+Checks: `python3 -m unittest discover -s tests` -> 137 tests OK, exit 0 (includes the lint API and the
+sweep); `tests/browser_editor.py` -> 22 checks, 0 failed, exit 0; `tests/browser_arena.py` -> 109
+checks, 0 failed; `tests/browser_lessons.py --skip-runs` -> 14184 checks, 0 failed;
+`pz.py verify --track triton 1` and `pz.py verify 1` -> exit 0 each. Screenshots in
+`$S/shots_editor/` (`editor_hints_{1280,360}_{dark,light}.png`,
+`editor_lint_{1280,360}_{dark,light}.png`, plus focused popup/marker shots). No server or Chrome was
+left running.

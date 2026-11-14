@@ -127,7 +127,11 @@ function buildArenaPage(data) {
 
   A.mountEditor = () => {
     A.editor = createEditor(editorHost, A.codes[A.lang], {
-      run: () => arenaExecute(A, 'submit'), quote: () => arenaExecute(A, 'run'), save: () => saveArena(A, true) }, langMode(A, A.lang));
+      run: () => arenaExecute(A, 'submit'), quote: () => arenaExecute(A, 'run'), save: () => saveArena(A, true) }, langMode(A, A.lang), {
+      getLang: () => A.lang,
+      lint: { kind: 'arena', id: data.slug },
+      names: (data.params || []).map(p => ({ name: p.name, sig: p.type + (p.role === 'out' ? ' (out)' : '') })),
+    });
     A.editor.onChange(() => { if (A.loading) return; A.editor.clearMarks(); scheduleArenaSave(A); });
     A.loading = false;
     A.updateLangNote();

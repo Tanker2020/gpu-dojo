@@ -285,7 +285,11 @@ function buildPuzzlePage(data) {
   setupDividers(P);
 
   P.mountEditor = () => {
-    P.editor = createEditor(editorHost, data.code, { run: () => runCode(P), save: () => saveNow(P, true) }, data.editor_mode);
+    P.editor = createEditor(editorHost, data.code, { run: () => runCode(P), save: () => saveNow(P, true) }, data.editor_mode, {
+      lang: track,
+      lint: { kind: 'puzzle', id: data.id, track },
+      names: editorContextNames(track, data.id),
+    });
     P.editor.onChange(() => { if (P.loading) return; P.editor.clearMarks(); scheduleSave(P); });
     P.loading = false;
     if (window.ResizeObserver) new ResizeObserver(() => P.editor && P.editor.refresh()).observe(editorHost);

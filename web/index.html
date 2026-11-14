@@ -11,6 +11,8 @@
 <link rel="stylesheet" href="viz/viz.css">
 <!-- CodeMirror 5.65.16 (MIT), vendored in vendor/codemirror/ so the app works offline. If it fails to load, editor.js falls back to a textarea. -->
 <link rel="stylesheet" href="vendor/codemirror/codemirror.min.css">
+<link rel="stylesheet" href="vendor/codemirror/addon/hint/show-hint.min.css">
+<link rel="stylesheet" href="vendor/codemirror/addon/lint/lint.min.css">
 </head>
 <body>
 <header id="topbar">
@@ -31,6 +33,10 @@
 <script src="vendor/codemirror/mode/clike.min.js"></script>
 <script src="vendor/codemirror/mode/python.min.js"></script>
 <script src="vendor/codemirror/addon/edit/matchbrackets.min.js"></script>
+<script src="vendor/codemirror/addon/edit/closebrackets.min.js"></script>
+<script src="vendor/codemirror/addon/comment/comment.min.js"></script>
+<script src="vendor/codemirror/addon/hint/show-hint.min.js"></script>
+<script src="vendor/codemirror/addon/lint/lint.min.js"></script>
 <script src="config.js"></script>
 <script src="util.js"></script>
 <script src="system.js"></script>
@@ -51,6 +57,7 @@
 <script src="viz/fragment_layout.js"></script>
 <script src="viz/chart_measured.js"></script>
 <script src="viz/demo.js"></script>
+<script src="hints_data.js"></script>
 <script src="editor.js"></script>
 <script src="results.js"></script>
 <script src="arena_data.js"></script>
