@@ -1888,3 +1888,59 @@ The “full but still MISSING” example moved from `073-moe-topk-gating` to `09
 - `python3 tests/browser_arena.py --port 8150 --cdp-port 9360 --shots $S/shots_b4` -> 0 failed,
   exit 0.
 - No own server or Chrome left running.
+
+
+## Phase A2 batch 5 (2026-11-14)
+
+The hardest-problem batch is complete. The Triton track is now **97 OK / 0 BAD / 3 SKIP / 0
+MISSING**.
+
+### Batch 5 results
+
+| id | slug | status | perf | sol r1/r2 | naive r1/r2 | ratio r1/r2 | note |
+|---|---|---|---|---|---|---|---|
+| 093 | fused-linear-cross-entropy | full | true | gold/gold | bronze/bronze | 2.00/1.98 | online LSE over class tiles, no N x C |
+| 094 | layernorm-backward | full | true | gold/gold | very slow/very slow | 12.41/12.41 | two-pass row stats, fp64 column atomics |
+| 095 | attention-backward | full | true | gold/gold | bronze/bronze | 1.78/1.77 | four-pass FlashAttention-2 backward |
+| 096 | top-p-sampling | adapted | true | gold/gold | very slow/very slow | 50.3/50.4 | exact integer mass bisection |
+| 097 | non-max-suppression | adapted | true | gold/gold | slow/slow | 3.02/3.02 | bitonic visit order + vectorized greedy |
+| 098 | selective-scan | full | true | gold/gold | slow/slow | 3.84/3.86 | one vector state per (batch, channel) |
+| 100 | transformer-block | full | true | gold/gold | bronze/bronze | 1.73/1.75 | LN/QKV/flash attention/MLP, fused epilogues |
+
+Every perf-true naive is a lower tier on both runs and at least **0.13** from any tier boundary
+(100 at 1.73/1.75, bronze; 095 at 1.78/1.77, bronze).
+
+### Triage changes
+
+- No status changes. `096-top-p-sampling` and `097-non-max-suppression` gained the required
+  learner-facing notes; all seven problems rank performance.
+
+### Tests
+
+`tests/test_arena_verify.py` now has `BATCH5` alongside `BATCH1`–`BATCH4` (97 verified, 0 missing).
+With no real missing problem left, the missing path is covered by a temporary `Problem` built from a
+copied `meta.json` with no `triton/` directory (triage plus the `cmd_arena_verify` MISSING/`--strict`
+exit codes), and `tests/test_tracks_api.py` exercises the missing `available=false` payload through a
+fake Problem and `arena_api.problem_payload`. The browser test keeps the disabled `none`-problem
+check on `int8-gemm` and now checks that `layernorm-backward` is enabled; the missing-specific UI
+state was dropped because no real target remains. `tests/test_live_lint.py` expects 97 arena Triton
+solutions.
+
+### Checks
+
+- `python3 -m unittest discover -s tests` -> 138 tests OK, exit 0.
+- `python3 pz.py arena verify --lang triton <batch-5 ids>` (twice) -> 7 OK / 0 BAD both runs,
+  exit 0; tiers and ratios above.
+- `python3 pz.py arena verify --lang triton` -> `OK 97  BAD 0  SKIP 3  MISSING 0`, exit 0.
+- `python3 pz.py arena verify --lang triton --strict` -> exit 0.
+- `python3 $S/compare_cuda.py` -> 100 checked, 0 mismatches, exit 0.
+- `python3 tests/browser_arena.py --port 8150 --cdp-port 9360 --shots $S/shots_b5` -> 128 checks,
+  0 failed, exit 0.
+- No own server or Chrome left running.
+
+### A2 final verification (orchestrator, 2026-11-14)
+- `arena verify --lang all --strict`, two runs: **OK 217, BAD 0, SKIP 3, MISSING 0**, exit 0 both times
+  (120 CUDA + 97 Triton; 091/092/099 are CUDA-only by design). Triton tiers identical on both runs.
+- Open item (pre-existing CUDA naives, not A2 work): two CUDA naive ratios sit on a tier limit and flipped tier
+  between runs: 034 row-argmax (2.49x vs 2.50x, bronze/slow) and 066 dequantize-int4 (4.99x vs 5.01x, slow/very
+  slow). Verify still passes (naive below gold); fix the margin in phase Z.

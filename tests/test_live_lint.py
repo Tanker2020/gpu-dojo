@@ -154,7 +154,7 @@ class FalsePositiveSweep(unittest.TestCase):
         arena_triton = sorted(p.parent / "triton" / "solution.py" for p in (ROOT / "arena/problems").glob("*/meta.json")
                               if (p.parent / "triton" / "solution.py").is_file())
         self.assertEqual((len(puzzle_cuda), len(puzzle_triton), len(arena_cuda), len(arena_triton)),
-                         (23, 16, 120, 90))
+                         (23, 16, 120, 97))
         bad, warnings = [], []
         for f in puzzle_cuda:
             r = live_lint.lint({"kind": "puzzle", "id": f.parent.name, "track": "cuda", "code": f.read_text()})

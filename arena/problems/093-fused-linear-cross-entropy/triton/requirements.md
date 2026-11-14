@@ -1,0 +1,6 @@
+- `X` is `(N, D)` float32 and `W` is `(C, D)` float32 row-major (one row per class); neither may be modified. `labels` is `(N,)` int32 with `0 <= labels[i] < C`. `loss` is one float32 and starts uninitialized.
+- `loss = mean_i ( logsumexp_c(X[i]·W[c]) - X[i]·W[labels[i]] )`; write exactly `loss[0]`.
+- The `N x C` logits matrix must not be materialized: the largest test would need about 17 GB. Tile classes and keep a max-subtracted online `(m, s)` per row.
+- Logits reach several hundred in magnitude, so subtract the running maximum before `exp`. `C` may be 1 (loss 0), labels may be class 0 or `C-1`, and `C` need not be a multiple of the tile.
+- `D` may be 1 or not a multiple of 4; pad the dot's K dimension to at least 16 and mask the tail.
+- Compared with atol 2e-3 and rtol 2e-4 against a double-precision reference.

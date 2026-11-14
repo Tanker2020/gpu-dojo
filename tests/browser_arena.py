@@ -170,12 +170,13 @@ class Run:
         self.check("C++ linkage" in cuda_desc, "CUDA requirements did not come back")
         self.errors("language switch")
 
-        # coming soon / CUDA-only options are visible but disabled
+        # CUDA-only options stay visible but disabled. There is no real
+        # "missing Triton files" problem left after batch 5, so that specific
+        # UI state is covered by the fake-Problem API/unit tests instead.
         self.open("#/arena/layernorm-backward", 1280, "dark")
         L = {x["value"]: x for x in self.langs()}
-        self.check("triton" in L and L["triton"]["disabled"], "layernorm-backward: missing Triton files are not disabled")
-        self.check("coming soon" in L["triton"]["text"], "layernorm-backward: missing Triton files do not say coming soon")
-        self.check(bool(L["triton"]["title"]), "layernorm-backward: the disabled Triton option has no reason in its title")
+        self.check("triton" in L and not L["triton"]["disabled"], "layernorm-backward: Triton files should now be available")
+        self.check("coming soon" not in L["triton"]["text"], "layernorm-backward: Triton still says coming soon")
         self.open("#/arena/int8-gemm", 1280, "dark")
         L = {x["value"]: x for x in self.langs()}
         self.check("triton" in L and L["triton"]["disabled"], "int8-gemm: Triton none is not disabled")
@@ -188,7 +189,7 @@ class Run:
         badges = self.c.eval("(document.querySelector('.prow[data-slug=vector-add]') || {querySelectorAll: () => []}).querySelectorAll('.lang-badge.solved').length")
         self.check(badges == 2, f"vector-add shows {badges} per-language solved badges, expected 2")
         sax = self.c.eval("[...document.querySelector('.prow[data-slug=layernorm-backward]').querySelectorAll('.lang-badge')].map(e => e.textContent)")
-        self.check(any("CUDA" in x for x in sax) and any("soon" in x for x in sax), f"layernorm-backward badges are {sax}")
+        self.check(any("Triton" in x for x in sax) and not any("soon" in x for x in sax), f"layernorm-backward badges are {sax}")
         none_badges = self.c.eval("[...document.querySelector('.prow[data-slug=int8-gemm]').querySelectorAll('.lang-badge')].map(e => e.textContent)")
         self.check(not any("Triton" in x for x in none_badges), f"int8-gemm should have no Triton badge: {none_badges}")
         self.c.eval("(() => { const s = [...document.querySelectorAll('.ar-select')].find(x => x.getAttribute('aria-label') === 'Language'); s.value = 'triton'; s.dispatchEvent(new Event('change')); })()", False)

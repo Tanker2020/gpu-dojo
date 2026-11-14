@@ -1,0 +1,5 @@
+- `dy` and `x` are `(N, D)` float32 and `gamma` is `(D,)`; none may be modified. `dx` `(N, D)`, `dgamma` `(D,)` and `dbeta` `(D,)` start uninitialized and every element must be written.
+- Use the biased row variance `var = mean_j((x_j - mean)^2)` and `rstd = 1/sqrt(var + eps)`; recompute the mean/variance yourself. A large mean with a small spread must not be differenced as `E[x^2] - mean^2` (use two passes), and variance 0 rows must keep `rstd` finite (`xhat` becomes 0).
+- `dx = rstd * (g - mean_j(g) - xhat * mean_j(g*xhat))` with `g = dy * gamma`; `dgamma = sum_i dy_i*xhat_i` and `dbeta = sum_i dy_i` reduce over all rows into `D` outputs.
+- `N` can be 1,000,000 and `N*D` up to 150,000,000; `D` up to 4,096 and is not always a multiple of the tile. `dgamma`/`dbeta` need every one of the `D` entries even when `N = 1`.
+- Compared with atol 5e-3 and rtol 1e-3, independently for `dx`, `dgamma` and `dbeta`.

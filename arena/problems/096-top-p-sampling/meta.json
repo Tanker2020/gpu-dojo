@@ -1,608 +1,616 @@
 {
- "id": 96,
- "slug": "top-p-sampling",
- "title": "Top-p Sampling",
- "difficulty": "Hard",
- "tags": [
-  "selection",
-  "sorting",
-  "reduction",
-  "llm",
-  "histogram",
-  "shared-memory",
-  "memory-bound"
- ],
- "learn": [
-  "p17_warp_sum",
-  "p21_histogram"
- ],
- "similar": [
-  "top-k",
-  "moe-topk-gating",
-  "radix-sort",
-  "histogram"
- ],
- "inspired_by": "LeetGPU",
- "perf": true,
- "hints": [
-  "The rule is stated in exact integer arithmetic on purpose: weights are integers and every threshold is an exact integer or a dyadic fraction, so the answer does not depend on the order in which you add things up. Read it twice: the nucleus is the shortest prefix of the sorted order whose mass is >= p * total (the token that crosses is included), and the sample is the first prefix whose mass is STRICTLY greater than u * (nucleus mass). Check Example 2 by hand: it sits exactly on a boundary.",
-  "The direct solution sorts every row (a segmented sort of V weights, key = weight descending then index ascending), takes a prefix sum, and finds the two crossing points by search. It is correct but a full sort per row is far more work than the question needs: you only need to locate one position in the sorted order, twice.",
-  "Locate it without sorting. Tokens with the same weight form a group, and in the sorted order the groups appear from the largest weight to the smallest. The crossing lies in one group with weight t*; everything with a larger weight is entirely before it (mass A). So you need (t*, A), and then the j-th token of weight t* in INDEX order, where j = ceil((tau - A) / t*). A bisection on the value t takes 17 passes over the row; a radix select takes 3 (6 bits of the weight at a time, with a histogram of mass per digit).",
-  "Do it twice: first for tau1 = ceil(p * S) (this gives the nucleus mass), then for tau2 = floor(u * nucleus mass) + 1 (strictly greater than u * mass, for an integer sum). One block per row is natural: V can be 100,000 and the row is read several times, so the passes after the first are served from L2. Avoid contention on a single shared-memory address in the histogram: most weights are 0, so skip them, and keep a private histogram per warp."
- ],
- "params": [
-  {
-   "name": "w",
-   "type": "float",
-   "role": "in",
-   "size": "B*V",
-   "shape": [
-    "B",
-    "V"
-   ],
-   "gen": {
-    "kind": "custom",
-    "name": "topp_mixed"
-   }
+  "id": 96,
+  "slug": "top-p-sampling",
+  "title": "Top-p Sampling",
+  "difficulty": "Hard",
+  "tags": [
+    "selection",
+    "sorting",
+    "reduction",
+    "llm",
+    "histogram",
+    "shared-memory",
+    "memory-bound"
+  ],
+  "learn": [
+    "p17_warp_sum",
+    "p21_histogram"
+  ],
+  "similar": [
+    "top-k",
+    "moe-topk-gating",
+    "radix-sort",
+    "histogram"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "The rule is stated in exact integer arithmetic on purpose: weights are integers and every threshold is an exact integer or a dyadic fraction, so the answer does not depend on the order in which you add things up. Read it twice: the nucleus is the shortest prefix of the sorted order whose mass is >= p * total (the token that crosses is included), and the sample is the first prefix whose mass is STRICTLY greater than u * (nucleus mass). Check Example 2 by hand: it sits exactly on a boundary.",
+    "The direct solution sorts every row (a segmented sort of V weights, key = weight descending then index ascending), takes a prefix sum, and finds the two crossing points by search. It is correct but a full sort per row is far more work than the question needs: you only need to locate one position in the sorted order, twice.",
+    "Locate it without sorting. Tokens with the same weight form a group, and in the sorted order the groups appear from the largest weight to the smallest. The crossing lies in one group with weight t*; everything with a larger weight is entirely before it (mass A). So you need (t*, A), and then the j-th token of weight t* in INDEX order, where j = ceil((tau - A) / t*). A bisection on the value t takes 17 passes over the row; a radix select takes 3 (6 bits of the weight at a time, with a histogram of mass per digit).",
+    "Do it twice: first for tau1 = ceil(p * S) (this gives the nucleus mass), then for tau2 = floor(u * nucleus mass) + 1 (strictly greater than u * mass, for an integer sum). One block per row is natural: V can be 100,000 and the row is read several times, so the passes after the first are served from L2. Avoid contention on a single shared-memory address in the histogram: most weights are 0, so skip them, and keep a private histogram per warp."
+  ],
+  "params": [
+    {
+      "name": "w",
+      "type": "float",
+      "role": "in",
+      "size": "B*V",
+      "shape": [
+        "B",
+        "V"
+      ],
+      "gen": {
+        "kind": "custom",
+        "name": "topp_mixed"
+      }
+    },
+    {
+      "name": "u",
+      "type": "float",
+      "role": "in",
+      "size": "B",
+      "gen": {
+        "kind": "custom",
+        "name": "topp_mixed"
+      }
+    },
+    {
+      "name": "tok",
+      "type": "int",
+      "role": "out",
+      "size": "B"
+    },
+    {
+      "name": "B",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "V",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "p",
+      "type": "float",
+      "role": "scalar"
+    }
+  ],
+  "check": {
+    "mode": "exact"
   },
-  {
-   "name": "u",
-   "type": "float",
-   "role": "in",
-   "size": "B",
-   "gen": {
-    "kind": "custom",
-    "name": "topp_mixed"
-   }
-  },
-  {
-   "name": "tok",
-   "type": "int",
-   "role": "out",
-   "size": "B"
-  },
-  {
-   "name": "B",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "V",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "p",
-   "type": "float",
-   "role": "scalar"
+  "tests": [
+    {
+      "name": "Example 1 (V = 6: a tie between two tokens of weight 2, and a cut that is not on a boundary)",
+      "example": true,
+      "scalars": {
+        "B": 1,
+        "V": 6,
+        "p": 0.75
+      },
+      "data": {
+        "w": [
+          0,
+          4,
+          2,
+          2,
+          1,
+          1
+        ],
+        "u": [
+          0.5
+        ]
+      },
+      "expect": {
+        "tok": [
+          2
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (a one-token row, and u = 0.5 exactly on a cumulative sum: the strict > moves to the next token)",
+      "example": true,
+      "scalars": {
+        "B": 2,
+        "V": 4,
+        "p": 0.5
+      },
+      "data": {
+        "w": [
+          5,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1
+        ],
+        "u": [
+          0.99609375,
+          0.5
+        ]
+      },
+      "expect": {
+        "tok": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "name": "p * total lands exactly on a cumulative sum (6 = 0.75 * 8): the nucleus is the first 2 tokens, not 3",
+      "scalars": {
+        "B": 2,
+        "V": 4,
+        "p": 0.75
+      },
+      "data": {
+        "w": [
+          4,
+          2,
+          1,
+          1,
+          1,
+          4,
+          1,
+          2
+        ],
+        "u": [
+          0.8984375,
+          0.8984375
+        ]
+      }
+    },
+    {
+      "name": "B = 1, V = 1",
+      "scalars": {
+        "B": 1,
+        "V": 1,
+        "p": 0.5
+      },
+      "data": {
+        "w": [
+          7
+        ],
+        "u": [
+          0.25
+        ]
+      }
+    },
+    {
+      "name": "p = 0 keeps only the top token; ties go to the lower index (3 rows, V = 2)",
+      "scalars": {
+        "B": 3,
+        "V": 2,
+        "p": 0.0
+      },
+      "data": {
+        "w": [
+          0,
+          5,
+          5,
+          5,
+          3,
+          0
+        ],
+        "u": [
+          0.0,
+          0.99609375,
+          0.5
+        ]
+      }
+    },
+    {
+      "name": "u = 0 and u = 255/256 on the same rows (V = 5, p = 1)",
+      "scalars": {
+        "B": 4,
+        "V": 5,
+        "p": 1.0
+      },
+      "data": {
+        "w": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          1,
+          2,
+          3,
+          4,
+          5,
+          0,
+          0,
+          7,
+          0,
+          0,
+          0,
+          0,
+          7,
+          0,
+          7
+        ],
+        "u": [
+          0.0,
+          0.99609375,
+          0.99609375,
+          0.0
+        ]
+      }
+    },
+    {
+      "name": "two tokens with weight 32768 (row total 65536), p = 1, u = 0.5: the boundary is exactly the first cumulative sum",
+      "scalars": {
+        "B": 3,
+        "V": 3,
+        "p": 1.0
+      },
+      "data": {
+        "w": [
+          32768,
+          32768,
+          0,
+          0,
+          32768,
+          32768,
+          32768,
+          0,
+          32768
+        ],
+        "u": [
+          0.5,
+          0.5,
+          0.49609375
+        ]
+      }
+    },
+    {
+      "name": "a single token with the largest allowed weight, 65536 (and the same row with a 0-weight neighbour)",
+      "scalars": {
+        "B": 2,
+        "V": 3,
+        "p": 0.5
+      },
+      "data": {
+        "w": [
+          0,
+          65536,
+          0,
+          65536,
+          0,
+          0
+        ],
+        "u": [
+          0.99609375,
+          0.0
+        ]
+      }
+    },
+    {
+      "name": "B = 40, V = 300, p = 0 (greedy), mixed row kinds",
+      "scalars": {
+        "B": 40,
+        "V": 300,
+        "p": 0.0
+      },
+      "gen": {
+        "w": {
+          "kind": "custom",
+          "name": "topp_mixed"
+        },
+        "u": {
+          "kind": "custom",
+          "name": "topp_mixed"
+        }
+      }
+    },
+    {
+      "name": "B = 40, V = 300, p = 1 (the whole row)",
+      "scalars": {
+        "B": 40,
+        "V": 300,
+        "p": 1.0
+      },
+      "gen": {
+        "w": {
+          "kind": "custom",
+          "name": "topp_mixed"
+        },
+        "u": {
+          "kind": "custom",
+          "name": "topp_mixed"
+        }
+      }
+    },
+    {
+      "name": "B = 64, V = 1,000, p = 0.5",
+      "scalars": {
+        "B": 64,
+        "V": 1000,
+        "p": 0.5
+      },
+      "gen": {
+        "w": {
+          "kind": "custom",
+          "name": "topp_mixed"
+        },
+        "u": {
+          "kind": "custom",
+          "name": "topp_mixed"
+        }
+      }
+    },
+    {
+      "name": "B = 50, V = 777, p = 230/256 = 0.8984375",
+      "scalars": {
+        "B": 50,
+        "V": 777,
+        "p": 0.8984375
+      },
+      "gen": {
+        "w": {
+          "kind": "custom",
+          "name": "topp_mixed"
+        },
+        "u": {
+          "kind": "custom",
+          "name": "topp_mixed"
+        }
+      }
+    },
+    {
+      "name": "B = 33, V = 1,031, p = 1/256: the nucleus is almost always one token or a few ties",
+      "scalars": {
+        "B": 33,
+        "V": 1031,
+        "p": 0.00390625
+      },
+      "gen": {
+        "w": {
+          "kind": "custom",
+          "name": "topp_mixed"
+        },
+        "u": {
+          "kind": "custom",
+          "name": "topp_mixed"
+        }
+      }
+    },
+    {
+      "name": "B = 256, V = 256, all weights 1, u = b / 256, p = 1: the cut is exactly on a cumulative sum in every row",
+      "scalars": {
+        "B": 256,
+        "V": 256,
+        "p": 1.0
+      },
+      "gen": {
+        "w": {
+          "kind": "custom",
+          "name": "topp_ramp"
+        },
+        "u": {
+          "kind": "custom",
+          "name": "topp_ramp"
+        }
+      }
+    },
+    {
+      "name": "B = 256, V = 256, all weights 1, u = b / 256, p = 0.5 (the nucleus is the first 128 tokens by index)",
+      "scalars": {
+        "B": 256,
+        "V": 256,
+        "p": 0.5
+      },
+      "gen": {
+        "w": {
+          "kind": "custom",
+          "name": "topp_ramp"
+        },
+        "u": {
+          "kind": "custom",
+          "name": "topp_ramp"
+        }
+      }
+    },
+    {
+      "name": "B = 64, V = 1,500, weights 12 / 4 / 4 / 1 / 0: ties at every cut, p = 0.75",
+      "scalars": {
+        "B": 64,
+        "V": 1500,
+        "p": 0.75
+      },
+      "gen": {
+        "w": {
+          "kind": "custom",
+          "name": "topp_levels"
+        },
+        "u": {
+          "kind": "custom",
+          "name": "topp_levels"
+        }
+      }
+    },
+    {
+      "name": "B = 48, V = 2,000, 20% non-zero weights 1..3: huge tie groups, p = 0.9",
+      "scalars": {
+        "B": 48,
+        "V": 2000,
+        "p": 0.8984375
+      },
+      "gen": {
+        "w": {
+          "kind": "custom",
+          "name": "topp_flat"
+        },
+        "u": {
+          "kind": "custom",
+          "name": "topp_flat"
+        }
+      }
+    },
+    {
+      "name": "B = 6, V = 20,000, a single non-zero token per row (one class)",
+      "scalars": {
+        "B": 6,
+        "V": 20000,
+        "p": 0.5
+      },
+      "gen": {
+        "w": {
+          "kind": "custom",
+          "name": "topp_onehot"
+        },
+        "u": {
+          "kind": "custom",
+          "name": "topp_onehot"
+        }
+      }
+    },
+    {
+      "name": "B = 30, V = 4,096, zipf weights, p = 0.95",
+      "scalars": {
+        "B": 30,
+        "V": 4096,
+        "p": 0.94921875
+      },
+      "gen": {
+        "w": {
+          "kind": "custom",
+          "name": "topp_zipf"
+        },
+        "u": {
+          "kind": "custom",
+          "name": "topp_zipf"
+        }
+      }
+    },
+    {
+      "name": "B = 100, V = 33, p = 0.6",
+      "scalars": {
+        "B": 100,
+        "V": 33,
+        "p": 0.59765625
+      },
+      "gen": {
+        "w": {
+          "kind": "custom",
+          "name": "topp_mixed"
+        },
+        "u": {
+          "kind": "custom",
+          "name": "topp_mixed"
+        }
+      }
+    },
+    {
+      "name": "B = 40, V = 90,000, mixed, p = 0.7",
+      "scalars": {
+        "B": 40,
+        "V": 90000,
+        "p": 0.69921875
+      },
+      "gen": {
+        "w": {
+          "kind": "custom",
+          "name": "topp_mixed"
+        },
+        "u": {
+          "kind": "custom",
+          "name": "topp_mixed"
+        }
+      },
+      "heavy": true
+    },
+    {
+      "name": "B = 256, V = 131,072, zipf weights (a language-model-like vocabulary), p = 0.9",
+      "scalars": {
+        "B": 256,
+        "V": 131072,
+        "p": 0.8984375
+      },
+      "gen": {
+        "w": {
+          "kind": "custom",
+          "name": "topp_zipf"
+        },
+        "u": {
+          "kind": "custom",
+          "name": "topp_zipf"
+        }
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "4*B*V",
+        "flops": "B*V"
+      }
+    },
+    {
+      "name": "B = 1,024, V = 32,768, 20% non-zero weights 1..3 (huge tie groups), p = 0.9",
+      "scalars": {
+        "B": 1024,
+        "V": 32768,
+        "p": 0.8984375
+      },
+      "gen": {
+        "w": {
+          "kind": "custom",
+          "name": "topp_flat"
+        },
+        "u": {
+          "kind": "custom",
+          "name": "topp_flat"
+        }
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "4*B*V",
+        "flops": "B*V"
+      }
+    },
+    {
+      "name": "B = 4,096, V = 8,192, mixed rows, p = 0.5",
+      "scalars": {
+        "B": 4096,
+        "V": 8192,
+        "p": 0.5
+      },
+      "gen": {
+        "w": {
+          "kind": "custom",
+          "name": "topp_mixed"
+        },
+        "u": {
+          "kind": "custom",
+          "name": "topp_mixed"
+        }
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "4*B*V",
+        "flops": "B*V"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck",
+    "racecheck"
+  ],
+  "timeout_s": 90,
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "adapted",
+      "reason": "Same task; Triton has tl.sort/tl.cumsum/tl.histogram, not the ballot/popc radix select.",
+      "note": "Use an exact integer radix/histogram select or a per-row tl.sort + tl.cumsum; the CUDA ballot/popc shortcuts have no Triton equivalent.",
+      "perf": true,
+      "learner_note": "Triton has no warp ballot/popc radix select, so the exact nucleus is found with integer mass comparisons and prefix sums rather than a bitmask scan."
+    }
   }
- ],
- "check": {
-  "mode": "exact"
- },
- "tests": [
-  {
-   "name": "Example 1 (V = 6: a tie between two tokens of weight 2, and a cut that is not on a boundary)",
-   "example": true,
-   "scalars": {
-    "B": 1,
-    "V": 6,
-    "p": 0.75
-   },
-   "data": {
-    "w": [
-     0,
-     4,
-     2,
-     2,
-     1,
-     1
-    ],
-    "u": [
-     0.5
-    ]
-   },
-   "expect": {
-    "tok": [
-     2
-    ]
-   }
-  },
-  {
-   "name": "Example 2 (a one-token row, and u = 0.5 exactly on a cumulative sum: the strict > moves to the next token)",
-   "example": true,
-   "scalars": {
-    "B": 2,
-    "V": 4,
-    "p": 0.5
-   },
-   "data": {
-    "w": [
-     5,
-     0,
-     0,
-     0,
-     1,
-     1,
-     1,
-     1
-    ],
-    "u": [
-     0.99609375,
-     0.5
-    ]
-   },
-   "expect": {
-    "tok": [
-     0,
-     1
-    ]
-   }
-  },
-  {
-   "name": "p * total lands exactly on a cumulative sum (6 = 0.75 * 8): the nucleus is the first 2 tokens, not 3",
-   "scalars": {
-    "B": 2,
-    "V": 4,
-    "p": 0.75
-   },
-   "data": {
-    "w": [
-     4,
-     2,
-     1,
-     1,
-     1,
-     4,
-     1,
-     2
-    ],
-    "u": [
-     0.8984375,
-     0.8984375
-    ]
-   }
-  },
-  {
-   "name": "B = 1, V = 1",
-   "scalars": {
-    "B": 1,
-    "V": 1,
-    "p": 0.5
-   },
-   "data": {
-    "w": [
-     7
-    ],
-    "u": [
-     0.25
-    ]
-   }
-  },
-  {
-   "name": "p = 0 keeps only the top token; ties go to the lower index (3 rows, V = 2)",
-   "scalars": {
-    "B": 3,
-    "V": 2,
-    "p": 0.0
-   },
-   "data": {
-    "w": [
-     0,
-     5,
-     5,
-     5,
-     3,
-     0
-    ],
-    "u": [
-     0.0,
-     0.99609375,
-     0.5
-    ]
-   }
-  },
-  {
-   "name": "u = 0 and u = 255/256 on the same rows (V = 5, p = 1)",
-   "scalars": {
-    "B": 4,
-    "V": 5,
-    "p": 1.0
-   },
-   "data": {
-    "w": [
-     1,
-     2,
-     3,
-     4,
-     5,
-     1,
-     2,
-     3,
-     4,
-     5,
-     0,
-     0,
-     7,
-     0,
-     0,
-     0,
-     0,
-     7,
-     0,
-     7
-    ],
-    "u": [
-     0.0,
-     0.99609375,
-     0.99609375,
-     0.0
-    ]
-   }
-  },
-  {
-   "name": "two tokens with weight 32768 (row total 65536), p = 1, u = 0.5: the boundary is exactly the first cumulative sum",
-   "scalars": {
-    "B": 3,
-    "V": 3,
-    "p": 1.0
-   },
-   "data": {
-    "w": [
-     32768,
-     32768,
-     0,
-     0,
-     32768,
-     32768,
-     32768,
-     0,
-     32768
-    ],
-    "u": [
-     0.5,
-     0.5,
-     0.49609375
-    ]
-   }
-  },
-  {
-   "name": "a single token with the largest allowed weight, 65536 (and the same row with a 0-weight neighbour)",
-   "scalars": {
-    "B": 2,
-    "V": 3,
-    "p": 0.5
-   },
-   "data": {
-    "w": [
-     0,
-     65536,
-     0,
-     65536,
-     0,
-     0
-    ],
-    "u": [
-     0.99609375,
-     0.0
-    ]
-   }
-  },
-  {
-   "name": "B = 40, V = 300, p = 0 (greedy), mixed row kinds",
-   "scalars": {
-    "B": 40,
-    "V": 300,
-    "p": 0.0
-   },
-   "gen": {
-    "w": {
-     "kind": "custom",
-     "name": "topp_mixed"
-    },
-    "u": {
-     "kind": "custom",
-     "name": "topp_mixed"
-    }
-   }
-  },
-  {
-   "name": "B = 40, V = 300, p = 1 (the whole row)",
-   "scalars": {
-    "B": 40,
-    "V": 300,
-    "p": 1.0
-   },
-   "gen": {
-    "w": {
-     "kind": "custom",
-     "name": "topp_mixed"
-    },
-    "u": {
-     "kind": "custom",
-     "name": "topp_mixed"
-    }
-   }
-  },
-  {
-   "name": "B = 64, V = 1,000, p = 0.5",
-   "scalars": {
-    "B": 64,
-    "V": 1000,
-    "p": 0.5
-   },
-   "gen": {
-    "w": {
-     "kind": "custom",
-     "name": "topp_mixed"
-    },
-    "u": {
-     "kind": "custom",
-     "name": "topp_mixed"
-    }
-   }
-  },
-  {
-   "name": "B = 50, V = 777, p = 230/256 = 0.8984375",
-   "scalars": {
-    "B": 50,
-    "V": 777,
-    "p": 0.8984375
-   },
-   "gen": {
-    "w": {
-     "kind": "custom",
-     "name": "topp_mixed"
-    },
-    "u": {
-     "kind": "custom",
-     "name": "topp_mixed"
-    }
-   }
-  },
-  {
-   "name": "B = 33, V = 1,031, p = 1/256: the nucleus is almost always one token or a few ties",
-   "scalars": {
-    "B": 33,
-    "V": 1031,
-    "p": 0.00390625
-   },
-   "gen": {
-    "w": {
-     "kind": "custom",
-     "name": "topp_mixed"
-    },
-    "u": {
-     "kind": "custom",
-     "name": "topp_mixed"
-    }
-   }
-  },
-  {
-   "name": "B = 256, V = 256, all weights 1, u = b / 256, p = 1: the cut is exactly on a cumulative sum in every row",
-   "scalars": {
-    "B": 256,
-    "V": 256,
-    "p": 1.0
-   },
-   "gen": {
-    "w": {
-     "kind": "custom",
-     "name": "topp_ramp"
-    },
-    "u": {
-     "kind": "custom",
-     "name": "topp_ramp"
-    }
-   }
-  },
-  {
-   "name": "B = 256, V = 256, all weights 1, u = b / 256, p = 0.5 (the nucleus is the first 128 tokens by index)",
-   "scalars": {
-    "B": 256,
-    "V": 256,
-    "p": 0.5
-   },
-   "gen": {
-    "w": {
-     "kind": "custom",
-     "name": "topp_ramp"
-    },
-    "u": {
-     "kind": "custom",
-     "name": "topp_ramp"
-    }
-   }
-  },
-  {
-   "name": "B = 64, V = 1,500, weights 12 / 4 / 4 / 1 / 0: ties at every cut, p = 0.75",
-   "scalars": {
-    "B": 64,
-    "V": 1500,
-    "p": 0.75
-   },
-   "gen": {
-    "w": {
-     "kind": "custom",
-     "name": "topp_levels"
-    },
-    "u": {
-     "kind": "custom",
-     "name": "topp_levels"
-    }
-   }
-  },
-  {
-   "name": "B = 48, V = 2,000, 20% non-zero weights 1..3: huge tie groups, p = 0.9",
-   "scalars": {
-    "B": 48,
-    "V": 2000,
-    "p": 0.8984375
-   },
-   "gen": {
-    "w": {
-     "kind": "custom",
-     "name": "topp_flat"
-    },
-    "u": {
-     "kind": "custom",
-     "name": "topp_flat"
-    }
-   }
-  },
-  {
-   "name": "B = 6, V = 20,000, a single non-zero token per row (one class)",
-   "scalars": {
-    "B": 6,
-    "V": 20000,
-    "p": 0.5
-   },
-   "gen": {
-    "w": {
-     "kind": "custom",
-     "name": "topp_onehot"
-    },
-    "u": {
-     "kind": "custom",
-     "name": "topp_onehot"
-    }
-   }
-  },
-  {
-   "name": "B = 30, V = 4,096, zipf weights, p = 0.95",
-   "scalars": {
-    "B": 30,
-    "V": 4096,
-    "p": 0.94921875
-   },
-   "gen": {
-    "w": {
-     "kind": "custom",
-     "name": "topp_zipf"
-    },
-    "u": {
-     "kind": "custom",
-     "name": "topp_zipf"
-    }
-   }
-  },
-  {
-   "name": "B = 100, V = 33, p = 0.6",
-   "scalars": {
-    "B": 100,
-    "V": 33,
-    "p": 0.59765625
-   },
-   "gen": {
-    "w": {
-     "kind": "custom",
-     "name": "topp_mixed"
-    },
-    "u": {
-     "kind": "custom",
-     "name": "topp_mixed"
-    }
-   }
-  },
-  {
-   "name": "B = 40, V = 90,000, mixed, p = 0.7",
-   "scalars": {
-    "B": 40,
-    "V": 90000,
-    "p": 0.69921875
-   },
-   "gen": {
-    "w": {
-     "kind": "custom",
-     "name": "topp_mixed"
-    },
-    "u": {
-     "kind": "custom",
-     "name": "topp_mixed"
-    }
-   },
-   "heavy": true
-  },
-  {
-   "name": "B = 256, V = 131,072, zipf weights (a language-model-like vocabulary), p = 0.9",
-   "scalars": {
-    "B": 256,
-    "V": 131072,
-    "p": 0.8984375
-   },
-   "gen": {
-    "w": {
-     "kind": "custom",
-     "name": "topp_zipf"
-    },
-    "u": {
-     "kind": "custom",
-     "name": "topp_zipf"
-    }
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "4*B*V",
-    "flops": "B*V"
-   }
-  },
-  {
-   "name": "B = 1,024, V = 32,768, 20% non-zero weights 1..3 (huge tie groups), p = 0.9",
-   "scalars": {
-    "B": 1024,
-    "V": 32768,
-    "p": 0.8984375
-   },
-   "gen": {
-    "w": {
-     "kind": "custom",
-     "name": "topp_flat"
-    },
-    "u": {
-     "kind": "custom",
-     "name": "topp_flat"
-    }
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "4*B*V",
-    "flops": "B*V"
-   }
-  },
-  {
-   "name": "B = 4,096, V = 8,192, mixed rows, p = 0.5",
-   "scalars": {
-    "B": 4096,
-    "V": 8192,
-    "p": 0.5
-   },
-   "gen": {
-    "w": {
-     "kind": "custom",
-     "name": "topp_mixed"
-    },
-    "u": {
-     "kind": "custom",
-     "name": "topp_mixed"
-    }
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "4*B*V",
-    "flops": "B*V"
-   }
-  }
- ],
- "sanitizers": [
-  "memcheck",
-  "racecheck"
- ],
- "timeout_s": 90,
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "adapted", "reason": "Same task; Triton has tl.sort/tl.cumsum/tl.histogram, not the ballot/popc radix select.", "note": "Use an exact integer radix/histogram select or a per-row tl.sort + tl.cumsum; the CUDA ballot/popc shortcuts have no Triton equivalent."}
- }
 }

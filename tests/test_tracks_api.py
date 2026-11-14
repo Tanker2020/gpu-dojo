@@ -230,13 +230,29 @@ class Api(unittest.TestCase):
         self.assertEqual(s, 400, e)
 
     def test_arena_missing_triton_files_are_coming_soon(self):
-        _, p = call(self.url, "/api/arena/problem/layernorm-backward")
-        tri = next(l for l in p["languages"] if l["id"] == "triton")
-        self.assertEqual(tri["status"], "full")
-        self.assertFalse(tri["available"])
-        s, e = call(self.url, "/api/arena/problem/layernorm-backward/editorial?lang=triton")
-        self.assertEqual(s, 400, e)
-        self.assertIn("not available", e["error"])
+        # Batch 5 filled the last real missing problem. Exercise the same API
+        # path with a temporary Problem that has a meta.json but no triton/
+        # directory, so `available` is false and the editorial is refused.
+        import arena_api
+        from arena_engine import spec as spec_mod
+        src = ROOT / "arena" / "problems" / "094-layernorm-backward"
+        tmp = Path(tempfile.mkdtemp(prefix="pz_api_missing_"))
+        shutil.copy(src / "meta.json", tmp / "meta.json")
+        shutil.copy(src / "description.md", tmp / "description.md")
+        fake = spec_mod.Problem(tmp)
+        old = arena_api.spec.find_problem
+        arena_api.spec.find_problem = lambda slug: fake
+        try:
+            payload = arena_api.problem_payload(fake.slug)
+            tri = next(l for l in payload["languages"] if l["id"] == "triton")
+            self.assertEqual(tri["status"], "full")
+            self.assertFalse(tri["available"])
+            with self.assertRaises(arena_api.ApiError) as cm:
+                arena_api.editorial(fake.slug, "triton")
+            self.assertIn("not available", str(cm.exception))
+        finally:
+            arena_api.spec.find_problem = old
+            shutil.rmtree(tmp, ignore_errors=True)
 
     def test_arena_summary_fields_are_present(self):
         _, d = call(self.url, "/api/arena/problems")

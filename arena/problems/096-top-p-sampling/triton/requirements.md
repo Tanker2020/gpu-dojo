@@ -1,0 +1,8 @@
+- `w` is float32 `(B, V)` row-major and must not be modified; every entry is an integer-valued float with `0 <= w <= 65,536`, and the integer row total `S` is in `[1, 65,536]`.
+- `u` is float32 `(B)` (not modified): every `u[b]` is a multiple of `1/256` in `[0, 1)`. `p` is a scalar multiple of `1/256` in `[0, 1]`, so `p = 0` and `p = 1` both occur.
+- `tok` is int32 `(B)` and starts uninitialized; every element must be written and is checked **exactly**.
+- Rule per row: sort tokens by weight **descending**, equal weights by **index ascending**; `n` is the smallest count with `c[n-1] >= p*S` (`n >= 1`) and `Nm = c[n-1]`; the answer is the token at the first `k < n` with `c[k] > u*Nm` — **strictly greater**, so a cut that lands exactly on a cumulative sum moves to the next token.
+- Exact integer thresholds: `tau1 = ceil(p*S)` and `tau2 = floor(u*Nm) + 1`. All cumulative sums are integers below `2^24`, and `p*S` / `u*Nm` are multiples of `1/256` times an integer, so int32 arithmetic reproduces the reference exactly; do not compare rounded floats.
+- Zero weights are never sampled; rows can be all-tied (`V` ones), flat, have a single non-zero token, or have a huge tie group at the cut. The tests include `u = 0`, `u = 255/256`, `p = 0`, `p = 1` and cuts exactly on a boundary.
+- `1 <= B <= 4,096`, `1 <= V <= 131,072`, `B*V <= 40,000,000`; `w` is contiguous row-major, so a row is `w[b*V .. b*V + V)`.
+- Triton adaptation: the CUDA ballot/popc radix select has no Triton equivalent, so the same exact integer selection is done with per-row integer mass passes (the solution uses a 17-step value search) instead of warp-vote shortcuts.

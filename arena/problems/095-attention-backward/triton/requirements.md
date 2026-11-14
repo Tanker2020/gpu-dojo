@@ -1,0 +1,7 @@
+- `Q` (`M x d`), `K` (`N x d`), `V` (`N x dv`) and `dO` (`M x dv`) are float32 and must not be modified. `dQ` (`M x d`), `dK` (`N x d`) and `dV` (`N x dv`) start uninitialized; every element of all three must be written.
+- No mask: every query sees all `N` keys. `S = d**-0.5 * Q K^T`; `P = softmax_rows(S)`; `dP = dO V^T`; `delta_i = sum_j P_ij dP_ij`; `dS = P * (dP - delta)`; `dV = P^T dO`; `dQ = d**-0.5 * dS K`; `dK = d**-0.5 * dS^T Q`. `dQ`, `dK` and `dV` are compared independently, so one wrong output fails.
+- `1 <= M, N <= 8,192`, `1 <= d, dv <= 64`; `M != N` and `d != dv` in most tests. Nothing is guaranteed to be a multiple of a tile: mask the last query tile, the last key tile and every feature past `d` or `dv`, and let padded lanes contribute exactly 0 to every sum.
+- Layout is dense row-major: element `(i, c)` of a matrix is at `i * columns + c` (`Q`/`K` row stride `d`, `V`/`dO`/`dV` row stride `dv`).
+- Scores reach a few hundred (`|Q|, |K| <= 50`, `|V|, |dO| <= 10`), so the softmax needs the row-maximum subtraction in the forward recomputation too; `exp` of a raw score overflows a float. `lse` is the natural-log row log-sum-exp `m + log(sum(exp(s - m)))`.
+- The `M x N` matrices (`P`, `dP`/`dS`) must not be materialized: `M * N` is up to 16.7 million, and the benchmark shapes are `(4096, 4096, 64, 64)`, `(2048, 8192, 64, 32)` and `(8192, 1024, 32, 64)`. Only `O(M + N)` scratch such as one log-sum-exp and one delta per query row is expected.
+- Compared with a double-precision reference element by element, `atol = 1e-3` plus `rtol = 1e-3`.

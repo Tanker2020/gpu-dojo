@@ -1,0 +1,5 @@
+- `u`, `delta`, `y` are `(batch, seq, dim)`; `Bm`, `Cm` are `(batch, seq, nstate)`; `A` is `(dim, nstate)` with `A <= 0`; `Dskip` is `(dim,)`. Inputs must not be modified and every `y` element must be written.
+- The recurrence is in order along `t` with `h_{-1} = 0`: `h_t[s] = exp(delta_t*A[d][s]) * h_{t-1}[s] + delta_t*Bm_t[s]*u_t` and `y_t = sum_s Cm_t[s]*h_t[s] + Dskip[d]*u_t`.
+- `0 < delta <= 2`, `|u| <= 50`, `nstate <= 64`, `seq` up to 262,144; slow decay means the state must carry across the whole sequence (no dropping the carry between chunks).
+- Row-major layouts: `(b,t,d)` at `(b*seq+t)*dim+d`; `(b,t,s)` at `(b*seq+t)*nstate+s`; `A[d][s]` at `d*nstate+s`.
+- Compared with atol 1e-3 and rtol 1e-3 per element against a double-precision reference.

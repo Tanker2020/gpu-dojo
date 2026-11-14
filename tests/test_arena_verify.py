@@ -29,6 +29,8 @@ BATCH4 = {"moe-topk-gating", "sliding-window-max", "prime-sieve", "softmax-atten
           "causal-attention", "multi-head-attention", "flash-attention", "grouped-query-attention",
           "sliding-window-attention", "linear-attention", "paged-attention-decode", "radix-sort",
           "sort-floats", "kmeans", "fft-1d", "bfs", "floyd-warshall", "connected-components"}
+BATCH5 = {"fused-linear-cross-entropy", "layernorm-backward", "attention-backward", "top-p-sampling",
+          "non-max-suppression", "selective-scan", "transformer-block"}
 
 
 class TritonVerifyTriage(unittest.TestCase):
@@ -39,9 +41,27 @@ class TritonVerifyTriage(unittest.TestCase):
         self.assertIn("CUDA only", why)
 
     def test_full_without_files_is_missing(self):
-        p = spec.find_problem(94)          # layernorm-backward: full in triage, still no Triton files
-        self.assertNotIn(p.slug, PILOTS | BATCH1 | BATCH2 | BATCH3 | BATCH4)
-        self.assertEqual(pz._triton_triage(p), ("missing", "no triton files yet (A2)"))
+        # No real problem is missing any more (batch 5 is the last one), so use
+        # a temporary copy of a real meta.json without its triton/ directory.
+        import shutil
+        import tempfile
+        src = ROOT / "arena" / "problems" / "094-layernorm-backward"
+        tmp = Path(tempfile.mkdtemp(prefix="pz_missing_"))
+        try:
+            shutil.copy(src / "meta.json", tmp / "meta.json")
+            import json
+            meta = json.loads((tmp / "meta.json").read_text())
+            meta["slug"] = "fake-missing"
+            (tmp / "meta.json").write_text(json.dumps(meta))
+            p = spec.Problem(tmp)
+            self.assertNotIn(p.slug, PILOTS | BATCH1 | BATCH2 | BATCH3 | BATCH4 | BATCH5)
+            self.assertEqual(pz._triton_triage(p), ("missing", "no triton files yet (A2)"))
+            (tmp / "triton").mkdir()
+            (tmp / "triton" / "starter.py").write_text("# stub\n")
+            p = spec.Problem(tmp)
+            self.assertEqual(pz._triton_triage(p), ("verify", ""))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
     def test_pilot_with_files_verifies(self):
         p = spec.find_problem(1)
@@ -56,9 +76,9 @@ class TritonVerifyTriage(unittest.TestCase):
             actions[p.slug] = pz._triton_triage(p)[0]
             self.assertIn(actions[p.slug], ("skip", "missing", "verify"))
         self.assertEqual(sum(a == "skip" for a in actions.values()), 3)
-        self.assertEqual(sum(a == "verify" for a in actions.values()), len(PILOTS | BATCH1 | BATCH2 | BATCH3 | BATCH4))
-        self.assertEqual({s for s, a in actions.items() if a == "verify"}, PILOTS | BATCH1 | BATCH2 | BATCH3 | BATCH4)
-        self.assertEqual(sum(a == "missing" for a in actions.values()), 100 - 3 - len(PILOTS | BATCH1 | BATCH2 | BATCH3 | BATCH4))
+        self.assertEqual(sum(a == "verify" for a in actions.values()), len(PILOTS | BATCH1 | BATCH2 | BATCH3 | BATCH4 | BATCH5))
+        self.assertEqual({s for s, a in actions.items() if a == "verify"}, PILOTS | BATCH1 | BATCH2 | BATCH3 | BATCH4 | BATCH5)
+        self.assertEqual(sum(a == "missing" for a in actions.values()), 100 - 3 - len(PILOTS | BATCH1 | BATCH2 | BATCH3 | BATCH4 | BATCH5))
 
     def test_summary_prints_all_four_counts(self):
         line = pz._verify_summary({"OK": 12, "BAD": 0, "SKIP": 3, "MISSING": 85})
@@ -79,31 +99,58 @@ class TritonVerifyTriage(unittest.TestCase):
                 self.assertTrue(tr.get("reason"), p.slug)
             self.assertNotIn("masked_memory", tr, p.slug)
             self.assertIsInstance(tr.get("reason", ""), str, p.slug)
-            if p.slug in PILOTS | BATCH1 | BATCH2 | BATCH3 | BATCH4:
+            if p.slug in PILOTS | BATCH1 | BATCH2 | BATCH3 | BATCH4 | BATCH5:
                 self.assertIn("perf", tr, p.slug)
                 self.assertIsInstance(tr["perf"], bool, p.slug)
             else:
                 self.assertNotIn("perf", tr, p.slug)
             if p.slug in ("matrix-transpose", "conv1d-valid", "linear-relu", "batched-matmul", "matmul-fp16", "conv2d", "gaussian-blur", "max-pool-2d", "jacobi-2d", "n-body-forces", "nearest-neighbor", "merge-sorted", "nchw-to-nhwc", "hadamard-transform", "causal-depthwise-conv1d",
-                          "sliding-window-max", "radix-sort", "sort-floats", "fft-1d", "bfs", "floyd-warshall", "connected-components"):
+                          "sliding-window-max", "radix-sort", "sort-floats", "fft-1d", "bfs", "floyd-warshall", "connected-components",
+                          "top-p-sampling", "non-max-suppression"):
                 self.assertEqual(tr["status"], "adapted")
                 self.assertTrue(tr.get("learner_note"))
 
     def test_cli_missing_is_not_a_failure_but_strict_is(self):
-        tmp = tempfile.mkdtemp(prefix="pz_a13_verify_")
-        env = {**os.environ, "PZ_WORKSPACE": tmp,
-               "PZ_TRITON_CACHE": os.path.join(tmp, "tcache")}
+        # There is no real missing problem any more, so drive cmd_arena_verify
+        # with a temporary Problem (meta only, no triton/ directory) and a
+        # monkeypatched lookup. This keeps the MISSING/--strict exit coverage.
+        import contextlib
+        import io
+        import shutil
+        import tempfile
+        from arena_engine import spec as spec_mod
+        src = ROOT / "arena" / "problems" / "094-layernorm-backward"
+        tmp = Path(tempfile.mkdtemp(prefix="pz_a13_verify_"))
         try:
-            cmd = [sys.executable, str(ROOT / "pz.py"), "arena", "verify", "--lang", "triton", "94"]
-            r = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=180)
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            self.assertIn("MISSING 1", r.stdout)
-            r = subprocess.run(cmd + ["--strict"], cwd=ROOT, env=env,
-                               capture_output=True, text=True, timeout=180)
-            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-            self.assertIn("MISSING 1", r.stdout)
+            shutil.copy(src / "meta.json", tmp / "meta.json")
+            fake = spec_mod.Problem(tmp)
+            class Args:
+                lang = "triton"
+                problems = [fake.slug]
+                strict = False
+                verbose = False
+            old_find = spec_mod.find_problem
+            old_req = pz.system.require_arena
+            spec_mod.find_problem = lambda key: fake
+            pz.system.require_arena = lambda lang: None
+            try:
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    with self.assertRaises(SystemExit) as cm:
+                        pz.cmd_arena_verify(Args(), pz.C)
+                self.assertEqual(cm.exception.code, 0, buf.getvalue())
+                self.assertIn("MISSING 1", buf.getvalue())
+                Args.strict = True
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    with self.assertRaises(SystemExit) as cm:
+                        pz.cmd_arena_verify(Args(), pz.C)
+                self.assertEqual(cm.exception.code, 1, buf.getvalue())
+                self.assertIn("MISSING 1", buf.getvalue())
+            finally:
+                spec_mod.find_problem = old_find
+                pz.system.require_arena = old_req
         finally:
-            import shutil
             shutil.rmtree(tmp, ignore_errors=True)
 
 

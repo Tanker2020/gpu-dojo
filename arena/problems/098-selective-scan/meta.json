@@ -1,518 +1,525 @@
 {
- "id": 98,
- "slug": "selective-scan",
- "title": "Selective Scan (Mamba SSM)",
- "difficulty": "Hard",
- "tags": [
-  "scan",
-  "online-algorithm",
-  "multi-kernel",
-  "memory-bound",
-  "shared-memory",
-  "llm"
- ],
- "learn": [
-  "p13_prefix_sum_blocks",
-  "p12_prefix_sum"
- ],
- "similar": [
-  "linear-recurrence",
-  "prefix-sum",
-  "segmented-prefix-sum",
-  "causal-depthwise-conv1d"
- ],
- "inspired_by": "LeetGPU",
- "perf": true,
- "hints": [
-  "Every (batch, channel, state) triple is an independent first-order recurrence h_t = a_t * h_{t-1} + b_t along the sequence, with a_t = exp(delta_t * A[d][s]) and b_t = delta_t * B_t[s] * u_t. The output sums the states of a channel with weights C_t[s]. The data is read once and written once, so this is a memory-bound problem as long as you keep the state in registers.",
-  "The easy kernel gives one thread to each (batch, channel) pair and loops over the whole sequence. That gives batch * dim threads: plenty for batch 8 and 2,048 channels, but a single sequence of 262,144 steps with 256 channels leaves the GPU idle and takes tens of milliseconds. Compute the number of threads before you start.",
-  "To parallelize along the sequence, remember that a chunk of steps composes into one affine map h -> P * h + L. P is a product of exponentials, which is the exponential of a sum: exp(A * sum of delta over the chunk). L is what the chunk produces when it starts from zero. So: (1) per chunk, compute sum(delta) and L, all chunks in parallel; (2) carry the state across the (few) chunks sequentially; (3) rerun every chunk from its true start state and write y. Skip this machinery when there are already enough channels.",
-  "Keep memory access coalesced: u, delta and y are (batch, seq, dim) with the channel as the fastest index, so threads along d read consecutive floats, while B and C (batch, seq, state) are the same for all channels of a block. Stage a tile of time steps of u, delta, B and C in shared memory (so that many loads are in flight at once), and keep the nstate states in registers (template on the state count). Stores of y are coalesced automatically if consecutive threads handle consecutive channels."
- ],
- "params": [
-  {
-   "name": "u",
-   "type": "float",
-   "role": "in",
-   "size": "batch*seq*dim",
-   "gen": {
-    "kind": "normal",
-    "mean": 0,
-    "std": 1
-   }
+  "id": 98,
+  "slug": "selective-scan",
+  "title": "Selective Scan (Mamba SSM)",
+  "difficulty": "Hard",
+  "tags": [
+    "scan",
+    "online-algorithm",
+    "multi-kernel",
+    "memory-bound",
+    "shared-memory",
+    "llm"
+  ],
+  "learn": [
+    "p13_prefix_sum_blocks",
+    "p12_prefix_sum"
+  ],
+  "similar": [
+    "linear-recurrence",
+    "prefix-sum",
+    "segmented-prefix-sum",
+    "causal-depthwise-conv1d"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "Every (batch, channel, state) triple is an independent first-order recurrence h_t = a_t * h_{t-1} + b_t along the sequence, with a_t = exp(delta_t * A[d][s]) and b_t = delta_t * B_t[s] * u_t. The output sums the states of a channel with weights C_t[s]. The data is read once and written once, so this is a memory-bound problem as long as you keep the state in registers.",
+    "The easy kernel gives one thread to each (batch, channel) pair and loops over the whole sequence. That gives batch * dim threads: plenty for batch 8 and 2,048 channels, but a single sequence of 262,144 steps with 256 channels leaves the GPU idle and takes tens of milliseconds. Compute the number of threads before you start.",
+    "To parallelize along the sequence, remember that a chunk of steps composes into one affine map h -> P * h + L. P is a product of exponentials, which is the exponential of a sum: exp(A * sum of delta over the chunk). L is what the chunk produces when it starts from zero. So: (1) per chunk, compute sum(delta) and L, all chunks in parallel; (2) carry the state across the (few) chunks sequentially; (3) rerun every chunk from its true start state and write y. Skip this machinery when there are already enough channels.",
+    "Keep memory access coalesced: u, delta and y are (batch, seq, dim) with the channel as the fastest index, so threads along d read consecutive floats, while B and C (batch, seq, state) are the same for all channels of a block. Stage a tile of time steps of u, delta, B and C in shared memory (so that many loads are in flight at once), and keep the nstate states in registers (template on the state count). Stores of y are coalesced automatically if consecutive threads handle consecutive channels."
+  ],
+  "params": [
+    {
+      "name": "u",
+      "type": "float",
+      "role": "in",
+      "size": "batch*seq*dim",
+      "gen": {
+        "kind": "normal",
+        "mean": 0,
+        "std": 1
+      }
+    },
+    {
+      "name": "delta",
+      "type": "float",
+      "role": "in",
+      "size": "batch*seq*dim",
+      "gen": {
+        "kind": "uniform",
+        "lo": 0.01,
+        "hi": 0.2
+      }
+    },
+    {
+      "name": "A",
+      "type": "float",
+      "role": "in",
+      "size": "dim*nstate",
+      "shape": [
+        "dim",
+        "nstate"
+      ],
+      "gen": {
+        "kind": "uniform",
+        "lo": -1,
+        "hi": -0.01
+      }
+    },
+    {
+      "name": "Bm",
+      "type": "float",
+      "role": "in",
+      "size": "batch*seq*nstate",
+      "gen": {
+        "kind": "normal",
+        "mean": 0,
+        "std": 1
+      }
+    },
+    {
+      "name": "Cm",
+      "type": "float",
+      "role": "in",
+      "size": "batch*seq*nstate",
+      "gen": {
+        "kind": "normal",
+        "mean": 0,
+        "std": 1
+      }
+    },
+    {
+      "name": "Dskip",
+      "type": "float",
+      "role": "in",
+      "size": "dim",
+      "gen": {
+        "kind": "normal",
+        "mean": 0,
+        "std": 1
+      }
+    },
+    {
+      "name": "y",
+      "type": "float",
+      "role": "out",
+      "size": "batch*seq*dim"
+    },
+    {
+      "name": "batch",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "seq",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "dim",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "nstate",
+      "type": "int",
+      "role": "scalar"
+    }
+  ],
+  "check": {
+    "mode": "close",
+    "atol": 0.001,
+    "rtol": 0.001
   },
-  {
-   "name": "delta",
-   "type": "float",
-   "role": "in",
-   "size": "batch*seq*dim",
-   "gen": {
-    "kind": "uniform",
-    "lo": 0.01,
-    "hi": 0.2
-   }
-  },
-  {
-   "name": "A",
-   "type": "float",
-   "role": "in",
-   "size": "dim*nstate",
-   "shape": [
-    "dim",
-    "nstate"
-   ],
-   "gen": {
-    "kind": "uniform",
-    "lo": -1,
-    "hi": -0.01
-   }
-  },
-  {
-   "name": "Bm",
-   "type": "float",
-   "role": "in",
-   "size": "batch*seq*nstate",
-   "gen": {
-    "kind": "normal",
-    "mean": 0,
-    "std": 1
-   }
-  },
-  {
-   "name": "Cm",
-   "type": "float",
-   "role": "in",
-   "size": "batch*seq*nstate",
-   "gen": {
-    "kind": "normal",
-    "mean": 0,
-    "std": 1
-   }
-  },
-  {
-   "name": "Dskip",
-   "type": "float",
-   "role": "in",
-   "size": "dim",
-   "gen": {
-    "kind": "normal",
-    "mean": 0,
-    "std": 1
-   }
-  },
-  {
-   "name": "y",
-   "type": "float",
-   "role": "out",
-   "size": "batch*seq*dim"
-  },
-  {
-   "name": "batch",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "seq",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "dim",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "nstate",
-   "type": "int",
-   "role": "scalar"
+  "tests": [
+    {
+      "name": "Example 1 (batch = 1, seq = 3, dim = 1, nstate = 1; A = 0, so the state is a running sum of delta * B * u)",
+      "example": true,
+      "scalars": {
+        "batch": 1,
+        "seq": 3,
+        "dim": 1,
+        "nstate": 1
+      },
+      "data": {
+        "u": [
+          1,
+          2,
+          3
+        ],
+        "delta": [
+          1,
+          0.5,
+          1
+        ],
+        "A": [
+          0.0
+        ],
+        "Bm": [
+          1,
+          1,
+          1
+        ],
+        "Cm": [
+          1,
+          2,
+          1
+        ],
+        "Dskip": [
+          0.5
+        ]
+      },
+      "expect": {
+        "y": [
+          1.5,
+          5.0,
+          6.5
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (batch = 2, seq = 3, dim = 2, nstate = 3; decays 1/2, 1/4, 1/8 and 1)",
+      "example": true,
+      "scalars": {
+        "batch": 2,
+        "seq": 3,
+        "dim": 2,
+        "nstate": 3
+      },
+      "data": {
+        "u": [
+          1,
+          -1,
+          2,
+          0.5,
+          -1,
+          3,
+          0,
+          1,
+          1,
+          1,
+          2,
+          -2
+        ],
+        "delta": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0.5,
+          1,
+          1,
+          0.5,
+          1,
+          1
+        ],
+        "A": [
+          -0.6931471805599453,
+          -1.3862943611198906,
+          0.0,
+          -0.6931471805599453,
+          0.0,
+          -2.0794415416798357
+        ],
+        "Bm": [
+          1,
+          0,
+          1,
+          1,
+          1,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          1,
+          2,
+          1,
+          0
+        ],
+        "Cm": [
+          1,
+          1,
+          1,
+          1,
+          0,
+          1,
+          1,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          1,
+          1
+        ],
+        "Dskip": [
+          0,
+          1
+        ]
+      },
+      "expect": {
+        "y": [
+          2.0,
+          -3.0,
+          3.5,
+          0.375,
+          0.75,
+          6.5,
+          0.0,
+          2.0,
+          0.0,
+          2.0,
+          7.0,
+          -6.5397524355825665
+        ]
+      }
+    },
+    {
+      "name": "batch = 1, seq = 1, dim = 1, nstate = 1",
+      "scalars": {
+        "batch": 1,
+        "seq": 1,
+        "dim": 1,
+        "nstate": 1
+      }
+    },
+    {
+      "name": "batch = 1, seq = 1, dim = 5, nstate = 7 (the state is just delta * B * u)",
+      "scalars": {
+        "batch": 1,
+        "seq": 1,
+        "dim": 5,
+        "nstate": 7
+      }
+    },
+    {
+      "name": "batch = 2, seq = 70, dim = 3, nstate = 5",
+      "scalars": {
+        "batch": 2,
+        "seq": 70,
+        "dim": 3,
+        "nstate": 5
+      }
+    },
+    {
+      "name": "batch = 3, seq = 100, dim = 130, nstate = 7 (dim is past one 128-channel block)",
+      "scalars": {
+        "batch": 3,
+        "seq": 100,
+        "dim": 130,
+        "nstate": 7
+      }
+    },
+    {
+      "name": "batch = 1, seq = 37, dim = 1, nstate = 1 (a single channel)",
+      "scalars": {
+        "batch": 1,
+        "seq": 37,
+        "dim": 1,
+        "nstate": 1
+      }
+    },
+    {
+      "name": "batch = 1, seq = 1,500, dim = 20, nstate = 4, slow decay (a state remembers hundreds of steps: dropping the carry between chunks shows)",
+      "scalars": {
+        "batch": 1,
+        "seq": 1500,
+        "dim": 20,
+        "nstate": 4
+      },
+      "gen": {
+        "A": {
+          "kind": "uniform",
+          "lo": -0.01,
+          "hi": -0.0005
+        },
+        "delta": {
+          "kind": "uniform",
+          "lo": 0.02,
+          "hi": 0.1
+        }
+      }
+    },
+    {
+      "name": "batch = 2, seq = 777, dim = 9, nstate = 3, fast decay (A in [-8, -1], delta up to 1)",
+      "scalars": {
+        "batch": 2,
+        "seq": 777,
+        "dim": 9,
+        "nstate": 3
+      },
+      "gen": {
+        "A": {
+          "kind": "uniform",
+          "lo": -8,
+          "hi": -1
+        },
+        "delta": {
+          "kind": "uniform",
+          "lo": 0.01,
+          "hi": 1
+        }
+      }
+    },
+    {
+      "name": "batch = 1, seq = 2,000, dim = 7, nstate = 3, A = 0 (pure accumulation, no decay)",
+      "scalars": {
+        "batch": 1,
+        "seq": 2000,
+        "dim": 7,
+        "nstate": 3
+      },
+      "gen": {
+        "A": {
+          "kind": "const",
+          "value": 0
+        }
+      }
+    },
+    {
+      "name": "batch = 2, seq = 300, dim = 64, nstate = 16",
+      "scalars": {
+        "batch": 2,
+        "seq": 300,
+        "dim": 64,
+        "nstate": 16
+      }
+    },
+    {
+      "name": "batch = 1, seq = 131, dim = 33, nstate = 64 (the largest state count)",
+      "scalars": {
+        "batch": 1,
+        "seq": 131,
+        "dim": 33,
+        "nstate": 64
+      }
+    },
+    {
+      "name": "batch = 2, seq = 90, dim = 10, nstate = 33 (not a power of two)",
+      "scalars": {
+        "batch": 2,
+        "seq": 90,
+        "dim": 10,
+        "nstate": 33
+      }
+    },
+    {
+      "name": "batch = 5, seq = 2, dim = 300, nstate = 2",
+      "scalars": {
+        "batch": 5,
+        "seq": 2,
+        "dim": 300,
+        "nstate": 2
+      }
+    },
+    {
+      "name": "batch = 4, seq = 1,000, dim = 100, nstate = 8, large inputs (u std 10, delta up to 2, A in [-4, 0])",
+      "scalars": {
+        "batch": 4,
+        "seq": 1000,
+        "dim": 100,
+        "nstate": 8
+      },
+      "gen": {
+        "u": {
+          "kind": "normal",
+          "mean": 0,
+          "std": 10
+        },
+        "delta": {
+          "kind": "uniform",
+          "lo": 0.01,
+          "hi": 2
+        },
+        "A": {
+          "kind": "uniform",
+          "lo": -4,
+          "hi": 0
+        }
+      }
+    },
+    {
+      "name": "batch = 2, seq = 5,000, dim = 64, nstate = 16",
+      "scalars": {
+        "batch": 2,
+        "seq": 5000,
+        "dim": 64,
+        "nstate": 16
+      },
+      "heavy": true
+    },
+    {
+      "name": "batch = 8, seq = 2,048, dim = 2,048, nstate = 16 (16,384 independent chains)",
+      "scalars": {
+        "batch": 8,
+        "seq": 2048,
+        "dim": 2048,
+        "nstate": 16
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "12*batch*seq*dim",
+        "flops": "6*batch*seq*dim*nstate"
+      }
+    },
+    {
+      "name": "batch = 1, seq = 262,144, dim = 256, nstate = 16 (one very long sequence: 256 chains)",
+      "scalars": {
+        "batch": 1,
+        "seq": 262144,
+        "dim": 256,
+        "nstate": 16
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "12*batch*seq*dim",
+        "flops": "6*batch*seq*dim*nstate"
+      }
+    },
+    {
+      "name": "batch = 2, seq = 32,768, dim = 1,024, nstate = 16",
+      "scalars": {
+        "batch": 2,
+        "seq": 32768,
+        "dim": 1024,
+        "nstate": 16
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "12*batch*seq*dim",
+        "flops": "6*batch*seq*dim*nstate"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck",
+    "racecheck"
+  ],
+  "timeout_s": 90,
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "full",
+      "reason": "Chunked affine recurrence: h_t = a_t h_{t-1}+b_t, then y = sum_s C*h + D*u.",
+      "note": "Use tl.associative_scan over (A,B) per (batch,channel), or chunk summaries + a carry scan; nstate<=64.",
+      "perf": true
+    }
   }
- ],
- "check": {
-  "mode": "close",
-  "atol": 0.001,
-  "rtol": 0.001
- },
- "tests": [
-  {
-   "name": "Example 1 (batch = 1, seq = 3, dim = 1, nstate = 1; A = 0, so the state is a running sum of delta * B * u)",
-   "example": true,
-   "scalars": {
-    "batch": 1,
-    "seq": 3,
-    "dim": 1,
-    "nstate": 1
-   },
-   "data": {
-    "u": [
-     1,
-     2,
-     3
-    ],
-    "delta": [
-     1,
-     0.5,
-     1
-    ],
-    "A": [
-     0.0
-    ],
-    "Bm": [
-     1,
-     1,
-     1
-    ],
-    "Cm": [
-     1,
-     2,
-     1
-    ],
-    "Dskip": [
-     0.5
-    ]
-   },
-   "expect": {
-    "y": [
-     1.5,
-     5.0,
-     6.5
-    ]
-   }
-  },
-  {
-   "name": "Example 2 (batch = 2, seq = 3, dim = 2, nstate = 3; decays 1/2, 1/4, 1/8 and 1)",
-   "example": true,
-   "scalars": {
-    "batch": 2,
-    "seq": 3,
-    "dim": 2,
-    "nstate": 3
-   },
-   "data": {
-    "u": [
-     1,
-     -1,
-     2,
-     0.5,
-     -1,
-     3,
-     0,
-     1,
-     1,
-     1,
-     2,
-     -2
-    ],
-    "delta": [
-     1,
-     1,
-     1,
-     1,
-     1,
-     1,
-     0.5,
-     1,
-     1,
-     0.5,
-     1,
-     1
-    ],
-    "A": [
-     -0.6931471805599453,
-     -1.3862943611198906,
-     0.0,
-     -0.6931471805599453,
-     0.0,
-     -2.0794415416798357
-    ],
-    "Bm": [
-     1,
-     0,
-     1,
-     1,
-     1,
-     0,
-     0,
-     1,
-     1,
-     1,
-     1,
-     1,
-     0,
-     0,
-     1,
-     2,
-     1,
-     0
-    ],
-    "Cm": [
-     1,
-     1,
-     1,
-     1,
-     0,
-     1,
-     1,
-     1,
-     0,
-     1,
-     0,
-     0,
-     0,
-     1,
-     0,
-     1,
-     1,
-     1
-    ],
-    "Dskip": [
-     0,
-     1
-    ]
-   },
-   "expect": {
-    "y": [
-     2.0,
-     -3.0,
-     3.5,
-     0.375,
-     0.75,
-     6.5,
-     0.0,
-     2.0,
-     0.0,
-     2.0,
-     7.0,
-     -6.5397524355825665
-    ]
-   }
-  },
-  {
-   "name": "batch = 1, seq = 1, dim = 1, nstate = 1",
-   "scalars": {
-    "batch": 1,
-    "seq": 1,
-    "dim": 1,
-    "nstate": 1
-   }
-  },
-  {
-   "name": "batch = 1, seq = 1, dim = 5, nstate = 7 (the state is just delta * B * u)",
-   "scalars": {
-    "batch": 1,
-    "seq": 1,
-    "dim": 5,
-    "nstate": 7
-   }
-  },
-  {
-   "name": "batch = 2, seq = 70, dim = 3, nstate = 5",
-   "scalars": {
-    "batch": 2,
-    "seq": 70,
-    "dim": 3,
-    "nstate": 5
-   }
-  },
-  {
-   "name": "batch = 3, seq = 100, dim = 130, nstate = 7 (dim is past one 128-channel block)",
-   "scalars": {
-    "batch": 3,
-    "seq": 100,
-    "dim": 130,
-    "nstate": 7
-   }
-  },
-  {
-   "name": "batch = 1, seq = 37, dim = 1, nstate = 1 (a single channel)",
-   "scalars": {
-    "batch": 1,
-    "seq": 37,
-    "dim": 1,
-    "nstate": 1
-   }
-  },
-  {
-   "name": "batch = 1, seq = 1,500, dim = 20, nstate = 4, slow decay (a state remembers hundreds of steps: dropping the carry between chunks shows)",
-   "scalars": {
-    "batch": 1,
-    "seq": 1500,
-    "dim": 20,
-    "nstate": 4
-   },
-   "gen": {
-    "A": {
-     "kind": "uniform",
-     "lo": -0.01,
-     "hi": -0.0005
-    },
-    "delta": {
-     "kind": "uniform",
-     "lo": 0.02,
-     "hi": 0.1
-    }
-   }
-  },
-  {
-   "name": "batch = 2, seq = 777, dim = 9, nstate = 3, fast decay (A in [-8, -1], delta up to 1)",
-   "scalars": {
-    "batch": 2,
-    "seq": 777,
-    "dim": 9,
-    "nstate": 3
-   },
-   "gen": {
-    "A": {
-     "kind": "uniform",
-     "lo": -8,
-     "hi": -1
-    },
-    "delta": {
-     "kind": "uniform",
-     "lo": 0.01,
-     "hi": 1
-    }
-   }
-  },
-  {
-   "name": "batch = 1, seq = 2,000, dim = 7, nstate = 3, A = 0 (pure accumulation, no decay)",
-   "scalars": {
-    "batch": 1,
-    "seq": 2000,
-    "dim": 7,
-    "nstate": 3
-   },
-   "gen": {
-    "A": {
-     "kind": "const",
-     "value": 0
-    }
-   }
-  },
-  {
-   "name": "batch = 2, seq = 300, dim = 64, nstate = 16",
-   "scalars": {
-    "batch": 2,
-    "seq": 300,
-    "dim": 64,
-    "nstate": 16
-   }
-  },
-  {
-   "name": "batch = 1, seq = 131, dim = 33, nstate = 64 (the largest state count)",
-   "scalars": {
-    "batch": 1,
-    "seq": 131,
-    "dim": 33,
-    "nstate": 64
-   }
-  },
-  {
-   "name": "batch = 2, seq = 90, dim = 10, nstate = 33 (not a power of two)",
-   "scalars": {
-    "batch": 2,
-    "seq": 90,
-    "dim": 10,
-    "nstate": 33
-   }
-  },
-  {
-   "name": "batch = 5, seq = 2, dim = 300, nstate = 2",
-   "scalars": {
-    "batch": 5,
-    "seq": 2,
-    "dim": 300,
-    "nstate": 2
-   }
-  },
-  {
-   "name": "batch = 4, seq = 1,000, dim = 100, nstate = 8, large inputs (u std 10, delta up to 2, A in [-4, 0])",
-   "scalars": {
-    "batch": 4,
-    "seq": 1000,
-    "dim": 100,
-    "nstate": 8
-   },
-   "gen": {
-    "u": {
-     "kind": "normal",
-     "mean": 0,
-     "std": 10
-    },
-    "delta": {
-     "kind": "uniform",
-     "lo": 0.01,
-     "hi": 2
-    },
-    "A": {
-     "kind": "uniform",
-     "lo": -4,
-     "hi": 0
-    }
-   }
-  },
-  {
-   "name": "batch = 2, seq = 5,000, dim = 64, nstate = 16",
-   "scalars": {
-    "batch": 2,
-    "seq": 5000,
-    "dim": 64,
-    "nstate": 16
-   },
-   "heavy": true
-  },
-  {
-   "name": "batch = 8, seq = 2,048, dim = 2,048, nstate = 16 (16,384 independent chains)",
-   "scalars": {
-    "batch": 8,
-    "seq": 2048,
-    "dim": 2048,
-    "nstate": 16
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "12*batch*seq*dim",
-    "flops": "6*batch*seq*dim*nstate"
-   }
-  },
-  {
-   "name": "batch = 1, seq = 262,144, dim = 256, nstate = 16 (one very long sequence: 256 chains)",
-   "scalars": {
-    "batch": 1,
-    "seq": 262144,
-    "dim": 256,
-    "nstate": 16
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "12*batch*seq*dim",
-    "flops": "6*batch*seq*dim*nstate"
-   }
-  },
-  {
-   "name": "batch = 2, seq = 32,768, dim = 1,024, nstate = 16",
-   "scalars": {
-    "batch": 2,
-    "seq": 32768,
-    "dim": 1024,
-    "nstate": 16
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "12*batch*seq*dim",
-    "flops": "6*batch*seq*dim*nstate"
-   }
-  }
- ],
- "sanitizers": [
-  "memcheck",
-  "racecheck"
- ],
- "timeout_s": 90,
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "full", "reason": "Chunked affine recurrence: h_t = a_t h_{t-1}+b_t, then y = sum_s C*h + D*u.", "note": "Use tl.associative_scan over (A,B) per (batch,channel), or chunk summaries + a carry scan; nstate<=64."}
- }
 }
