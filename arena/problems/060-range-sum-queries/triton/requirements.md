@@ -1,0 +1,3 @@
+- `A`, `L` and `R` must not be modified; every element of `out` must be written.
+- `l > r` gives exactly 0; `l = 0` uses prefix 0.
+- `N <= 16,000,000`, `Q <= 2,000,000`; the sum is exact for these integer inputs.

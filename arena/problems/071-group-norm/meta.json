@@ -3,9 +3,22 @@
   "slug": "group-norm",
   "title": "Group Normalization",
   "difficulty": "Medium",
-  "tags": ["normalization", "reduction", "warp-shuffle", "numerics", "memory-bound"],
-  "learn": ["p14_row_sum", "p22_softmax"],
-  "similar": ["layer-norm", "batch-norm", "rms-norm"],
+  "tags": [
+    "normalization",
+    "reduction",
+    "warp-shuffle",
+    "numerics",
+    "memory-bound"
+  ],
+  "learn": [
+    "p14_row_sum",
+    "p22_softmax"
+  ],
+  "similar": [
+    "layer-norm",
+    "batch-norm",
+    "rms-norm"
+  ],
   "perf": true,
   "hints": [
     "A group is a contiguous run of (C / G) * S floats of one sample, so the whole problem is N * G independent 'row' normalizations, exactly like layer norm, except that gamma and beta are indexed by the CHANNEL of each element (channel = group_start + offset_in_group / S), not by the position in the row.",
@@ -14,47 +27,322 @@
     "Edge cases: G = 1 (a group is a whole sample, like layer norm), G = C (instance norm, one channel per group), S = 1, and groups of a single element (variance 0: the output is just beta)."
   ],
   "params": [
-    {"name": "x", "type": "float", "role": "in", "size": "N*C*S", "gen": {"kind": "normal", "mean": 0, "std": 2}},
-    {"name": "gamma", "type": "float", "role": "in", "size": "C", "gen": {"kind": "uniform", "lo": 0.5, "hi": 1.5}},
-    {"name": "beta", "type": "float", "role": "in", "size": "C", "gen": {"kind": "uniform", "lo": -1, "hi": 1}},
-    {"name": "y", "type": "float", "role": "out", "size": "N*C*S"},
-    {"name": "N", "type": "int", "role": "scalar"},
-    {"name": "C", "type": "int", "role": "scalar"},
-    {"name": "S", "type": "int", "role": "scalar"},
-    {"name": "G", "type": "int", "role": "scalar"},
-    {"name": "eps", "type": "float", "role": "scalar"}
+    {
+      "name": "x",
+      "type": "float",
+      "role": "in",
+      "size": "N*C*S",
+      "gen": {
+        "kind": "normal",
+        "mean": 0,
+        "std": 2
+      }
+    },
+    {
+      "name": "gamma",
+      "type": "float",
+      "role": "in",
+      "size": "C",
+      "gen": {
+        "kind": "uniform",
+        "lo": 0.5,
+        "hi": 1.5
+      }
+    },
+    {
+      "name": "beta",
+      "type": "float",
+      "role": "in",
+      "size": "C",
+      "gen": {
+        "kind": "uniform",
+        "lo": -1,
+        "hi": 1
+      }
+    },
+    {
+      "name": "y",
+      "type": "float",
+      "role": "out",
+      "size": "N*C*S"
+    },
+    {
+      "name": "N",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "C",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "S",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "G",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "eps",
+      "type": "float",
+      "role": "scalar"
+    }
   ],
-  "check": {"mode": "close", "atol": 0.0002, "rtol": 0.0002},
+  "check": {
+    "mode": "close",
+    "atol": 0.0002,
+    "rtol": 0.0002
+  },
   "tests": [
-    {"name": "Example 1 (one group of 4 values, gamma = 1, beta = 0)", "example": true, "scalars": {"N": 1, "C": 2, "S": 2, "G": 1, "eps": 0.0},
-     "data": {"x": [1, 2, 3, 6], "gamma": [1, 1], "beta": [0, 0]},
-     "expect": {"y": [-1.0690449676496976, -0.5345224838248488, 0, 1.6035674514745464]}},
-    {"name": "Example 2 (two groups, channel-wise gamma and beta)", "example": true, "scalars": {"N": 1, "C": 2, "S": 2, "G": 2, "eps": 0.0},
-     "data": {"x": [1, 3, 4, 6], "gamma": [2, 1], "beta": [0.5, -1]},
-     "expect": {"y": [-1.5, 2.5, -2, 0]}},
-    {"name": "N = 1, C = 1, S = 1, G = 1 (a single element: y = beta)", "scalars": {"N": 1, "C": 1, "S": 1, "G": 1, "eps": 1e-05}},
-    {"name": "N = 3, C = 6, S = 5, G = 3", "scalars": {"N": 3, "C": 6, "S": 5, "G": 3, "eps": 1e-05}},
-    {"name": "N = 3, C = 8, S = 5, G = 2 (group size 20)", "scalars": {"N": 3, "C": 8, "S": 5, "G": 2, "eps": 1e-05}},
-    {"name": "N = 2, C = 9, S = 5, G = 3 (group size 15, not a multiple of 4: float4 loads would be misaligned)", "scalars": {"N": 2, "C": 9, "S": 5, "G": 3, "eps": 1e-05}},
-    {"name": "N = 2, C = 8, S = 1, G = 2 (S = 1: gamma/beta change every element)", "scalars": {"N": 2, "C": 8, "S": 1, "G": 2, "eps": 1e-05}},
-    {"name": "N = 4, C = 12, S = 7, G = 12 (instance norm: one channel per group)", "scalars": {"N": 4, "C": 12, "S": 7, "G": 12, "eps": 1e-05}},
-    {"name": "N = 2, C = 6, S = 1001, G = 1 (layer-norm-like, group size 6006)", "scalars": {"N": 2, "C": 6, "S": 1001, "G": 1, "eps": 1e-05}},
-    {"name": "N = 5, C = 16, S = 33, G = 4 (group size 132, multiple of 4, S odd: channels change inside a float4)", "scalars": {"N": 5, "C": 16, "S": 33, "G": 4, "eps": 1e-05}},
-    {"name": "N = 3, C = 8, S = 100, G = 4, values around 1000 +- 1 (catastrophic cancellation for E[x^2]-E[x]^2)", "scalars": {"N": 3, "C": 8, "S": 100, "G": 4, "eps": 1e-05},
-     "gen": {"x": {"kind": "normal", "mean": 1000, "std": 1}}},
-    {"name": "N = 2, C = 8, S = 64, G = 2, constant values (variance 0: y = beta)", "scalars": {"N": 2, "C": 8, "S": 64, "G": 2, "eps": 1e-05},
-     "gen": {"x": {"kind": "const", "value": 3.5}}},
-    {"name": "N = 4, C = 32, S = 1000, G = 8, eps = 0.1 (eps matters)", "scalars": {"N": 4, "C": 32, "S": 1000, "G": 8, "eps": 0.1},
-     "gen": {"x": {"kind": "normal", "mean": 0, "std": 0.3}}},
-    {"name": "N = 32, C = 128, S = 4096, G = 32", "scalars": {"N": 32, "C": 128, "S": 4096, "G": 32, "eps": 1e-05}, "heavy": true,
-     "bench": {"bytes": "8*N*C*S", "flops": "8*N*C*S"}},
-    {"name": "N = 64, C = 256, S = 1023, G = 32 (group size 8184; odd S)", "scalars": {"N": 64, "C": 256, "S": 1023, "G": 32, "eps": 1e-05}, "heavy": true,
-     "bench": {"bytes": "8*N*C*S", "flops": "8*N*C*S"}}
+    {
+      "name": "Example 1 (one group of 4 values, gamma = 1, beta = 0)",
+      "example": true,
+      "scalars": {
+        "N": 1,
+        "C": 2,
+        "S": 2,
+        "G": 1,
+        "eps": 0.0
+      },
+      "data": {
+        "x": [
+          1,
+          2,
+          3,
+          6
+        ],
+        "gamma": [
+          1,
+          1
+        ],
+        "beta": [
+          0,
+          0
+        ]
+      },
+      "expect": {
+        "y": [
+          -1.0690449676496976,
+          -0.5345224838248488,
+          0,
+          1.6035674514745464
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (two groups, channel-wise gamma and beta)",
+      "example": true,
+      "scalars": {
+        "N": 1,
+        "C": 2,
+        "S": 2,
+        "G": 2,
+        "eps": 0.0
+      },
+      "data": {
+        "x": [
+          1,
+          3,
+          4,
+          6
+        ],
+        "gamma": [
+          2,
+          1
+        ],
+        "beta": [
+          0.5,
+          -1
+        ]
+      },
+      "expect": {
+        "y": [
+          -1.5,
+          2.5,
+          -2,
+          0
+        ]
+      }
+    },
+    {
+      "name": "N = 1, C = 1, S = 1, G = 1 (a single element: y = beta)",
+      "scalars": {
+        "N": 1,
+        "C": 1,
+        "S": 1,
+        "G": 1,
+        "eps": 1e-05
+      }
+    },
+    {
+      "name": "N = 3, C = 6, S = 5, G = 3",
+      "scalars": {
+        "N": 3,
+        "C": 6,
+        "S": 5,
+        "G": 3,
+        "eps": 1e-05
+      }
+    },
+    {
+      "name": "N = 3, C = 8, S = 5, G = 2 (group size 20)",
+      "scalars": {
+        "N": 3,
+        "C": 8,
+        "S": 5,
+        "G": 2,
+        "eps": 1e-05
+      }
+    },
+    {
+      "name": "N = 2, C = 9, S = 5, G = 3 (group size 15, not a multiple of 4: float4 loads would be misaligned)",
+      "scalars": {
+        "N": 2,
+        "C": 9,
+        "S": 5,
+        "G": 3,
+        "eps": 1e-05
+      }
+    },
+    {
+      "name": "N = 2, C = 8, S = 1, G = 2 (S = 1: gamma/beta change every element)",
+      "scalars": {
+        "N": 2,
+        "C": 8,
+        "S": 1,
+        "G": 2,
+        "eps": 1e-05
+      }
+    },
+    {
+      "name": "N = 4, C = 12, S = 7, G = 12 (instance norm: one channel per group)",
+      "scalars": {
+        "N": 4,
+        "C": 12,
+        "S": 7,
+        "G": 12,
+        "eps": 1e-05
+      }
+    },
+    {
+      "name": "N = 2, C = 6, S = 1001, G = 1 (layer-norm-like, group size 6006)",
+      "scalars": {
+        "N": 2,
+        "C": 6,
+        "S": 1001,
+        "G": 1,
+        "eps": 1e-05
+      }
+    },
+    {
+      "name": "N = 5, C = 16, S = 33, G = 4 (group size 132, multiple of 4, S odd: channels change inside a float4)",
+      "scalars": {
+        "N": 5,
+        "C": 16,
+        "S": 33,
+        "G": 4,
+        "eps": 1e-05
+      }
+    },
+    {
+      "name": "N = 3, C = 8, S = 100, G = 4, values around 1000 +- 1 (catastrophic cancellation for E[x^2]-E[x]^2)",
+      "scalars": {
+        "N": 3,
+        "C": 8,
+        "S": 100,
+        "G": 4,
+        "eps": 1e-05
+      },
+      "gen": {
+        "x": {
+          "kind": "normal",
+          "mean": 1000,
+          "std": 1
+        }
+      }
+    },
+    {
+      "name": "N = 2, C = 8, S = 64, G = 2, constant values (variance 0: y = beta)",
+      "scalars": {
+        "N": 2,
+        "C": 8,
+        "S": 64,
+        "G": 2,
+        "eps": 1e-05
+      },
+      "gen": {
+        "x": {
+          "kind": "const",
+          "value": 3.5
+        }
+      }
+    },
+    {
+      "name": "N = 4, C = 32, S = 1000, G = 8, eps = 0.1 (eps matters)",
+      "scalars": {
+        "N": 4,
+        "C": 32,
+        "S": 1000,
+        "G": 8,
+        "eps": 0.1
+      },
+      "gen": {
+        "x": {
+          "kind": "normal",
+          "mean": 0,
+          "std": 0.3
+        }
+      }
+    },
+    {
+      "name": "N = 32, C = 128, S = 4096, G = 32",
+      "scalars": {
+        "N": 32,
+        "C": 128,
+        "S": 4096,
+        "G": 32,
+        "eps": 1e-05
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "8*N*C*S",
+        "flops": "8*N*C*S"
+      }
+    },
+    {
+      "name": "N = 64, C = 256, S = 1023, G = 32 (group size 8184; odd S)",
+      "scalars": {
+        "N": 64,
+        "C": 256,
+        "S": 1023,
+        "G": 32,
+        "eps": 1e-05
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "8*N*C*S",
+        "flops": "8*N*C*S"
+      }
+    }
   ],
-  "sanitizers": ["memcheck", "racecheck"],
+  "sanitizers": [
+    "memcheck",
+    "racecheck"
+  ],
   "timeout_s": 60,
   "languages": {
-    "cuda": {"status": "full"},
-    "triton": {"status": "full", "reason": "Per-(sample,group) mean/variance over a contiguous run, then normalize.", "note": "One program per (n,g) or per group tile; tl.sum over the flattened group, two-pass variance."}
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "full",
+      "reason": "Per-(sample,group) mean/variance over a contiguous run, then normalize.",
+      "note": "One program per (n,g) or per group tile; tl.sum over the flattened group, two-pass variance.",
+      "perf": true
+    }
   }
 }

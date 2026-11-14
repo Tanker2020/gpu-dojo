@@ -1,0 +1,3 @@
+- `A` and `B` must not be modified; every element of `C` must be written.
+- `K` can be 1, 2 or 5; pad the dot block with zeros and mask the tiles.
+- Accumulate in fp32 and store fp16 once; compared with atol 1e-3 and rtol 2e-3.

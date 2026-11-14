@@ -1,306 +1,313 @@
 {
- "id": 57,
- "slug": "rope",
- "title": "Rotary Position Embedding (RoPE)",
- "difficulty": "Medium",
- "tags": [
-  "elementwise",
-  "memory-bound",
-  "llm",
-  "numerics",
-  "gather-scatter"
- ],
- "learn": [
-  "p07_blocks_2d",
-  "p06_blocks"
- ],
- "similar": [
-  "embedding-lookup",
-  "rms-norm",
-  "softmax-attention"
- ],
- "inspired_by": "LeetGPU",
- "perf": true,
- "hints": [
-  "Pair element `i` with element `i + D/2` of the same head (the first half and the second half of the head vector) and rotate each pair by the angle `theta = pos[s] * base^(-2i/D)`: `out[i] = x[i]*cos - x[i+D/2]*sin`, `out[i+D/2] = x[i+D/2]*cos + x[i]*sin`. The angle depends on the token's position `pos[s]` (an input, not the loop index `s`) and on `i`, but NOT on the head.",
-  "One thread per pair (not per element) loads two numbers, computes one `sincosf`, and stores two numbers. Compute the angle as `pos * freq` in float, directly, not as an accumulated sum of increments. `sincosf` is accurate for angles of this size; the fast `__sinf`/`__cosf` intrinsics lose accuracy as the argument grows, though the tolerance here is loose enough that they pass.",
-  "Every head of a token uses the same `D/2` cosines and sines. Give each token to a block, let the first `D/2` threads compute the table into shared memory, and let all threads loop over the `NH * D/2` pairs of the token: the trigonometry is done once per `(token, i)` instead of once per `(token, head, i)`."
- ],
- "params": [
-  {
-   "name": "x",
-   "type": "float",
-   "role": "in",
-   "size": "S*NH*D",
-   "shape": [
-    "S*NH",
-    "D"
-   ],
-   "gen": {
-    "kind": "uniform",
-    "lo": -2,
-    "hi": 2
-   }
-  },
-  {
-   "name": "pos",
-   "type": "int",
-   "role": "in",
-   "size": "S",
-   "gen": {
-    "kind": "randint",
-    "lo": 0,
-    "hi": 2047
-   }
-  },
-  {
-   "name": "out",
-   "type": "float",
-   "role": "out",
-   "size": "S*NH*D",
-   "shape": [
-    "S*NH",
-    "D"
-   ]
-  },
-  {
-   "name": "S",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "NH",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "D",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "base",
-   "type": "float",
-   "role": "scalar"
-  }
- ],
- "check": {
-  "out": {
-   "mode": "close",
-   "atol": 0.002,
-   "rtol": 0.001
-  }
- },
- "tests": [
-  {
-   "name": "Example 1 (D = 2, one pair, rotated by 1 radian at position 1: (1, 0) -> (cos 1, sin 1))",
-   "example": true,
-   "scalars": {
-    "S": 1,
-    "NH": 1,
-    "D": 2,
-    "base": 10000.0
-   },
-   "data": {
-    "x": [
-     1,
-     0
-    ],
-    "pos": [
-     1
-    ]
-   },
-   "expect": {
-    "out": [
-     0.5403023,
-     0.84147098
-    ]
-   }
-  },
-  {
-   "name": "Example 2 (position 0 leaves the vector unchanged; D = 4, two heads)",
-   "example": true,
-   "scalars": {
-    "S": 1,
-    "NH": 2,
-    "D": 4,
-    "base": 10000.0
-   },
-   "data": {
-    "x": [
-     1,
-     2,
-     3,
-     4,
-     5,
-     6,
-     7,
-     8
-    ],
-    "pos": [
-     0
-    ]
-   },
-   "expect": {
-    "out": [
-     1,
-     2,
-     3,
-     4,
-     5,
-     6,
-     7,
-     8
-    ]
-   }
-  },
-  {
-   "name": "S = 3, NH = 2, D = 8 with arbitrary positions (not 0, 1, 2)",
-   "scalars": {
-    "S": 3,
-    "NH": 2,
-    "D": 8,
-    "base": 10000.0
-   }
-  },
-  {
-   "name": "D = 2, many tokens",
-   "scalars": {
-    "S": 1000,
-    "NH": 3,
-    "D": 2,
-    "base": 10000.0
-   }
-  },
-  {
-   "name": "D = 64, NH = 5, S = 100",
-   "scalars": {
-    "S": 100,
-    "NH": 5,
-    "D": 64,
-    "base": 10000.0
-   }
-  },
-  {
-   "name": "D = 128, NH = 8, S = 129 (odd number of tokens)",
-   "scalars": {
-    "S": 129,
-    "NH": 8,
-    "D": 128,
-    "base": 10000.0
-   }
-  },
-  {
-   "name": "D = 256 (the largest head size), NH = 3",
-   "scalars": {
-    "S": 50,
-    "NH": 3,
-    "D": 256,
-    "base": 10000.0
-   }
-  },
-  {
-   "name": "base = 500 (different frequencies), D = 32",
-   "scalars": {
-    "S": 77,
-    "NH": 4,
-    "D": 32,
-    "base": 500.0
-   }
-  },
-  {
-   "name": "positions up to 2047, D = 96 (a pair count that is not a power of two)",
-   "scalars": {
-    "S": 64,
-    "NH": 7,
-    "D": 96,
-    "base": 10000.0
-   }
-  },
-  {
-   "name": "larger input values (|x| up to 5)",
-   "scalars": {
-    "S": 200,
-    "NH": 4,
-    "D": 64,
-    "base": 10000.0
-   },
-   "gen": {
-    "x": {
-     "kind": "uniform",
-     "lo": -5,
-     "hi": 5
+  "id": 57,
+  "slug": "rope",
+  "title": "Rotary Position Embedding (RoPE)",
+  "difficulty": "Medium",
+  "tags": [
+    "elementwise",
+    "memory-bound",
+    "llm",
+    "numerics",
+    "gather-scatter"
+  ],
+  "learn": [
+    "p07_blocks_2d",
+    "p06_blocks"
+  ],
+  "similar": [
+    "embedding-lookup",
+    "rms-norm",
+    "softmax-attention"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "Pair element `i` with element `i + D/2` of the same head (the first half and the second half of the head vector) and rotate each pair by the angle `theta = pos[s] * base^(-2i/D)`: `out[i] = x[i]*cos - x[i+D/2]*sin`, `out[i+D/2] = x[i+D/2]*cos + x[i]*sin`. The angle depends on the token's position `pos[s]` (an input, not the loop index `s`) and on `i`, but NOT on the head.",
+    "One thread per pair (not per element) loads two numbers, computes one `sincosf`, and stores two numbers. Compute the angle as `pos * freq` in float, directly, not as an accumulated sum of increments. `sincosf` is accurate for angles of this size; the fast `__sinf`/`__cosf` intrinsics lose accuracy as the argument grows, though the tolerance here is loose enough that they pass.",
+    "Every head of a token uses the same `D/2` cosines and sines. Give each token to a block, let the first `D/2` threads compute the table into shared memory, and let all threads loop over the `NH * D/2` pairs of the token: the trigonometry is done once per `(token, i)` instead of once per `(token, head, i)`."
+  ],
+  "params": [
+    {
+      "name": "x",
+      "type": "float",
+      "role": "in",
+      "size": "S*NH*D",
+      "shape": [
+        "S*NH",
+        "D"
+      ],
+      "gen": {
+        "kind": "uniform",
+        "lo": -2,
+        "hi": 2
+      }
+    },
+    {
+      "name": "pos",
+      "type": "int",
+      "role": "in",
+      "size": "S",
+      "gen": {
+        "kind": "randint",
+        "lo": 0,
+        "hi": 2047
+      }
+    },
+    {
+      "name": "out",
+      "type": "float",
+      "role": "out",
+      "size": "S*NH*D",
+      "shape": [
+        "S*NH",
+        "D"
+      ]
+    },
+    {
+      "name": "S",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "NH",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "D",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "base",
+      "type": "float",
+      "role": "scalar"
     }
-   }
-  },
-  {
-   "name": "positions 0..S-1 in order (a kernel that uses the token index instead of pos[s] must still fail the other tests)",
-   "scalars": {
-    "S": 2000,
-    "NH": 2,
-    "D": 64,
-    "base": 10000.0
-   },
-   "gen": {
-    "pos": {
-     "kind": "arange",
-     "start": 0,
-     "step": 1
+  ],
+  "check": {
+    "out": {
+      "mode": "close",
+      "atol": 0.002,
+      "rtol": 0.001
     }
-   }
   },
-  {
-   "name": "S = 4096, NH = 32, D = 128",
-   "scalars": {
-    "S": 4096,
-    "NH": 32,
-    "D": 128,
-    "base": 10000.0
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "8*S*NH*D+4*S",
-    "flops": "3*S*NH*D"
-   }
-  },
-  {
-   "name": "S = 65536, NH = 8, D = 64",
-   "scalars": {
-    "S": 65536,
-    "NH": 8,
-    "D": 64,
-    "base": 10000.0
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "8*S*NH*D+4*S",
-    "flops": "3*S*NH*D"
-   }
-  },
-  {
-   "name": "S = 2048, NH = 32, D = 64 (fits in the L2 cache: the trigonometry is exposed)",
-   "scalars": {
-    "S": 2048,
-    "NH": 32,
-    "D": 64,
-    "base": 10000.0
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "8*S*NH*D+4*S",
-    "flops": "3*S*NH*D"
-   }
+  "tests": [
+    {
+      "name": "Example 1 (D = 2, one pair, rotated by 1 radian at position 1: (1, 0) -> (cos 1, sin 1))",
+      "example": true,
+      "scalars": {
+        "S": 1,
+        "NH": 1,
+        "D": 2,
+        "base": 10000.0
+      },
+      "data": {
+        "x": [
+          1,
+          0
+        ],
+        "pos": [
+          1
+        ]
+      },
+      "expect": {
+        "out": [
+          0.5403023,
+          0.84147098
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (position 0 leaves the vector unchanged; D = 4, two heads)",
+      "example": true,
+      "scalars": {
+        "S": 1,
+        "NH": 2,
+        "D": 4,
+        "base": 10000.0
+      },
+      "data": {
+        "x": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "pos": [
+          0
+        ]
+      },
+      "expect": {
+        "out": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ]
+      }
+    },
+    {
+      "name": "S = 3, NH = 2, D = 8 with arbitrary positions (not 0, 1, 2)",
+      "scalars": {
+        "S": 3,
+        "NH": 2,
+        "D": 8,
+        "base": 10000.0
+      }
+    },
+    {
+      "name": "D = 2, many tokens",
+      "scalars": {
+        "S": 1000,
+        "NH": 3,
+        "D": 2,
+        "base": 10000.0
+      }
+    },
+    {
+      "name": "D = 64, NH = 5, S = 100",
+      "scalars": {
+        "S": 100,
+        "NH": 5,
+        "D": 64,
+        "base": 10000.0
+      }
+    },
+    {
+      "name": "D = 128, NH = 8, S = 129 (odd number of tokens)",
+      "scalars": {
+        "S": 129,
+        "NH": 8,
+        "D": 128,
+        "base": 10000.0
+      }
+    },
+    {
+      "name": "D = 256 (the largest head size), NH = 3",
+      "scalars": {
+        "S": 50,
+        "NH": 3,
+        "D": 256,
+        "base": 10000.0
+      }
+    },
+    {
+      "name": "base = 500 (different frequencies), D = 32",
+      "scalars": {
+        "S": 77,
+        "NH": 4,
+        "D": 32,
+        "base": 500.0
+      }
+    },
+    {
+      "name": "positions up to 2047, D = 96 (a pair count that is not a power of two)",
+      "scalars": {
+        "S": 64,
+        "NH": 7,
+        "D": 96,
+        "base": 10000.0
+      }
+    },
+    {
+      "name": "larger input values (|x| up to 5)",
+      "scalars": {
+        "S": 200,
+        "NH": 4,
+        "D": 64,
+        "base": 10000.0
+      },
+      "gen": {
+        "x": {
+          "kind": "uniform",
+          "lo": -5,
+          "hi": 5
+        }
+      }
+    },
+    {
+      "name": "positions 0..S-1 in order (a kernel that uses the token index instead of pos[s] must still fail the other tests)",
+      "scalars": {
+        "S": 2000,
+        "NH": 2,
+        "D": 64,
+        "base": 10000.0
+      },
+      "gen": {
+        "pos": {
+          "kind": "arange",
+          "start": 0,
+          "step": 1
+        }
+      }
+    },
+    {
+      "name": "S = 4096, NH = 32, D = 128",
+      "scalars": {
+        "S": 4096,
+        "NH": 32,
+        "D": 128,
+        "base": 10000.0
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "8*S*NH*D+4*S",
+        "flops": "3*S*NH*D"
+      }
+    },
+    {
+      "name": "S = 65536, NH = 8, D = 64",
+      "scalars": {
+        "S": 65536,
+        "NH": 8,
+        "D": 64,
+        "base": 10000.0
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "8*S*NH*D+4*S",
+        "flops": "3*S*NH*D"
+      }
+    },
+    {
+      "name": "S = 2048, NH = 32, D = 64 (fits in the L2 cache: the trigonometry is exposed)",
+      "scalars": {
+        "S": 2048,
+        "NH": 32,
+        "D": 64,
+        "base": 10000.0
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "8*S*NH*D+4*S",
+        "flops": "3*S*NH*D"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck"
+  ],
+  "timeout_s": 60,
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "full",
+      "reason": "Per-token cos/sin table, then rotate pairs across NH heads.",
+      "note": "Compute the D/2 angles once per token in the program, or per element; the head loop is a simple 2D tile.",
+      "perf": true
+    }
   }
- ],
- "sanitizers": [
-  "memcheck"
- ],
- "timeout_s": 60,
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "full", "reason": "Per-token cos/sin table, then rotate pairs across NH heads.", "note": "Compute the D/2 angles once per token in the program, or per element; the head loop is a simple 2D tile."}
- }
 }

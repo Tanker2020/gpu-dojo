@@ -1,0 +1,3 @@
+- `x`, `residual` and `weight` must not be modified; every element of `sum_out` and `out` must be written.
+- `out = sum_out * rsqrt(mean(sum_out^2) + eps) * weight`; `eps` is inside the sqrt.
+- `M*N <= 100,000,000`; `sum_out` atol 1e-6, `out` atol 1e-5 / rtol 2e-4.

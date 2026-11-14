@@ -1,0 +1,3 @@
+- `in` must not be modified; every element of `out` must be written.
+- Convert each image from `(C,H,W)` to `(H,W,C)`; the N images stay separate.
+- `N*C*H*W <= 134,000,000`; exact check; use 64-bit offsets.

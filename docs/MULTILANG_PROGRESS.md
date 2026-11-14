@@ -1765,3 +1765,71 @@ naive uses a correct slower form instead:
 - `python3 tests/browser_arena.py --port 8150 --cdp-port 9360 --shots $S/shots_b2` -> 129 checks,
   0 failed, exit 0.
 - No own server or Chrome left running.
+
+
+## Phase A2 batch 3 (2026-11-14)
+
+The matmul/conv/stencil batch is complete. The Triton track is now **72 OK / 0 BAD / 3 SKIP / 25
+MISSING**.
+
+### Batch 3 results
+
+| id | slug | status | perf | sol r1/r2 | naive r1/r2 | ratio r1/r2 | note |
+|---|---|---|---|---|---|---|---|
+| 049 | batched-matmul | adapted | true | gold/gold | very slow/very slow | 6.24/6.25 | tl.dot, batch on grid.z |
+| 050 | matmul-fp16 | adapted | true | gold/gold | very slow/very slow | 29.88/29.44 | fp16 tl.dot, fp32 accumulator |
+| 052 | conv2d | adapted | true | gold/gold | very slow/very slow | 5.36/5.36 | flat output tile, tap loop |
+| 053 | gaussian-blur | adapted | true | gold/gold | slow/slow | 4.22/4.20 | two separable passes |
+| 054 | max-pool-2d | adapted | true | gold/gold | very slow/very slow | 67.19/67.21 | masked KxK windows |
+| 055 | jacobi-2d | adapted | true | gold/gold | very slow/very slow | 25.99/25.64 | one launch per iteration |
+| 056 | integral-image | full | true | gold/gold | very slow/very slow | 7.73/7.84 | scalar row then column scans |
+| 057 | rope | full | true | gold/gold | very slow/very slow | 32.00/31.62 | cos/sin once per token |
+| 060 | range-sum-queries | full | true | gold/gold | very slow/very slow | 6.91/6.87 | two-level scalar block prefix |
+| 061 | n-body-forces | adapted | true | gold/gold | very slow/very slow | 24.60/24.53 | broadcast (BLOCK_I, BLOCK_J) tile |
+| 062 | nearest-neighbor | adapted | true | gold/gold | bronze/bronze | 1.96/1.97 | per-query 32-point vector chunks |
+| 063 | merge-sorted | adapted | true | gold/gold | slow/slow | 2.66/2.64 | coarse 16K-output merge chunk |
+| 064 | adamw-step | full | false | –/– | –/– | –/– | uniform pow is hoisted; naive not slower |
+| 066 | dequantize-int4 | full | false | –/– | –/– | –/– | output-bandwidth bound; per-element same |
+| 067 | nchw-to-nhwc | adapted | false | –/– | –/– | –/– | functional transpose |
+| 068 | hadamard-transform | adapted | true | gold/gold | very slow/very slow | 6.24/6.20 | per-row scalar butterfly stages |
+| 069 | linear-recurrence | full | true | gold/gold | bronze/bronze | 1.94/1.96 | block scan + per-block carry re-sum |
+| 070 | causal-depthwise-conv1d | adapted | false | –/– | –/– | –/– | per-element naive not measurably slower |
+| 071 | group-norm | full | true | gold/gold | silver/silver | 1.48/1.48 | small 32-element group blocks |
+| 072 | fused-residual-rmsnorm | full | false | –/– | –/– | –/– | unfused naive only 1.20x, too close to gold |
+
+Every perf-true naive is a lower tier on both runs and at least **0.12** from any tier boundary (071 at
+1.48, silver).
+
+Follow-up restored the eight tiers that had been dropped for “too slow” naives: 052 flat output tile,
+056 scalar row/column scans, 060 two-level scalar block prefix, 062 per-query 32-point vector chunks,
+063 coarse 16K-output merge chunks, 068 per-row scalar butterfly stages, 069 block scan plus a
+per-block carry re-sum, and 071 small 32-element group blocks. All eight pass every test and land in a
+strictly lower tier on both runs with at least 0.12 margin.
+
+### Triage changes
+
+- `067-nchw-to-nhwc`: triage `none` → **adapted**. A functional Triton layout transpose is possible; the
+  CUDA shared-memory corner-turn/bank-conflict lesson is not. Learner note added.
+- Perf stays false only where an honest naive genuinely cannot be slower: `064` (Triton hoists the
+  uniform bias-correction pow), `066` (output-bandwidth bound), `070` (per-element naive is not
+  measurably slower), `072` (unfused two-kernel naive is only 1.20x, too close to gold).
+
+Also fixed a generic Triton fp16 selftest issue: `arena_engine/languages.py` now writes half-precision
+expected bins with `struct.pack("<e")`, because `array.array("e")` is not portable.
+
+### Tests
+
+`tests/test_arena_verify.py` now has `BATCH3` alongside `BATCH1`/`BATCH2` (72 verified, 25 missing);
+`tests/test_live_lint.py` expects 72 arena Triton solutions. The `073-moe-topk-gating` missing example
+stays valid.
+
+### Checks
+
+- `python3 -m unittest discover -s tests` -> 138 tests OK, exit 0.
+- `python3 pz.py arena verify --lang triton <batch-3 ids>` (twice) -> 20 OK / 0 BAD both runs,
+  exit 0; tiers and ratios above.
+- `python3 pz.py arena verify --lang triton` -> `OK 72  BAD 0  SKIP 3  MISSING 25`, exit 0.
+- `python3 $S/compare_cuda.py` -> 100 checked, 0 mismatches, exit 0.
+- `python3 tests/browser_arena.py --port 8150 --cdp-port 9360 --shots $S/shots_b3` -> 129 checks,
+  0 failed, exit 0.
+- No own server or Chrome left running.

@@ -1,0 +1,3 @@
+- `points` and `queries` must not be modified; every element of `nearest` must be written.
+- Ties go to the lowest point index; distances use the squared Euclidean metric.
+- `D <= 32`, `P*Q` can be 4.3e9; chunk the point list; exact check.

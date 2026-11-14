@@ -295,6 +295,10 @@ _PACK = {"float32": "f", "float64": "d", "int32": "i", "uint32": "I",
 
 
 def _write_raw(path: Path, dtype: str, values) -> None:
+    if dtype == "float16":                       # array.array has no portable half typecode
+        import struct
+        path.write_bytes(b"".join(struct.pack("<e", float(v)) for v in values))
+        return
     a = array.array(_PACK[dtype], [float(v) if dtype.startswith("float") else int(v) for v in values])
     if sys.byteorder != "little":
         a.byteswap()

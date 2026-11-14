@@ -1,329 +1,336 @@
 {
- "id": 60,
- "slug": "range-sum-queries",
- "title": "Range Sum Queries",
- "difficulty": "Medium",
- "tags": [
-  "scan",
-  "multi-kernel",
-  "memory-bound",
-  "indexing",
-  "gather-scatter"
- ],
- "learn": [
-  "p13_prefix_sum_blocks",
-  "p18_reduce_sum"
- ],
- "similar": [
-  "prefix-sum",
-  "integral-image",
-  "histogram"
- ],
- "inspired_by": "LeetGPU",
- "perf": true,
- "hints": [
-  "Summing each query's range directly costs `r - l + 1` additions per query, up to `N`: with thousands of long queries that is thousands of passes over the array. Do the work that is shared between queries ONCE.",
-  "Build the inclusive prefix sums `P[i] = A[0] + ... + A[i]` (a scan, like Prefix Sum). Then `sum(l..r) = P[r] - P[l-1]`, with `P[-1] = 0`, which is two lookups per query whatever the range length.",
-  "Mind the corner cases: `l = 0` (there is no `P[-1]`), `l = r`, and an EMPTY range `l > r` whose answer is `0` (not `P[r] - P[l-1]`, which would be negative of a sum). All values are integers, so the answers are exact in float whatever the order of the additions."
- ],
- "params": [
-  {
-   "name": "A",
-   "type": "float",
-   "role": "in",
-   "size": "N",
-   "gen": {
-    "kind": "randint",
-    "lo": -2,
-    "hi": 2
-   }
+  "id": 60,
+  "slug": "range-sum-queries",
+  "title": "Range Sum Queries",
+  "difficulty": "Medium",
+  "tags": [
+    "scan",
+    "multi-kernel",
+    "memory-bound",
+    "indexing",
+    "gather-scatter"
+  ],
+  "learn": [
+    "p13_prefix_sum_blocks",
+    "p18_reduce_sum"
+  ],
+  "similar": [
+    "prefix-sum",
+    "integral-image",
+    "histogram"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "Summing each query's range directly costs `r - l + 1` additions per query, up to `N`: with thousands of long queries that is thousands of passes over the array. Do the work that is shared between queries ONCE.",
+    "Build the inclusive prefix sums `P[i] = A[0] + ... + A[i]` (a scan, like Prefix Sum). Then `sum(l..r) = P[r] - P[l-1]`, with `P[-1] = 0`, which is two lookups per query whatever the range length.",
+    "Mind the corner cases: `l = 0` (there is no `P[-1]`), `l = r`, and an EMPTY range `l > r` whose answer is `0` (not `P[r] - P[l-1]`, which would be negative of a sum). All values are integers, so the answers are exact in float whatever the order of the additions."
+  ],
+  "params": [
+    {
+      "name": "A",
+      "type": "float",
+      "role": "in",
+      "size": "N",
+      "gen": {
+        "kind": "randint",
+        "lo": -2,
+        "hi": 2
+      }
+    },
+    {
+      "name": "L",
+      "type": "int",
+      "role": "in",
+      "size": "Q",
+      "gen": {
+        "kind": "custom",
+        "name": "queries"
+      }
+    },
+    {
+      "name": "R",
+      "type": "int",
+      "role": "in",
+      "size": "Q",
+      "gen": {
+        "kind": "custom",
+        "name": "queries"
+      }
+    },
+    {
+      "name": "out",
+      "type": "float",
+      "role": "out",
+      "size": "Q"
+    },
+    {
+      "name": "N",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "Q",
+      "type": "int",
+      "role": "scalar"
+    }
+  ],
+  "check": {
+    "out": {
+      "mode": "exact"
+    }
   },
-  {
-   "name": "L",
-   "type": "int",
-   "role": "in",
-   "size": "Q",
-   "gen": {
-    "kind": "custom",
-    "name": "queries"
-   }
-  },
-  {
-   "name": "R",
-   "type": "int",
-   "role": "in",
-   "size": "Q",
-   "gen": {
-    "kind": "custom",
-    "name": "queries"
-   }
-  },
-  {
-   "name": "out",
-   "type": "float",
-   "role": "out",
-   "size": "Q"
-  },
-  {
-   "name": "N",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "Q",
-   "type": "int",
-   "role": "scalar"
+  "tests": [
+    {
+      "name": "Example 1 (A = 3 1 4 1 5, three queries)",
+      "example": true,
+      "scalars": {
+        "N": 5,
+        "Q": 3
+      },
+      "data": {
+        "A": [
+          3,
+          1,
+          4,
+          1,
+          5
+        ],
+        "L": [
+          0,
+          1,
+          2
+        ],
+        "R": [
+          4,
+          2,
+          2
+        ]
+      },
+      "expect": {
+        "out": [
+          14,
+          5,
+          4
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (negative values and an empty range: l > r gives 0)",
+      "example": true,
+      "scalars": {
+        "N": 4,
+        "Q": 3
+      },
+      "data": {
+        "A": [
+          -2,
+          5,
+          -1,
+          2
+        ],
+        "L": [
+          3,
+          0,
+          1
+        ],
+        "R": [
+          1,
+          0,
+          3
+        ]
+      },
+      "expect": {
+        "out": [
+          0,
+          -2,
+          6
+        ]
+      }
+    },
+    {
+      "name": "N = 1, one query",
+      "scalars": {
+        "N": 1,
+        "Q": 1
+      }
+    },
+    {
+      "name": "N = 1, Q = 5 (every query is l = r = 0)",
+      "scalars": {
+        "N": 1,
+        "Q": 5
+      },
+      "gen": {
+        "L": {
+          "kind": "const",
+          "value": 0
+        },
+        "R": {
+          "kind": "const",
+          "value": 0
+        }
+      }
+    },
+    {
+      "name": "N = 1000, Q = 2000 (mixed lengths, about 10% empty)",
+      "scalars": {
+        "N": 1000,
+        "Q": 2000
+      }
+    },
+    {
+      "name": "full-array queries l = 0, r = N - 1 on N = 100003",
+      "scalars": {
+        "N": 100003,
+        "Q": 300
+      },
+      "gen": {
+        "L": {
+          "kind": "const",
+          "value": 0
+        },
+        "R": {
+          "kind": "const",
+          "value": 100002
+        }
+      }
+    },
+    {
+      "name": "all queries empty (l = 5, r = 4)",
+      "scalars": {
+        "N": 5000,
+        "Q": 500
+      },
+      "gen": {
+        "L": {
+          "kind": "const",
+          "value": 5
+        },
+        "R": {
+          "kind": "const",
+          "value": 4
+        }
+      }
+    },
+    {
+      "name": "all queries are the single last element l = r = N - 1",
+      "scalars": {
+        "N": 70001,
+        "Q": 333
+      },
+      "gen": {
+        "L": {
+          "kind": "const",
+          "value": 70000
+        },
+        "R": {
+          "kind": "const",
+          "value": 70000
+        }
+      }
+    },
+    {
+      "name": "N = 2049 (one past a 2048 tile), Q = 3000",
+      "scalars": {
+        "N": 2049,
+        "Q": 3000
+      }
+    },
+    {
+      "name": "N = 1,000,003, Q = 100,000",
+      "scalars": {
+        "N": 1000003,
+        "Q": 100000
+      }
+    },
+    {
+      "name": "N = 1,000,003 with every value 1 (exact counts), Q = 50,000",
+      "scalars": {
+        "N": 1000003,
+        "Q": 50000
+      },
+      "gen": {
+        "A": {
+          "kind": "const",
+          "value": 1
+        }
+      }
+    },
+    {
+      "name": "N = 2,000,000, Q = 7 (a few very long queries)",
+      "scalars": {
+        "N": 2000000,
+        "Q": 7
+      }
+    },
+    {
+      "name": "short queries only (length up to 1024), N = 1,200,000, Q = 100,000",
+      "scalars": {
+        "N": 1200000,
+        "Q": 100000
+      },
+      "gen": {
+        "L": {
+          "kind": "custom",
+          "name": "short_queries"
+        },
+        "R": {
+          "kind": "custom",
+          "name": "short_queries"
+        }
+      }
+    },
+    {
+      "name": "N = 16M, Q = 4096 (long queries: a typical range covers millions of elements)",
+      "scalars": {
+        "N": 16000000,
+        "Q": 4096
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "4*N+12*Q",
+        "flops": "N+Q"
+      }
+    },
+    {
+      "name": "N = 16M, Q = 1M short queries (length up to 1024)",
+      "scalars": {
+        "N": 16000000,
+        "Q": 1000000
+      },
+      "gen": {
+        "L": {
+          "kind": "custom",
+          "name": "short_queries"
+        },
+        "R": {
+          "kind": "custom",
+          "name": "short_queries"
+        }
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "4*N+12*Q",
+        "flops": "N+Q"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck"
+  ],
+  "timeout_s": 70,
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "full",
+      "reason": "Build a prefix sum, then answer each query with two lookups.",
+      "note": "tl.cumsum per block plus a block-offset pass; queries are a gather and a subtract.",
+      "perf": true
+    }
   }
- ],
- "check": {
-  "out": {
-   "mode": "exact"
-  }
- },
- "tests": [
-  {
-   "name": "Example 1 (A = 3 1 4 1 5, three queries)",
-   "example": true,
-   "scalars": {
-    "N": 5,
-    "Q": 3
-   },
-   "data": {
-    "A": [
-     3,
-     1,
-     4,
-     1,
-     5
-    ],
-    "L": [
-     0,
-     1,
-     2
-    ],
-    "R": [
-     4,
-     2,
-     2
-    ]
-   },
-   "expect": {
-    "out": [
-     14,
-     5,
-     4
-    ]
-   }
-  },
-  {
-   "name": "Example 2 (negative values and an empty range: l > r gives 0)",
-   "example": true,
-   "scalars": {
-    "N": 4,
-    "Q": 3
-   },
-   "data": {
-    "A": [
-     -2,
-     5,
-     -1,
-     2
-    ],
-    "L": [
-     3,
-     0,
-     1
-    ],
-    "R": [
-     1,
-     0,
-     3
-    ]
-   },
-   "expect": {
-    "out": [
-     0,
-     -2,
-     6
-    ]
-   }
-  },
-  {
-   "name": "N = 1, one query",
-   "scalars": {
-    "N": 1,
-    "Q": 1
-   }
-  },
-  {
-   "name": "N = 1, Q = 5 (every query is l = r = 0)",
-   "scalars": {
-    "N": 1,
-    "Q": 5
-   },
-   "gen": {
-    "L": {
-     "kind": "const",
-     "value": 0
-    },
-    "R": {
-     "kind": "const",
-     "value": 0
-    }
-   }
-  },
-  {
-   "name": "N = 1000, Q = 2000 (mixed lengths, about 10% empty)",
-   "scalars": {
-    "N": 1000,
-    "Q": 2000
-   }
-  },
-  {
-   "name": "full-array queries l = 0, r = N - 1 on N = 100003",
-   "scalars": {
-    "N": 100003,
-    "Q": 300
-   },
-   "gen": {
-    "L": {
-     "kind": "const",
-     "value": 0
-    },
-    "R": {
-     "kind": "const",
-     "value": 100002
-    }
-   }
-  },
-  {
-   "name": "all queries empty (l = 5, r = 4)",
-   "scalars": {
-    "N": 5000,
-    "Q": 500
-   },
-   "gen": {
-    "L": {
-     "kind": "const",
-     "value": 5
-    },
-    "R": {
-     "kind": "const",
-     "value": 4
-    }
-   }
-  },
-  {
-   "name": "all queries are the single last element l = r = N - 1",
-   "scalars": {
-    "N": 70001,
-    "Q": 333
-   },
-   "gen": {
-    "L": {
-     "kind": "const",
-     "value": 70000
-    },
-    "R": {
-     "kind": "const",
-     "value": 70000
-    }
-   }
-  },
-  {
-   "name": "N = 2049 (one past a 2048 tile), Q = 3000",
-   "scalars": {
-    "N": 2049,
-    "Q": 3000
-   }
-  },
-  {
-   "name": "N = 1,000,003, Q = 100,000",
-   "scalars": {
-    "N": 1000003,
-    "Q": 100000
-   }
-  },
-  {
-   "name": "N = 1,000,003 with every value 1 (exact counts), Q = 50,000",
-   "scalars": {
-    "N": 1000003,
-    "Q": 50000
-   },
-   "gen": {
-    "A": {
-     "kind": "const",
-     "value": 1
-    }
-   }
-  },
-  {
-   "name": "N = 2,000,000, Q = 7 (a few very long queries)",
-   "scalars": {
-    "N": 2000000,
-    "Q": 7
-   }
-  },
-  {
-   "name": "short queries only (length up to 1024), N = 1,200,000, Q = 100,000",
-   "scalars": {
-    "N": 1200000,
-    "Q": 100000
-   },
-   "gen": {
-    "L": {
-     "kind": "custom",
-     "name": "short_queries"
-    },
-    "R": {
-     "kind": "custom",
-     "name": "short_queries"
-    }
-   }
-  },
-  {
-   "name": "N = 16M, Q = 4096 (long queries: a typical range covers millions of elements)",
-   "scalars": {
-    "N": 16000000,
-    "Q": 4096
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "4*N+12*Q",
-    "flops": "N+Q"
-   }
-  },
-  {
-   "name": "N = 16M, Q = 1M short queries (length up to 1024)",
-   "scalars": {
-    "N": 16000000,
-    "Q": 1000000
-   },
-   "gen": {
-    "L": {
-     "kind": "custom",
-     "name": "short_queries"
-    },
-    "R": {
-     "kind": "custom",
-     "name": "short_queries"
-    }
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "4*N+12*Q",
-    "flops": "N+Q"
-   }
-  }
- ],
- "sanitizers": [
-  "memcheck"
- ],
- "timeout_s": 70,
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "full", "reason": "Build a prefix sum, then answer each query with two lookups.", "note": "tl.cumsum per block plus a block-offset pass; queries are a gather and a subtract."}
- }
 }

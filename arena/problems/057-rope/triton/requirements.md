@@ -1,0 +1,3 @@
+- `x` and `pos` must not be modified; every element of `out` must be written.
+- Rotate pairs `(i, i+D/2)` (rotate-half layout), not neighbours.
+- `D` is even and <= 256; `S*NH*D <= 70,000,000`; compared with atol 2e-3 and rtol 1e-3.

@@ -3,9 +3,21 @@
   "slug": "hadamard-transform",
   "title": "Fast Walsh-Hadamard Transform",
   "difficulty": "Medium",
-  "tags": ["shared-memory", "memory-bound", "multi-kernel", "llm", "quantization"],
-  "learn": ["p12_prefix_sum"],
-  "similar": ["prefix-sum", "quantize-int8", "matrix-transpose"],
+  "tags": [
+    "shared-memory",
+    "memory-bound",
+    "multi-kernel",
+    "llm",
+    "quantization"
+  ],
+  "learn": [
+    "p12_prefix_sum"
+  ],
+  "similar": [
+    "prefix-sum",
+    "quantize-int8",
+    "matrix-transpose"
+  ],
   "perf": true,
   "hints": [
     "The transform is log2(n) butterfly stages. Stage h (h = 1, 2, 4, ..., n/2) pairs element `i` with `i + h` inside every aligned group of 2h elements, and replaces (a, b) by (a + b, a - b). There is no scaling and no bit reversal: the output is in natural (Sylvester) order.",
@@ -14,37 +26,210 @@
     "For tiny rows (n = 2, 4, ...) a block per row leaves most of the block idle: pack several rows into one block (R = 512 / n)."
   ],
   "params": [
-    {"name": "x", "type": "float", "role": "in", "size": "M*n", "shape": ["M", "n"], "gen": {"kind": "randint", "lo": -8, "hi": 8}},
-    {"name": "y", "type": "float", "role": "out", "size": "M*n", "shape": ["M", "n"]},
-    {"name": "M", "type": "int", "role": "scalar"},
-    {"name": "n", "type": "int", "role": "scalar"}
+    {
+      "name": "x",
+      "type": "float",
+      "role": "in",
+      "size": "M*n",
+      "shape": [
+        "M",
+        "n"
+      ],
+      "gen": {
+        "kind": "randint",
+        "lo": -8,
+        "hi": 8
+      }
+    },
+    {
+      "name": "y",
+      "type": "float",
+      "role": "out",
+      "size": "M*n",
+      "shape": [
+        "M",
+        "n"
+      ]
+    },
+    {
+      "name": "M",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "n",
+      "type": "int",
+      "role": "scalar"
+    }
   ],
-  "check": {"mode": "close", "atol": 0.001, "rtol": 0.0},
+  "check": {
+    "mode": "close",
+    "atol": 0.001,
+    "rtol": 0.0
+  },
   "tests": [
-    {"name": "Example 1 (n = 4)", "example": true, "scalars": {"M": 1, "n": 4},
-     "data": {"x": [1, 2, 3, 4]}, "expect": {"y": [10, -2, -4, 0]}},
-    {"name": "Example 2 (n = 2, two rows)", "example": true, "scalars": {"M": 2, "n": 2},
-     "data": {"x": [3, 5, -1, 4]}, "expect": {"y": [8, -2, 3, -5]}},
-    {"name": "M = 1000, n = 1 (the transform is the identity)", "scalars": {"M": 1000, "n": 1}},
-    {"name": "M = 3, n = 8", "scalars": {"M": 3, "n": 8}},
-    {"name": "M = 1001, n = 64 (rows packed, last block partial)", "scalars": {"M": 1001, "n": 64}},
-    {"name": "M = 33, n = 256", "scalars": {"M": 33, "n": 256}},
-    {"name": "M = 3, n = 512 (first size with one row per block)", "scalars": {"M": 3, "n": 512}},
-    {"name": "M = 100, n = 1024", "scalars": {"M": 100, "n": 1024}},
-    {"name": "M = 7, n = 8192 (the largest row: all values +8, y[0] = 65536)", "scalars": {"M": 7, "n": 8192},
-     "gen": {"x": {"kind": "const", "value": 8}}},
-    {"name": "M = 5, n = 4096 (random)", "scalars": {"M": 5, "n": 4096}},
-    {"name": "M = 65,536, n = 1024", "scalars": {"M": 65536, "n": 1024}, "heavy": true,
-     "bench": {"bytes": "8*M*n", "flops": "M*n*10"}},
-    {"name": "M = 8,192, n = 8192", "scalars": {"M": 8192, "n": 8192}, "heavy": true,
-     "bench": {"bytes": "8*M*n", "flops": "M*n*13"}},
-    {"name": "M = 1,000,000, n = 64", "scalars": {"M": 1000000, "n": 64}, "heavy": true,
-     "bench": {"bytes": "8*M*n", "flops": "M*n*6"}}
+    {
+      "name": "Example 1 (n = 4)",
+      "example": true,
+      "scalars": {
+        "M": 1,
+        "n": 4
+      },
+      "data": {
+        "x": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "expect": {
+        "y": [
+          10,
+          -2,
+          -4,
+          0
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (n = 2, two rows)",
+      "example": true,
+      "scalars": {
+        "M": 2,
+        "n": 2
+      },
+      "data": {
+        "x": [
+          3,
+          5,
+          -1,
+          4
+        ]
+      },
+      "expect": {
+        "y": [
+          8,
+          -2,
+          3,
+          -5
+        ]
+      }
+    },
+    {
+      "name": "M = 1000, n = 1 (the transform is the identity)",
+      "scalars": {
+        "M": 1000,
+        "n": 1
+      }
+    },
+    {
+      "name": "M = 3, n = 8",
+      "scalars": {
+        "M": 3,
+        "n": 8
+      }
+    },
+    {
+      "name": "M = 1001, n = 64 (rows packed, last block partial)",
+      "scalars": {
+        "M": 1001,
+        "n": 64
+      }
+    },
+    {
+      "name": "M = 33, n = 256",
+      "scalars": {
+        "M": 33,
+        "n": 256
+      }
+    },
+    {
+      "name": "M = 3, n = 512 (first size with one row per block)",
+      "scalars": {
+        "M": 3,
+        "n": 512
+      }
+    },
+    {
+      "name": "M = 100, n = 1024",
+      "scalars": {
+        "M": 100,
+        "n": 1024
+      }
+    },
+    {
+      "name": "M = 7, n = 8192 (the largest row: all values +8, y[0] = 65536)",
+      "scalars": {
+        "M": 7,
+        "n": 8192
+      },
+      "gen": {
+        "x": {
+          "kind": "const",
+          "value": 8
+        }
+      }
+    },
+    {
+      "name": "M = 5, n = 4096 (random)",
+      "scalars": {
+        "M": 5,
+        "n": 4096
+      }
+    },
+    {
+      "name": "M = 65,536, n = 1024",
+      "scalars": {
+        "M": 65536,
+        "n": 1024
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "8*M*n",
+        "flops": "M*n*10"
+      }
+    },
+    {
+      "name": "M = 8,192, n = 8192",
+      "scalars": {
+        "M": 8192,
+        "n": 8192
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "8*M*n",
+        "flops": "M*n*13"
+      }
+    },
+    {
+      "name": "M = 1,000,000, n = 64",
+      "scalars": {
+        "M": 1000000,
+        "n": 64
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "8*M*n",
+        "flops": "M*n*6"
+      }
+    }
   ],
-  "sanitizers": ["memcheck", "racecheck"],
+  "sanitizers": [
+    "memcheck",
+    "racecheck"
+  ],
   "timeout_s": 60,
   "languages": {
-    "cuda": {"status": "full"},
-    "triton": {"status": "adapted", "reason": "Same task; the shared-memory radix-2 butterfly stages become tl.reshape/split/join stages or log2(n) global-memory passes.", "note": "Triton cannot hold the row in explicit shared memory: express each butterfly stage as a global load/store pass (or a reshape/join trick), one stage per bit."}
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "adapted",
+      "reason": "Same task; the shared-memory radix-2 butterfly stages become tl.reshape/split/join stages or log2(n) global-memory passes.",
+      "note": "Triton cannot hold the row in explicit shared memory: express each butterfly stage as a global load/store pass (or a reshape/join trick), one stage per bit.",
+      "perf": true,
+      "learner_note": "In Triton the Hadamard transform is expressed as global butterfly passes; a whole row cannot be held in explicit shared memory."
+    }
   }
 }

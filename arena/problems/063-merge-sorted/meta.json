@@ -1,318 +1,326 @@
 {
- "id": 63,
- "slug": "merge-sorted",
- "title": "Merge Two Sorted Arrays",
- "difficulty": "Medium",
- "tags": [
-  "sorting",
-  "search",
-  "shared-memory",
-  "multi-kernel",
-  "tiling"
- ],
- "learn": [
-  "p13_prefix_sum_blocks",
-  "p08_shared_reverse"
- ],
- "similar": [
-  "top-k",
-  "stream-compaction",
-  "prefix-sum"
- ],
- "inspired_by": "LeetGPU",
- "perf": true,
- "hints": [
-  "Output position `k` is decided by the diagonal `i + j = k`: of the first `k` outputs, `i` come from `A` and `j = k - i` from `B`. The right `i` can be found with a binary search (the 'co-rank'): search `i` in `[max(0, k - m), min(k, n)]` and move right while `A[mid] <= B[k - mid - 1]`. Ties go to `A`, so use `<=` there.",
-  "Searching per output element works (each thread does its own binary search over both arrays and writes `out[k]`) but costs `log` global loads per element. Instead split the OUTPUT into equal tiles: one binary search per tile boundary tells the block exactly which slice of `A` and which slice of `B` it will merge. Every block then handles about the same amount of work, whatever the data look like (all of `A` before `B`, interleaved, or many equal values).",
-  "Inside the block, stage its slices of `A` and `B` in shared memory with coalesced loads, let each thread binary-search its own diagonal there, merge a few elements serially (compare the two heads, take one, advance), and write the results through shared memory so the global stores are coalesced. Handle `n = 0` or `m = 0`."
- ],
- "params": [
-  {
-   "name": "A",
-   "type": "float",
-   "role": "in",
-   "size": "n",
-   "gen": {
-    "kind": "sorted_uniform",
-    "lo": -1000,
-    "hi": 1000
-   }
+  "id": 63,
+  "slug": "merge-sorted",
+  "title": "Merge Two Sorted Arrays",
+  "difficulty": "Medium",
+  "tags": [
+    "sorting",
+    "search",
+    "shared-memory",
+    "multi-kernel",
+    "tiling"
+  ],
+  "learn": [
+    "p13_prefix_sum_blocks",
+    "p08_shared_reverse"
+  ],
+  "similar": [
+    "top-k",
+    "stream-compaction",
+    "prefix-sum"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "Output position `k` is decided by the diagonal `i + j = k`: of the first `k` outputs, `i` come from `A` and `j = k - i` from `B`. The right `i` can be found with a binary search (the 'co-rank'): search `i` in `[max(0, k - m), min(k, n)]` and move right while `A[mid] <= B[k - mid - 1]`. Ties go to `A`, so use `<=` there.",
+    "Searching per output element works (each thread does its own binary search over both arrays and writes `out[k]`) but costs `log` global loads per element. Instead split the OUTPUT into equal tiles: one binary search per tile boundary tells the block exactly which slice of `A` and which slice of `B` it will merge. Every block then handles about the same amount of work, whatever the data look like (all of `A` before `B`, interleaved, or many equal values).",
+    "Inside the block, stage its slices of `A` and `B` in shared memory with coalesced loads, let each thread binary-search its own diagonal there, merge a few elements serially (compare the two heads, take one, advance), and write the results through shared memory so the global stores are coalesced. Handle `n = 0` or `m = 0`."
+  ],
+  "params": [
+    {
+      "name": "A",
+      "type": "float",
+      "role": "in",
+      "size": "n",
+      "gen": {
+        "kind": "sorted_uniform",
+        "lo": -1000,
+        "hi": 1000
+      }
+    },
+    {
+      "name": "B",
+      "type": "float",
+      "role": "in",
+      "size": "m",
+      "gen": {
+        "kind": "sorted_uniform",
+        "lo": -1000,
+        "hi": 1000
+      }
+    },
+    {
+      "name": "out",
+      "type": "float",
+      "role": "out",
+      "size": "n+m"
+    },
+    {
+      "name": "n",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "m",
+      "type": "int",
+      "role": "scalar"
+    }
+  ],
+  "check": {
+    "out": {
+      "mode": "exact"
+    }
   },
-  {
-   "name": "B",
-   "type": "float",
-   "role": "in",
-   "size": "m",
-   "gen": {
-    "kind": "sorted_uniform",
-    "lo": -1000,
-    "hi": 1000
-   }
-  },
-  {
-   "name": "out",
-   "type": "float",
-   "role": "out",
-   "size": "n+m"
-  },
-  {
-   "name": "n",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "m",
-   "type": "int",
-   "role": "scalar"
+  "tests": [
+    {
+      "name": "Example 1 (interleaved)",
+      "example": true,
+      "scalars": {
+        "n": 3,
+        "m": 3
+      },
+      "data": {
+        "A": [
+          1,
+          3,
+          5
+        ],
+        "B": [
+          2,
+          4,
+          6
+        ]
+      },
+      "expect": {
+        "out": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (duplicates and an empty-looking tail)",
+      "example": true,
+      "scalars": {
+        "n": 4,
+        "m": 2
+      },
+      "data": {
+        "A": [
+          1,
+          2,
+          2,
+          9
+        ],
+        "B": [
+          2,
+          2
+        ]
+      },
+      "expect": {
+        "out": [
+          1,
+          2,
+          2,
+          2,
+          2,
+          9
+        ]
+      }
+    },
+    {
+      "name": "n = 0 (A is empty)",
+      "scalars": {
+        "n": 0,
+        "m": 37
+      }
+    },
+    {
+      "name": "m = 0 (B is empty)",
+      "scalars": {
+        "n": 1000,
+        "m": 0
+      }
+    },
+    {
+      "name": "n = 1, m = 1",
+      "scalars": {
+        "n": 1,
+        "m": 1
+      }
+    },
+    {
+      "name": "n = 1, m = 100000",
+      "scalars": {
+        "n": 1,
+        "m": 100000
+      }
+    },
+    {
+      "name": "n = 100000, m = 1",
+      "scalars": {
+        "n": 100000,
+        "m": 1
+      }
+    },
+    {
+      "name": "all of A is smaller than all of B (n = 5000, m = 7000)",
+      "scalars": {
+        "n": 5000,
+        "m": 7000
+      },
+      "gen": {
+        "A": {
+          "kind": "arange",
+          "start": 0,
+          "step": 1
+        },
+        "B": {
+          "kind": "arange",
+          "start": 1000000,
+          "step": 1
+        }
+      }
+    },
+    {
+      "name": "all of B is smaller than all of A",
+      "scalars": {
+        "n": 7001,
+        "m": 5000
+      },
+      "gen": {
+        "A": {
+          "kind": "arange",
+          "start": 1000000,
+          "step": 1
+        },
+        "B": {
+          "kind": "arange",
+          "start": 0,
+          "step": 1
+        }
+      }
+    },
+    {
+      "name": "perfectly interleaved: A even numbers, B odd numbers (n = m = 50000)",
+      "scalars": {
+        "n": 50000,
+        "m": 50000
+      },
+      "gen": {
+        "A": {
+          "kind": "arange",
+          "start": 0,
+          "step": 2
+        },
+        "B": {
+          "kind": "arange",
+          "start": 1,
+          "step": 2
+        }
+      }
+    },
+    {
+      "name": "all values equal (n = 30000, m = 40001)",
+      "scalars": {
+        "n": 30000,
+        "m": 40001
+      },
+      "gen": {
+        "A": {
+          "kind": "const",
+          "value": 7
+        },
+        "B": {
+          "kind": "const",
+          "value": 7
+        }
+      }
+    },
+    {
+      "name": "many duplicates: integers in a small range (n = 60001, m = 70003)",
+      "scalars": {
+        "n": 60001,
+        "m": 70003
+      },
+      "gen": {
+        "A": {
+          "kind": "custom",
+          "name": "sorted_ints"
+        },
+        "B": {
+          "kind": "custom",
+          "name": "sorted_ints"
+        }
+      }
+    },
+    {
+      "name": "n = 2048 and m = 2048 (exactly one tile of each)",
+      "scalars": {
+        "n": 2048,
+        "m": 2048
+      }
+    },
+    {
+      "name": "n = 1,000,003, m = 999,983 (random floats)",
+      "scalars": {
+        "n": 1000003,
+        "m": 999983
+      }
+    },
+    {
+      "name": "n = 3, m = 300,001 (very unbalanced)",
+      "scalars": {
+        "n": 3,
+        "m": 300001
+      }
+    },
+    {
+      "name": "n = m = 16,000,000 (random)",
+      "scalars": {
+        "n": 16000000,
+        "m": 16000000
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "8*(n+m)",
+        "flops": "n+m"
+      }
+    },
+    {
+      "name": "n = 1,000,000 and m = 31,000,000 (unbalanced)",
+      "scalars": {
+        "n": 1000000,
+        "m": 31000000
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "8*(n+m)",
+        "flops": "n+m"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck",
+    "racecheck"
+  ],
+  "timeout_s": 70,
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "adapted",
+      "reason": "Same task; the merge-path partition plus shared staging becomes a per-output-tile binary search followed by a tile sort (or a merge-path gather).",
+      "note": "Use merge-path binary search for each tile's A/B slices, then tl.sort the union of the two slices (or merge with a masked select); no shared staging array.",
+      "perf": true,
+      "learner_note": "In Triton the merge is a per-output binary search; the shared staging and merge-path partition are not exposed."
+    }
   }
- ],
- "check": {
-  "out": {
-   "mode": "exact"
-  }
- },
- "tests": [
-  {
-   "name": "Example 1 (interleaved)",
-   "example": true,
-   "scalars": {
-    "n": 3,
-    "m": 3
-   },
-   "data": {
-    "A": [
-     1,
-     3,
-     5
-    ],
-    "B": [
-     2,
-     4,
-     6
-    ]
-   },
-   "expect": {
-    "out": [
-     1,
-     2,
-     3,
-     4,
-     5,
-     6
-    ]
-   }
-  },
-  {
-   "name": "Example 2 (duplicates and an empty-looking tail)",
-   "example": true,
-   "scalars": {
-    "n": 4,
-    "m": 2
-   },
-   "data": {
-    "A": [
-     1,
-     2,
-     2,
-     9
-    ],
-    "B": [
-     2,
-     2
-    ]
-   },
-   "expect": {
-    "out": [
-     1,
-     2,
-     2,
-     2,
-     2,
-     9
-    ]
-   }
-  },
-  {
-   "name": "n = 0 (A is empty)",
-   "scalars": {
-    "n": 0,
-    "m": 37
-   }
-  },
-  {
-   "name": "m = 0 (B is empty)",
-   "scalars": {
-    "n": 1000,
-    "m": 0
-   }
-  },
-  {
-   "name": "n = 1, m = 1",
-   "scalars": {
-    "n": 1,
-    "m": 1
-   }
-  },
-  {
-   "name": "n = 1, m = 100000",
-   "scalars": {
-    "n": 1,
-    "m": 100000
-   }
-  },
-  {
-   "name": "n = 100000, m = 1",
-   "scalars": {
-    "n": 100000,
-    "m": 1
-   }
-  },
-  {
-   "name": "all of A is smaller than all of B (n = 5000, m = 7000)",
-   "scalars": {
-    "n": 5000,
-    "m": 7000
-   },
-   "gen": {
-    "A": {
-     "kind": "arange",
-     "start": 0,
-     "step": 1
-    },
-    "B": {
-     "kind": "arange",
-     "start": 1000000,
-     "step": 1
-    }
-   }
-  },
-  {
-   "name": "all of B is smaller than all of A",
-   "scalars": {
-    "n": 7001,
-    "m": 5000
-   },
-   "gen": {
-    "A": {
-     "kind": "arange",
-     "start": 1000000,
-     "step": 1
-    },
-    "B": {
-     "kind": "arange",
-     "start": 0,
-     "step": 1
-    }
-   }
-  },
-  {
-   "name": "perfectly interleaved: A even numbers, B odd numbers (n = m = 50000)",
-   "scalars": {
-    "n": 50000,
-    "m": 50000
-   },
-   "gen": {
-    "A": {
-     "kind": "arange",
-     "start": 0,
-     "step": 2
-    },
-    "B": {
-     "kind": "arange",
-     "start": 1,
-     "step": 2
-    }
-   }
-  },
-  {
-   "name": "all values equal (n = 30000, m = 40001)",
-   "scalars": {
-    "n": 30000,
-    "m": 40001
-   },
-   "gen": {
-    "A": {
-     "kind": "const",
-     "value": 7
-    },
-    "B": {
-     "kind": "const",
-     "value": 7
-    }
-   }
-  },
-  {
-   "name": "many duplicates: integers in a small range (n = 60001, m = 70003)",
-   "scalars": {
-    "n": 60001,
-    "m": 70003
-   },
-   "gen": {
-    "A": {
-     "kind": "custom",
-     "name": "sorted_ints"
-    },
-    "B": {
-     "kind": "custom",
-     "name": "sorted_ints"
-    }
-   }
-  },
-  {
-   "name": "n = 2048 and m = 2048 (exactly one tile of each)",
-   "scalars": {
-    "n": 2048,
-    "m": 2048
-   }
-  },
-  {
-   "name": "n = 1,000,003, m = 999,983 (random floats)",
-   "scalars": {
-    "n": 1000003,
-    "m": 999983
-   }
-  },
-  {
-   "name": "n = 3, m = 300,001 (very unbalanced)",
-   "scalars": {
-    "n": 3,
-    "m": 300001
-   }
-  },
-  {
-   "name": "n = m = 16,000,000 (random)",
-   "scalars": {
-    "n": 16000000,
-    "m": 16000000
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "8*(n+m)",
-    "flops": "n+m"
-   }
-  },
-  {
-   "name": "n = 1,000,000 and m = 31,000,000 (unbalanced)",
-   "scalars": {
-    "n": 1000000,
-    "m": 31000000
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "8*(n+m)",
-    "flops": "n+m"
-   }
-  }
- ],
- "sanitizers": [
-  "memcheck",
-  "racecheck"
- ],
- "timeout_s": 70,
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "adapted", "reason": "Same task; the merge-path partition plus shared staging becomes a per-output-tile binary search followed by a tile sort (or a merge-path gather).", "note": "Use merge-path binary search for each tile's A/B slices, then tl.sort the union of the two slices (or merge with a masked select); no shared staging array."}
- }
 }

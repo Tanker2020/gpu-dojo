@@ -1,0 +1,3 @@
+- `a` and `b` must not be modified; every element of `h` must be written.
+- `h[t] = a[t]*h[t-1] + b[t]` with `h[-1] = 0`; `a[0]` never multiplies an existing value.
+- `N <= 48,000,001`; atol 2e-3 / rtol 1e-3.

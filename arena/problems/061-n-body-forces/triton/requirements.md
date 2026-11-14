@@ -1,0 +1,3 @@
+- `pos` must not be modified; every element of `acc` must be written.
+- Body `i` sums over all `j`, including itself (the self term is exactly 0); use `eps^2` softening.
+- `N <= 200,000`; atol 1e-2 / rtol 2e-3.

@@ -1,0 +1,3 @@
+- `image` and `kern` must not be modified; every element of `out` must be written.
+- The output shape is `(H-KH+1, W-KW+1)`; it is cross-correlation, no kernel flip.
+- `KH,KW <= 31`; use 64-bit offsets and mask the halo; atol 1e-3 / rtol 1e-4.

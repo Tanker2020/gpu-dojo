@@ -1,313 +1,321 @@
 {
- "id": 52,
- "slug": "conv2d",
- "title": "2D Convolution (Valid)",
- "difficulty": "Medium",
- "tags": [
-  "convolution",
-  "stencil",
-  "shared-memory",
-  "tiling",
-  "compute-bound",
-  "2d-indexing"
- ],
- "learn": [
-  "p11_conv1d",
-  "p09_pooling"
- ],
- "similar": [
-  "gaussian-blur",
-  "conv1d-valid",
-  "matrix-transpose"
- ],
- "inspired_by": "LeetGPU",
- "perf": true,
- "hints": [
-  "Output `(i, j)` needs the `KH x KW` window of the image starting at `(i, j)`: `out[i][j] = sum over (u, v) of image[i+u][j+v] * kern[u][v]`. No flipping: this is the cross-correlation used by deep-learning frameworks, and an asymmetric kernel in the tests will reveal a flipped one. The output has `(H-KH+1) x (W-KW+1)` entries.",
-  "A thread per output that reads its window from global memory touches every image pixel up to `KH * KW` times. The reads hit the L1/L2 caches so it works, but all that traffic is wasted: neighbouring outputs share almost their whole window. Stage the image tile a block needs, `(TH + KH - 1) x (TW + KW - 1)` pixels, in shared memory once (the 'halo' is the extra `KH-1` rows and `KW-1` columns).",
-  "The kernel weights are tiny (at most 31 x 31 = 961 floats) and EVERY thread reads the same weight at the same time. That is exactly what constant memory is for: copy the kernel into a `__constant__` array with `cudaMemcpyToSymbol(..., cudaMemcpyDeviceToDevice)` before the launch (it is already on the device), and each warp reads a weight with a single broadcast.",
-  "Let each thread compute several adjacent outputs (for example 4 in a row) and slide a register window along the row: one shared-memory load then feeds 4 FMAs. The tile size depends on `KH` and `KW`, so size the shared array dynamically (the third launch parameter) and guard the tile loads at the image border."
- ],
- "params": [
-  {
-   "name": "image",
-   "type": "float",
-   "role": "in",
-   "size": "H*W",
-   "shape": [
-    "H",
-    "W"
-   ],
-   "gen": {
-    "kind": "uniform",
-    "lo": -1,
-    "hi": 1
-   }
-  },
-  {
-   "name": "kern",
-   "type": "float",
-   "role": "in",
-   "size": "KH*KW",
-   "shape": [
-    "KH",
-    "KW"
-   ],
-   "gen": {
-    "kind": "uniform",
-    "lo": -1,
-    "hi": 1
-   }
-  },
-  {
-   "name": "out",
-   "type": "float",
-   "role": "out",
-   "size": "(H-KH+1)*(W-KW+1)",
-   "shape": [
-    "H-KH+1",
-    "W-KW+1"
-   ]
-  },
-  {
-   "name": "H",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "W",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "KH",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "KW",
-   "type": "int",
-   "role": "scalar"
-  }
- ],
- "check": {
-  "out": {
-   "mode": "close",
-   "atol": 0.001,
-   "rtol": 0.0001
-  }
- },
- "tests": [
-  {
-   "name": "Example 1 (2 x 2 kernel: not symmetric, so flipping it gives a different answer)",
-   "example": true,
-   "scalars": {
-    "H": 3,
-    "W": 3,
-    "KH": 2,
-    "KW": 2
-   },
-   "data": {
-    "image": [
-     1,
-     2,
-     3,
-     4,
-     5,
-     6,
-     7,
-     8,
-     9
-    ],
-    "kern": [
-     1,
-     0,
-     0,
-     -1
-    ]
-   },
-   "expect": {
-    "out": [
-     -4,
-     -4,
-     -4,
-     -4
-    ]
-   }
-  },
-  {
-   "name": "Example 2 (a 1 x 3 kernel on one row)",
-   "example": true,
-   "scalars": {
-    "H": 1,
-    "W": 4,
-    "KH": 1,
-    "KW": 3
-   },
-   "data": {
-    "image": [
-     1,
-     2,
-     3,
-     4
-    ],
-    "kern": [
-     1,
-     10,
-     100
-    ]
-   },
-   "expect": {
-    "out": [
-     321,
-     432
-    ]
-   }
-  },
-  {
-   "name": "1 x 1 kernel (a scaling)",
-   "scalars": {
-    "H": 37,
-    "W": 53,
-    "KH": 1,
-    "KW": 1
-   }
-  },
-  {
-   "name": "3 x 3 kernel on a 5 x 5 image",
-   "scalars": {
-    "H": 5,
-    "W": 5,
-    "KH": 3,
-    "KW": 3
-   }
-  },
-  {
-   "name": "the kernel is as large as the image (a single output)",
-   "scalars": {
-    "H": 9,
-    "W": 7,
-    "KH": 9,
-    "KW": 7
-   }
-  },
-  {
-   "name": "31 x 31 kernel on a 31 x 40 image (the largest kernel, 10 outputs)",
-   "scalars": {
-    "H": 31,
-    "W": 40,
-    "KH": 31,
-    "KW": 31
-   }
-  },
-  {
-   "name": "a single row: H = 1, KH = 1, KW = 5",
-   "scalars": {
-    "H": 1,
-    "W": 1003,
-    "KH": 1,
-    "KW": 5
-   }
-  },
-  {
-   "name": "a single column: W = 1, KW = 1, KH = 7",
-   "scalars": {
-    "H": 500,
-    "W": 1,
-    "KH": 7,
-    "KW": 1
-   }
-  },
-  {
-   "name": "3 x 7 kernel (not square) on 100 x 130",
-   "scalars": {
-    "H": 100,
-    "W": 130,
-    "KH": 3,
-    "KW": 7
-   }
-  },
-  {
-   "name": "7 x 3 kernel (not square) on 130 x 100",
-   "scalars": {
-    "H": 130,
-    "W": 100,
-    "KH": 7,
-    "KW": 3
-   }
-  },
-  {
-   "name": "5 x 5 kernel on 1000 x 777 (width not a multiple of the tile)",
-   "scalars": {
-    "H": 1000,
-    "W": 777,
-    "KH": 5,
-    "KW": 5
-   }
-  },
-  {
-   "name": "11 x 11 kernel on 200 x 301, image values around 100 (large mean)",
-   "scalars": {
-    "H": 200,
-    "W": 301,
-    "KH": 11,
-    "KW": 11
-   },
-   "gen": {
-    "image": {
-     "kind": "uniform",
-     "lo": 99,
-     "hi": 101
+  "id": 52,
+  "slug": "conv2d",
+  "title": "2D Convolution (Valid)",
+  "difficulty": "Medium",
+  "tags": [
+    "convolution",
+    "stencil",
+    "shared-memory",
+    "tiling",
+    "compute-bound",
+    "2d-indexing"
+  ],
+  "learn": [
+    "p11_conv1d",
+    "p09_pooling"
+  ],
+  "similar": [
+    "gaussian-blur",
+    "conv1d-valid",
+    "matrix-transpose"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "Output `(i, j)` needs the `KH x KW` window of the image starting at `(i, j)`: `out[i][j] = sum over (u, v) of image[i+u][j+v] * kern[u][v]`. No flipping: this is the cross-correlation used by deep-learning frameworks, and an asymmetric kernel in the tests will reveal a flipped one. The output has `(H-KH+1) x (W-KW+1)` entries.",
+    "A thread per output that reads its window from global memory touches every image pixel up to `KH * KW` times. The reads hit the L1/L2 caches so it works, but all that traffic is wasted: neighbouring outputs share almost their whole window. Stage the image tile a block needs, `(TH + KH - 1) x (TW + KW - 1)` pixels, in shared memory once (the 'halo' is the extra `KH-1` rows and `KW-1` columns).",
+    "The kernel weights are tiny (at most 31 x 31 = 961 floats) and EVERY thread reads the same weight at the same time. That is exactly what constant memory is for: copy the kernel into a `__constant__` array with `cudaMemcpyToSymbol(..., cudaMemcpyDeviceToDevice)` before the launch (it is already on the device), and each warp reads a weight with a single broadcast.",
+    "Let each thread compute several adjacent outputs (for example 4 in a row) and slide a register window along the row: one shared-memory load then feeds 4 FMAs. The tile size depends on `KH` and `KW`, so size the shared array dynamically (the third launch parameter) and guard the tile loads at the image border."
+  ],
+  "params": [
+    {
+      "name": "image",
+      "type": "float",
+      "role": "in",
+      "size": "H*W",
+      "shape": [
+        "H",
+        "W"
+      ],
+      "gen": {
+        "kind": "uniform",
+        "lo": -1,
+        "hi": 1
+      }
+    },
+    {
+      "name": "kern",
+      "type": "float",
+      "role": "in",
+      "size": "KH*KW",
+      "shape": [
+        "KH",
+        "KW"
+      ],
+      "gen": {
+        "kind": "uniform",
+        "lo": -1,
+        "hi": 1
+      }
+    },
+    {
+      "name": "out",
+      "type": "float",
+      "role": "out",
+      "size": "(H-KH+1)*(W-KW+1)",
+      "shape": [
+        "H-KH+1",
+        "W-KW+1"
+      ]
+    },
+    {
+      "name": "H",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "W",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "KH",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "KW",
+      "type": "int",
+      "role": "scalar"
     }
-   }
+  ],
+  "check": {
+    "out": {
+      "mode": "close",
+      "atol": 0.001,
+      "rtol": 0.0001
+    }
   },
-  {
-   "name": "25 x 31 kernel on 111 x 129",
-   "scalars": {
-    "H": 111,
-    "W": 129,
-    "KH": 25,
-    "KW": 31
-   }
-  },
-  {
-   "name": "8192 x 8192 image, 5 x 5 kernel",
-   "scalars": {
-    "H": 8192,
-    "W": 8192,
-    "KH": 5,
-    "KW": 5
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "4*(H*W+(H-KH+1)*(W-KW+1))",
-    "flops": "2*KH*KW*(H-KH+1)*(W-KW+1)"
-   }
-  },
-  {
-   "name": "4096 x 4096 image, 31 x 31 kernel",
-   "scalars": {
-    "H": 4096,
-    "W": 4096,
-    "KH": 31,
-    "KW": 31
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "4*(H*W+(H-KH+1)*(W-KW+1))",
-    "flops": "2*KH*KW*(H-KH+1)*(W-KW+1)"
-   }
+  "tests": [
+    {
+      "name": "Example 1 (2 x 2 kernel: not symmetric, so flipping it gives a different answer)",
+      "example": true,
+      "scalars": {
+        "H": 3,
+        "W": 3,
+        "KH": 2,
+        "KW": 2
+      },
+      "data": {
+        "image": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "kern": [
+          1,
+          0,
+          0,
+          -1
+        ]
+      },
+      "expect": {
+        "out": [
+          -4,
+          -4,
+          -4,
+          -4
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (a 1 x 3 kernel on one row)",
+      "example": true,
+      "scalars": {
+        "H": 1,
+        "W": 4,
+        "KH": 1,
+        "KW": 3
+      },
+      "data": {
+        "image": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "kern": [
+          1,
+          10,
+          100
+        ]
+      },
+      "expect": {
+        "out": [
+          321,
+          432
+        ]
+      }
+    },
+    {
+      "name": "1 x 1 kernel (a scaling)",
+      "scalars": {
+        "H": 37,
+        "W": 53,
+        "KH": 1,
+        "KW": 1
+      }
+    },
+    {
+      "name": "3 x 3 kernel on a 5 x 5 image",
+      "scalars": {
+        "H": 5,
+        "W": 5,
+        "KH": 3,
+        "KW": 3
+      }
+    },
+    {
+      "name": "the kernel is as large as the image (a single output)",
+      "scalars": {
+        "H": 9,
+        "W": 7,
+        "KH": 9,
+        "KW": 7
+      }
+    },
+    {
+      "name": "31 x 31 kernel on a 31 x 40 image (the largest kernel, 10 outputs)",
+      "scalars": {
+        "H": 31,
+        "W": 40,
+        "KH": 31,
+        "KW": 31
+      }
+    },
+    {
+      "name": "a single row: H = 1, KH = 1, KW = 5",
+      "scalars": {
+        "H": 1,
+        "W": 1003,
+        "KH": 1,
+        "KW": 5
+      }
+    },
+    {
+      "name": "a single column: W = 1, KW = 1, KH = 7",
+      "scalars": {
+        "H": 500,
+        "W": 1,
+        "KH": 7,
+        "KW": 1
+      }
+    },
+    {
+      "name": "3 x 7 kernel (not square) on 100 x 130",
+      "scalars": {
+        "H": 100,
+        "W": 130,
+        "KH": 3,
+        "KW": 7
+      }
+    },
+    {
+      "name": "7 x 3 kernel (not square) on 130 x 100",
+      "scalars": {
+        "H": 130,
+        "W": 100,
+        "KH": 7,
+        "KW": 3
+      }
+    },
+    {
+      "name": "5 x 5 kernel on 1000 x 777 (width not a multiple of the tile)",
+      "scalars": {
+        "H": 1000,
+        "W": 777,
+        "KH": 5,
+        "KW": 5
+      }
+    },
+    {
+      "name": "11 x 11 kernel on 200 x 301, image values around 100 (large mean)",
+      "scalars": {
+        "H": 200,
+        "W": 301,
+        "KH": 11,
+        "KW": 11
+      },
+      "gen": {
+        "image": {
+          "kind": "uniform",
+          "lo": 99,
+          "hi": 101
+        }
+      }
+    },
+    {
+      "name": "25 x 31 kernel on 111 x 129",
+      "scalars": {
+        "H": 111,
+        "W": 129,
+        "KH": 25,
+        "KW": 31
+      }
+    },
+    {
+      "name": "8192 x 8192 image, 5 x 5 kernel",
+      "scalars": {
+        "H": 8192,
+        "W": 8192,
+        "KH": 5,
+        "KW": 5
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "4*(H*W+(H-KH+1)*(W-KW+1))",
+        "flops": "2*KH*KW*(H-KH+1)*(W-KW+1)"
+      }
+    },
+    {
+      "name": "4096 x 4096 image, 31 x 31 kernel",
+      "scalars": {
+        "H": 4096,
+        "W": 4096,
+        "KH": 31,
+        "KW": 31
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "4*(H*W+(H-KH+1)*(W-KW+1))",
+        "flops": "2*KH*KW*(H-KH+1)*(W-KW+1)"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck",
+    "racecheck"
+  ],
+  "timeout_s": 60,
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "adapted",
+      "reason": "Same task; the explicit halo tile in shared memory becomes a 2D masked load per (KH,KW) tap and tl.sum.",
+      "note": "Triton has no shared-memory halo tile: loop over the KH*KW taps with 2D masked loads (or a (BLOCK,KH*KW) tile) and reduce.",
+      "perf": true,
+      "learner_note": "In Triton the convolution is a loop over taps with masked 2D loads; the explicit shared-memory halo tile is not part of the task."
+    }
   }
- ],
- "sanitizers": [
-  "memcheck",
-  "racecheck"
- ],
- "timeout_s": 60,
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "adapted", "reason": "Same task; the explicit halo tile in shared memory becomes a 2D masked load per (KH,KW) tap and tl.sum.", "note": "Triton has no shared-memory halo tile: loop over the KH*KW taps with 2D masked loads (or a (BLOCK,KH*KW) tile) and reduce."}
- }
 }

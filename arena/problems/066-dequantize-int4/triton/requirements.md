@@ -1,0 +1,3 @@
+- `packed` and `scales` must not be modified; every element of `out` must be written.
+- Low nibble is element `2k`, high nibble is `2k+1`; subtract the zero point 8.
+- `G` is arbitrary, `N` may be odd; compared with atol 1e-6 and rtol 1e-6.

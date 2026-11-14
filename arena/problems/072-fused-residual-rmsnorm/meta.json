@@ -3,9 +3,22 @@
   "slug": "fused-residual-rmsnorm",
   "title": "Fused Residual Add + RMSNorm",
   "difficulty": "Medium",
-  "tags": ["normalization", "reduction", "warp-shuffle", "memory-bound", "multi-kernel", "llm"],
-  "learn": ["p14_row_sum"],
-  "similar": ["rms-norm", "layer-norm", "swiglu"],
+  "tags": [
+    "normalization",
+    "reduction",
+    "warp-shuffle",
+    "memory-bound",
+    "multi-kernel",
+    "llm"
+  ],
+  "learn": [
+    "p14_row_sum"
+  ],
+  "similar": [
+    "rms-norm",
+    "layer-norm",
+    "swiglu"
+  ],
   "perf": true,
   "hints": [
     "Two outputs: the new residual stream `sum = x + residual` (the next layer needs it) and `out = rmsnorm(sum) * weight`. Both are computed from the same sum, and the normalization needs the whole row's sum of squares before it can write the first output element.",
@@ -14,44 +27,322 @@
     "Rows of zeros (`x = -residual`) must give 0, not NaN: `eps` is inside the square root, before the reciprocal."
   ],
   "params": [
-    {"name": "x", "type": "float", "role": "in", "size": "M*N", "shape": ["M", "N"], "gen": {"kind": "normal", "mean": 0, "std": 2}},
-    {"name": "residual", "type": "float", "role": "in", "size": "M*N", "shape": ["M", "N"], "gen": {"kind": "normal", "mean": 0, "std": 1}},
-    {"name": "weight", "type": "float", "role": "in", "size": "N", "gen": {"kind": "uniform", "lo": 0.5, "hi": 1.5}},
-    {"name": "sum_out", "type": "float", "role": "out", "size": "M*N", "shape": ["M", "N"]},
-    {"name": "out", "type": "float", "role": "out", "size": "M*N", "shape": ["M", "N"]},
-    {"name": "M", "type": "int", "role": "scalar"},
-    {"name": "N", "type": "int", "role": "scalar"},
-    {"name": "eps", "type": "float", "role": "scalar"}
+    {
+      "name": "x",
+      "type": "float",
+      "role": "in",
+      "size": "M*N",
+      "shape": [
+        "M",
+        "N"
+      ],
+      "gen": {
+        "kind": "normal",
+        "mean": 0,
+        "std": 2
+      }
+    },
+    {
+      "name": "residual",
+      "type": "float",
+      "role": "in",
+      "size": "M*N",
+      "shape": [
+        "M",
+        "N"
+      ],
+      "gen": {
+        "kind": "normal",
+        "mean": 0,
+        "std": 1
+      }
+    },
+    {
+      "name": "weight",
+      "type": "float",
+      "role": "in",
+      "size": "N",
+      "gen": {
+        "kind": "uniform",
+        "lo": 0.5,
+        "hi": 1.5
+      }
+    },
+    {
+      "name": "sum_out",
+      "type": "float",
+      "role": "out",
+      "size": "M*N",
+      "shape": [
+        "M",
+        "N"
+      ]
+    },
+    {
+      "name": "out",
+      "type": "float",
+      "role": "out",
+      "size": "M*N",
+      "shape": [
+        "M",
+        "N"
+      ]
+    },
+    {
+      "name": "M",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "N",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "eps",
+      "type": "float",
+      "role": "scalar"
+    }
   ],
-  "check": {"sum_out": {"mode": "close", "atol": 1e-6, "rtol": 1e-6}, "out": {"mode": "close", "atol": 1e-5, "rtol": 0.0002}},
+  "check": {
+    "sum_out": {
+      "mode": "close",
+      "atol": 1e-06,
+      "rtol": 1e-06
+    },
+    "out": {
+      "mode": "close",
+      "atol": 1e-05,
+      "rtol": 0.0002
+    }
+  },
   "tests": [
-    {"name": "Example 1 (1 x 3, eps = 0)", "example": true, "scalars": {"M": 1, "N": 3, "eps": 0.0},
-     "data": {"x": [1, 2, 3], "residual": [1, 0, -1], "weight": [1, 1, 1]},
-     "expect": {"sum_out": [2, 2, 2], "out": [1, 1, 1]}},
-    {"name": "Example 2 (2 x 2, weights, eps = 0)", "example": true, "scalars": {"M": 2, "N": 2, "eps": 0.0},
-     "data": {"x": [3, 0, 1, 1], "residual": [0, 4, 1, 3], "weight": [2, 0.5]},
-     "expect": {"sum_out": [3, 4, 2, 4], "out": [1.6970562748477143, 0.565685424949238, 1.2649110640673518, 0.6324555320336759]}},
-    {"name": "1 x 1", "scalars": {"M": 1, "N": 1, "eps": 1e-05}},
-    {"name": "1 x 100,001 (a single long row, N odd)", "scalars": {"M": 1, "N": 100001, "eps": 1e-05}},
-    {"name": "100,001 x 1", "scalars": {"M": 100001, "N": 1, "eps": 1e-05}},
-    {"name": "33 x 65", "scalars": {"M": 33, "N": 65, "eps": 1e-05}},
-    {"name": "70 x 1000 (N a multiple of 4)", "scalars": {"M": 70, "N": 1000, "eps": 1e-05}},
-    {"name": "70 x 1002 (N = 2 mod 4)", "scalars": {"M": 70, "N": 1002, "eps": 1e-05}},
-    {"name": "500 x 777, tiny values and eps = 1e-3 (eps matters)", "scalars": {"M": 500, "N": 777, "eps": 0.001},
-     "gen": {"x": {"kind": "normal", "mean": 0, "std": 0.01}, "residual": {"kind": "normal", "mean": 0, "std": 0.01}}},
-    {"name": "257 x 513, large values (+-5000)", "scalars": {"M": 257, "N": 513, "eps": 1e-05},
-     "gen": {"x": {"kind": "uniform", "lo": -5000, "hi": 5000}, "residual": {"kind": "uniform", "lo": -5000, "hi": 5000}}},
-    {"name": "64 x 1000, residual = -x (sum is 0 everywhere: out must be 0, not NaN)", "scalars": {"M": 64, "N": 1000, "eps": 1e-05},
-     "gen": {"x": {"kind": "const", "value": 2.5}, "residual": {"kind": "const", "value": -2.5}}},
-    {"name": "16384 x 4096", "scalars": {"M": 16384, "N": 4096, "eps": 1e-05}, "heavy": true,
-     "bench": {"bytes": "16*M*N", "flops": "5*M*N"}},
-    {"name": "2048 x 32768", "scalars": {"M": 2048, "N": 32768, "eps": 1e-05}, "heavy": true,
-     "bench": {"bytes": "16*M*N", "flops": "5*M*N"}}
+    {
+      "name": "Example 1 (1 x 3, eps = 0)",
+      "example": true,
+      "scalars": {
+        "M": 1,
+        "N": 3,
+        "eps": 0.0
+      },
+      "data": {
+        "x": [
+          1,
+          2,
+          3
+        ],
+        "residual": [
+          1,
+          0,
+          -1
+        ],
+        "weight": [
+          1,
+          1,
+          1
+        ]
+      },
+      "expect": {
+        "sum_out": [
+          2,
+          2,
+          2
+        ],
+        "out": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (2 x 2, weights, eps = 0)",
+      "example": true,
+      "scalars": {
+        "M": 2,
+        "N": 2,
+        "eps": 0.0
+      },
+      "data": {
+        "x": [
+          3,
+          0,
+          1,
+          1
+        ],
+        "residual": [
+          0,
+          4,
+          1,
+          3
+        ],
+        "weight": [
+          2,
+          0.5
+        ]
+      },
+      "expect": {
+        "sum_out": [
+          3,
+          4,
+          2,
+          4
+        ],
+        "out": [
+          1.6970562748477143,
+          0.565685424949238,
+          1.2649110640673518,
+          0.6324555320336759
+        ]
+      }
+    },
+    {
+      "name": "1 x 1",
+      "scalars": {
+        "M": 1,
+        "N": 1,
+        "eps": 1e-05
+      }
+    },
+    {
+      "name": "1 x 100,001 (a single long row, N odd)",
+      "scalars": {
+        "M": 1,
+        "N": 100001,
+        "eps": 1e-05
+      }
+    },
+    {
+      "name": "100,001 x 1",
+      "scalars": {
+        "M": 100001,
+        "N": 1,
+        "eps": 1e-05
+      }
+    },
+    {
+      "name": "33 x 65",
+      "scalars": {
+        "M": 33,
+        "N": 65,
+        "eps": 1e-05
+      }
+    },
+    {
+      "name": "70 x 1000 (N a multiple of 4)",
+      "scalars": {
+        "M": 70,
+        "N": 1000,
+        "eps": 1e-05
+      }
+    },
+    {
+      "name": "70 x 1002 (N = 2 mod 4)",
+      "scalars": {
+        "M": 70,
+        "N": 1002,
+        "eps": 1e-05
+      }
+    },
+    {
+      "name": "500 x 777, tiny values and eps = 1e-3 (eps matters)",
+      "scalars": {
+        "M": 500,
+        "N": 777,
+        "eps": 0.001
+      },
+      "gen": {
+        "x": {
+          "kind": "normal",
+          "mean": 0,
+          "std": 0.01
+        },
+        "residual": {
+          "kind": "normal",
+          "mean": 0,
+          "std": 0.01
+        }
+      }
+    },
+    {
+      "name": "257 x 513, large values (+-5000)",
+      "scalars": {
+        "M": 257,
+        "N": 513,
+        "eps": 1e-05
+      },
+      "gen": {
+        "x": {
+          "kind": "uniform",
+          "lo": -5000,
+          "hi": 5000
+        },
+        "residual": {
+          "kind": "uniform",
+          "lo": -5000,
+          "hi": 5000
+        }
+      }
+    },
+    {
+      "name": "64 x 1000, residual = -x (sum is 0 everywhere: out must be 0, not NaN)",
+      "scalars": {
+        "M": 64,
+        "N": 1000,
+        "eps": 1e-05
+      },
+      "gen": {
+        "x": {
+          "kind": "const",
+          "value": 2.5
+        },
+        "residual": {
+          "kind": "const",
+          "value": -2.5
+        }
+      }
+    },
+    {
+      "name": "16384 x 4096",
+      "scalars": {
+        "M": 16384,
+        "N": 4096,
+        "eps": 1e-05
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "16*M*N",
+        "flops": "5*M*N"
+      }
+    },
+    {
+      "name": "2048 x 32768",
+      "scalars": {
+        "M": 2048,
+        "N": 32768,
+        "eps": 1e-05
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "16*M*N",
+        "flops": "5*M*N"
+      }
+    }
   ],
-  "sanitizers": ["memcheck", "racecheck"],
+  "sanitizers": [
+    "memcheck",
+    "racecheck"
+  ],
   "timeout_s": 60,
   "languages": {
-    "cuda": {"status": "full"},
-    "triton": {"status": "full", "reason": "sum_out = x+residual, then RMS-normalize; both outputs written in one pass.", "note": "One program per row tile: write sum_out, accumulate sum of squares, then write out (re-read the just-written row)."}
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "full",
+      "reason": "sum_out = x+residual, then RMS-normalize; both outputs written in one pass.",
+      "note": "One program per row tile: write sum_out, accumulate sum of squares, then write out (re-read the just-written row).",
+      "perf": false
+    }
   }
 }

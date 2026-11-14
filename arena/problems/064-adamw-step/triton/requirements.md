@@ -1,0 +1,3 @@
+- `grad` must not be modified; `param`, `m` and `v` are updated in place.
+- Compute the bias corrections once on the host; `step` can be 1 or 100,000.
+- Weight decay is decoupled and uses the old parameter; tolerances are tight (param 1e-6/1e-5).

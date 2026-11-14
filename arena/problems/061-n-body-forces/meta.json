@@ -1,249 +1,257 @@
 {
- "id": 61,
- "slug": "n-body-forces",
- "title": "N-Body Gravitational Forces",
- "difficulty": "Medium",
- "tags": [
-  "simulation",
-  "compute-bound",
-  "shared-memory",
-  "tiling"
- ],
- "learn": [
-  "p16_matmul_tiled",
-  "p10_dot_product"
- ],
- "similar": [
-  "pairwise-distance-aos",
-  "matmul-fp16",
-  "gemm"
- ],
- "inspired_by": "LeetGPU",
- "perf": true,
- "hints": [
-  "Every body needs a sum over all `N` bodies (including itself: its term is exactly zero because the displacement is zero; the softening keeps the denominator positive). The interaction of `i` with `j` is `m_j * d / (|d|^2 + eps^2)^(3/2)` with `d = r_j - r_i`; use `rsqrtf` for the inverse square root rather than `sqrtf` and a division.",
-  "One thread per body i, looping over all j, is correct. The positions of the `j` bodies are the same for every thread, so each thread re-reads all `N` bodies from memory: `N*N` loads. Let a block of `T` threads cooperatively load `T` bodies at a time into shared memory (a tile), `__syncthreads()`, accumulate from the tile, `__syncthreads()`, next tile. This is the tiling of Puzzle 16 with 'rows' and 'columns' both being the body list.",
-  "The pair arithmetic is about 20 flops for one 16-byte shared-memory read, so unroll the inner tile loop and keep the accumulators in registers. Handling two bodies per thread halves the shared-memory reads, but check the occupancy before you commit: with a few thousand bodies it leaves multiprocessors idle. Bodies beyond `N` in the last tile must contribute zero (mass 0), not garbage."
- ],
- "params": [
-  {
-   "name": "pos",
-   "type": "float",
-   "role": "in",
-   "size": "4*N",
-   "shape": [
-    "N",
-    4
-   ],
-   "gen": {
-    "kind": "custom",
-    "name": "bodies"
-   }
-  },
-  {
-   "name": "acc",
-   "type": "float",
-   "role": "out",
-   "size": "3*N",
-   "shape": [
-    "N",
-    3
-   ]
-  },
-  {
-   "name": "N",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "eps",
-   "type": "float",
-   "role": "scalar"
-  }
- ],
- "check": {
-  "acc": {
-   "mode": "close",
-   "atol": 0.01,
-   "rtol": 0.002
-  }
- },
- "tests": [
-  {
-   "name": "Example 1 (two unit masses 3 apart, eps = 4: |d|^2 + eps^2 = 25, so each has acceleration 3/125 toward the other)",
-   "example": true,
-   "scalars": {
-    "N": 2,
-    "eps": 4.0
-   },
-   "data": {
-    "pos": [
-     0,
-     0,
-     0,
-     1,
-     3,
-     0,
-     0,
-     1
-    ]
-   },
-   "expect": {
-    "acc": [
-     0.024,
-     0,
-     0,
-     -0.024,
-     0,
-     0
-    ]
-   }
-  },
-  {
-   "name": "Example 2 (masses 1 and 8, 3 apart, eps = 4: the light body is pulled 8x harder)",
-   "example": true,
-   "scalars": {
-    "N": 2,
-    "eps": 4.0
-   },
-   "data": {
-    "pos": [
-     0,
-     0,
-     0,
-     1,
-     0,
-     3,
-     0,
-     8
-    ]
-   },
-   "expect": {
-    "acc": [
-     0,
-     0.192,
-     0,
-     0,
-     -0.024,
-     0
-    ]
-   }
-  },
-  {
-   "name": "N = 1: no other body, acceleration 0",
-   "scalars": {
-    "N": 1,
-    "eps": 0.05
-   }
-  },
-  {
-   "name": "N = 3, softening eps = 0.5",
-   "scalars": {
-    "N": 3,
-    "eps": 0.5
-   }
-  },
-  {
-   "name": "N = 31, 33 (around the warp size) and eps = 0.05",
-   "scalars": {
-    "N": 33,
-    "eps": 0.05
-   }
-  },
-  {
-   "name": "N = 255 (one less than a tile)",
-   "scalars": {
-    "N": 255,
-    "eps": 0.05
-   }
-  },
-  {
-   "name": "N = 257 (one more than a tile)",
-   "scalars": {
-    "N": 257,
-    "eps": 0.05
-   }
-  },
-  {
-   "name": "N = 1000, eps = 0.001 (little softening)",
-   "scalars": {
-    "N": 1000,
-    "eps": 0.001
-   }
-  },
-  {
-   "name": "N = 1000, clustered: all bodies within 0.1 of one another, eps = 0.05",
-   "scalars": {
-    "N": 1000,
-    "eps": 0.05
-   },
-   "gen": {
-    "pos": {
-     "kind": "custom",
-     "name": "clustered"
+  "id": 61,
+  "slug": "n-body-forces",
+  "title": "N-Body Gravitational Forces",
+  "difficulty": "Medium",
+  "tags": [
+    "simulation",
+    "compute-bound",
+    "shared-memory",
+    "tiling"
+  ],
+  "learn": [
+    "p16_matmul_tiled",
+    "p10_dot_product"
+  ],
+  "similar": [
+    "pairwise-distance-aos",
+    "matmul-fp16",
+    "gemm"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "Every body needs a sum over all `N` bodies (including itself: its term is exactly zero because the displacement is zero; the softening keeps the denominator positive). The interaction of `i` with `j` is `m_j * d / (|d|^2 + eps^2)^(3/2)` with `d = r_j - r_i`; use `rsqrtf` for the inverse square root rather than `sqrtf` and a division.",
+    "One thread per body i, looping over all j, is correct. The positions of the `j` bodies are the same for every thread, so each thread re-reads all `N` bodies from memory: `N*N` loads. Let a block of `T` threads cooperatively load `T` bodies at a time into shared memory (a tile), `__syncthreads()`, accumulate from the tile, `__syncthreads()`, next tile. This is the tiling of Puzzle 16 with 'rows' and 'columns' both being the body list.",
+    "The pair arithmetic is about 20 flops for one 16-byte shared-memory read, so unroll the inner tile loop and keep the accumulators in registers. Handling two bodies per thread halves the shared-memory reads, but check the occupancy before you commit: with a few thousand bodies it leaves multiprocessors idle. Bodies beyond `N` in the last tile must contribute zero (mass 0), not garbage."
+  ],
+  "params": [
+    {
+      "name": "pos",
+      "type": "float",
+      "role": "in",
+      "size": "4*N",
+      "shape": [
+        "N",
+        4
+      ],
+      "gen": {
+        "kind": "custom",
+        "name": "bodies"
+      }
+    },
+    {
+      "name": "acc",
+      "type": "float",
+      "role": "out",
+      "size": "3*N",
+      "shape": [
+        "N",
+        3
+      ]
+    },
+    {
+      "name": "N",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "eps",
+      "type": "float",
+      "role": "scalar"
     }
-   }
-  },
-  {
-   "name": "coincident bodies: all at the same point (d = 0, forces exactly 0)",
-   "scalars": {
-    "N": 300,
-    "eps": 0.05
-   },
-   "gen": {
-    "pos": {
-     "kind": "custom",
-     "name": "coincident"
+  ],
+  "check": {
+    "acc": {
+      "mode": "close",
+      "atol": 0.01,
+      "rtol": 0.002
     }
-   }
   },
-  {
-   "name": "N = 4099, eps = 0.1",
-   "scalars": {
-    "N": 4099,
-    "eps": 0.1
-   }
-  },
-  {
-   "name": "N = 65536 bodies",
-   "scalars": {
-    "N": 65536,
-    "eps": 0.05
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "16*N+12*N",
-    "flops": "20*N*N"
-   }
-  },
-  {
-   "name": "N = 16384 bodies, clustered",
-   "scalars": {
-    "N": 16384,
-    "eps": 0.05
-   },
-   "gen": {
-    "pos": {
-     "kind": "custom",
-     "name": "clustered"
+  "tests": [
+    {
+      "name": "Example 1 (two unit masses 3 apart, eps = 4: |d|^2 + eps^2 = 25, so each has acceleration 3/125 toward the other)",
+      "example": true,
+      "scalars": {
+        "N": 2,
+        "eps": 4.0
+      },
+      "data": {
+        "pos": [
+          0,
+          0,
+          0,
+          1,
+          3,
+          0,
+          0,
+          1
+        ]
+      },
+      "expect": {
+        "acc": [
+          0.024,
+          0,
+          0,
+          -0.024,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (masses 1 and 8, 3 apart, eps = 4: the light body is pulled 8x harder)",
+      "example": true,
+      "scalars": {
+        "N": 2,
+        "eps": 4.0
+      },
+      "data": {
+        "pos": [
+          0,
+          0,
+          0,
+          1,
+          0,
+          3,
+          0,
+          8
+        ]
+      },
+      "expect": {
+        "acc": [
+          0,
+          0.192,
+          0,
+          0,
+          -0.024,
+          0
+        ]
+      }
+    },
+    {
+      "name": "N = 1: no other body, acceleration 0",
+      "scalars": {
+        "N": 1,
+        "eps": 0.05
+      }
+    },
+    {
+      "name": "N = 3, softening eps = 0.5",
+      "scalars": {
+        "N": 3,
+        "eps": 0.5
+      }
+    },
+    {
+      "name": "N = 31, 33 (around the warp size) and eps = 0.05",
+      "scalars": {
+        "N": 33,
+        "eps": 0.05
+      }
+    },
+    {
+      "name": "N = 255 (one less than a tile)",
+      "scalars": {
+        "N": 255,
+        "eps": 0.05
+      }
+    },
+    {
+      "name": "N = 257 (one more than a tile)",
+      "scalars": {
+        "N": 257,
+        "eps": 0.05
+      }
+    },
+    {
+      "name": "N = 1000, eps = 0.001 (little softening)",
+      "scalars": {
+        "N": 1000,
+        "eps": 0.001
+      }
+    },
+    {
+      "name": "N = 1000, clustered: all bodies within 0.1 of one another, eps = 0.05",
+      "scalars": {
+        "N": 1000,
+        "eps": 0.05
+      },
+      "gen": {
+        "pos": {
+          "kind": "custom",
+          "name": "clustered"
+        }
+      }
+    },
+    {
+      "name": "coincident bodies: all at the same point (d = 0, forces exactly 0)",
+      "scalars": {
+        "N": 300,
+        "eps": 0.05
+      },
+      "gen": {
+        "pos": {
+          "kind": "custom",
+          "name": "coincident"
+        }
+      }
+    },
+    {
+      "name": "N = 4099, eps = 0.1",
+      "scalars": {
+        "N": 4099,
+        "eps": 0.1
+      }
+    },
+    {
+      "name": "N = 65536 bodies",
+      "scalars": {
+        "N": 65536,
+        "eps": 0.05
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "16*N+12*N",
+        "flops": "20*N*N"
+      }
+    },
+    {
+      "name": "N = 16384 bodies, clustered",
+      "scalars": {
+        "N": 16384,
+        "eps": 0.05
+      },
+      "gen": {
+        "pos": {
+          "kind": "custom",
+          "name": "clustered"
+        }
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "16*N+12*N",
+        "flops": "20*N*N"
+      }
     }
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "16*N+12*N",
-    "flops": "20*N*N"
-   }
+  ],
+  "sanitizers": [
+    "memcheck",
+    "racecheck"
+  ],
+  "timeout_s": 70,
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "adapted",
+      "reason": "Same task; the shared-memory body tile becomes a 2D broadcast tile (BLOCK_I x BLOCK_J) with tl.sum over j.",
+      "note": "Use a (BLOCK_I, BLOCK_J) tile of positions and masses, broadcast the i and j coordinates, and reduce over j; no explicit shared-memory tile.",
+      "perf": true,
+      "learner_note": "In Triton the N-body force loop uses a broadcast 2D tile; no explicit shared-memory body tile is written by you."
+    }
   }
- ],
- "sanitizers": [
-  "memcheck",
-  "racecheck"
- ],
- "timeout_s": 70,
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "adapted", "reason": "Same task; the shared-memory body tile becomes a 2D broadcast tile (BLOCK_I x BLOCK_J) with tl.sum over j.", "note": "Use a (BLOCK_I, BLOCK_J) tile of positions and masses, broadcast the i and j coordinates, and reduce over j; no explicit shared-memory tile."}
- }
 }

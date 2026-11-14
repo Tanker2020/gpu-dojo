@@ -1,0 +1,3 @@
+- `x`, `w` and `bias` must not be modified; every element of `y` must be written.
+- Pairs `t-(K-1)+j`; only positions before 0 are zero-padded (no right padding).
+- `K <= 16`; `batch*C*L <= 100,000,000`; atol 1e-4 / rtol 1e-4.

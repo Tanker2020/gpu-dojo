@@ -1,299 +1,307 @@
 {
- "id": 55,
- "slug": "jacobi-2d",
- "title": "Jacobi 2D Stencil",
- "difficulty": "Medium",
- "tags": [
-  "stencil",
-  "shared-memory",
-  "tiling",
-  "memory-bound",
-  "2d-indexing",
-  "simulation"
- ],
- "learn": [
-  "p09_pooling",
-  "p08_shared_reverse"
- ],
- "similar": [
-  "conv2d",
-  "max-pool-2d",
-  "gaussian-blur"
- ],
- "inspired_by": "LeetGPU",
- "perf": true,
- "hints": [
-  "One iteration replaces every interior cell by the average of its four neighbours, computed from the PREVIOUS grid only (that is what makes it Jacobi and not Gauss-Seidel). Cells on the outer border never change. Because `in` is const and the answer must end in `out`, you need a second buffer and must think about which one holds the result after `T` iterations (odd and even `T` are tested).",
-  "One kernel launch per iteration with two buffers that swap roles is correct, but each iteration streams the whole grid through DRAM (8 bytes per cell). Choose the destination of each launch so that the LAST launch writes `out` (count backwards from the last one), and handle `T = 0` (a plain copy).",
-  "Do several iterations per launch: load a tile with a halo of `s` cells into shared memory, apply `s` iterations in shared memory (the valid region shrinks by one cell per iteration, so only the middle of the tile is correct at the end), and write that middle. DRAM traffic per iteration drops by about `s`. Border cells of the grid must stay fixed inside the tile too."
- ],
- "params": [
-  {
-   "name": "in",
-   "type": "float",
-   "role": "in",
-   "size": "H*W",
-   "shape": [
-    "H",
-    "W"
-   ],
-   "gen": {
-    "kind": "uniform",
-    "lo": 0,
-    "hi": 100
-   }
-  },
-  {
-   "name": "out",
-   "type": "float",
-   "role": "out",
-   "size": "H*W",
-   "shape": [
-    "H",
-    "W"
-   ]
-  },
-  {
-   "name": "H",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "W",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "T",
-   "type": "int",
-   "role": "scalar"
-  }
- ],
- "check": {
-  "out": {
-   "mode": "close",
-   "atol": 0.001,
-   "rtol": 0.0001
-  }
- },
- "tests": [
-  {
-   "name": "Example 1 (one iteration on 3 x 3: only the centre changes)",
-   "example": true,
-   "scalars": {
-    "H": 3,
-    "W": 3,
-    "T": 1
-   },
-   "data": {
-    "in": [
-     1,
-     2,
-     3,
-     4,
-     0,
-     6,
-     7,
-     8,
-     9
-    ]
-   },
-   "expect": {
-    "out": [
-     1,
-     2,
-     3,
-     4,
-     5,
-     6,
-     7,
-     8,
-     9
-    ]
-   }
-  },
-  {
-   "name": "Example 2 (two iterations on 3 x 4)",
-   "example": true,
-   "scalars": {
-    "H": 3,
-    "W": 4,
-    "T": 2
-   },
-   "data": {
-    "in": [
-     0,
-     0,
-     0,
-     0,
-     0,
-     8,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0
-    ]
-   },
-   "expect": {
-    "out": [
-     0,
-     0,
-     0,
-     0,
-     0,
-     0.5,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0
-    ]
-   }
-  },
-  {
-   "name": "T = 0: output equals input",
-   "scalars": {
-    "H": 17,
-    "W": 19,
-    "T": 0
-   }
-  },
-  {
-   "name": "T = 1",
-   "scalars": {
-    "H": 20,
-    "W": 21,
-    "T": 1
-   }
-  },
-  {
-   "name": "T = 2 (even)",
-   "scalars": {
-    "H": 20,
-    "W": 21,
-    "T": 2
-   }
-  },
-  {
-   "name": "T = 3 (odd)",
-   "scalars": {
-    "H": 33,
-    "W": 31,
-    "T": 3
-   }
-  },
-  {
-   "name": "T = 4",
-   "scalars": {
-    "H": 40,
-    "W": 70,
-    "T": 4
-   }
-  },
-  {
-   "name": "T = 5, tile-size boundary: 30 x 30",
-   "scalars": {
-    "H": 30,
-    "W": 30,
-    "T": 5
-   }
-  },
-  {
-   "name": "no interior: H = 2",
-   "scalars": {
-    "H": 2,
-    "W": 50,
-    "T": 7
-   }
-  },
-  {
-   "name": "no interior: W = 1",
-   "scalars": {
-    "H": 50,
-    "W": 1,
-    "T": 5
-   }
-  },
-  {
-   "name": "single interior row: H = 3",
-   "scalars": {
-    "H": 3,
-    "W": 100,
-    "T": 9
-   }
-  },
-  {
-   "name": "T = 37 on 100 x 130",
-   "scalars": {
-    "H": 100,
-    "W": 130,
-    "T": 37
-   }
-  },
-  {
-   "name": "T = 64 on 257 x 255",
-   "scalars": {
-    "H": 257,
-    "W": 255,
-    "T": 64
-   }
-  },
-  {
-   "name": "random 0/100 cells, T = 50",
-   "scalars": {
-    "H": 64,
-    "W": 64,
-    "T": 50
-   },
-   "gen": {
-    "in": {
-     "kind": "choice",
-     "values": [
-      0,
-      100
-     ]
+  "id": 55,
+  "slug": "jacobi-2d",
+  "title": "Jacobi 2D Stencil",
+  "difficulty": "Medium",
+  "tags": [
+    "stencil",
+    "shared-memory",
+    "tiling",
+    "memory-bound",
+    "2d-indexing",
+    "simulation"
+  ],
+  "learn": [
+    "p09_pooling",
+    "p08_shared_reverse"
+  ],
+  "similar": [
+    "conv2d",
+    "max-pool-2d",
+    "gaussian-blur"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "One iteration replaces every interior cell by the average of its four neighbours, computed from the PREVIOUS grid only (that is what makes it Jacobi and not Gauss-Seidel). Cells on the outer border never change. Because `in` is const and the answer must end in `out`, you need a second buffer and must think about which one holds the result after `T` iterations (odd and even `T` are tested).",
+    "One kernel launch per iteration with two buffers that swap roles is correct, but each iteration streams the whole grid through DRAM (8 bytes per cell). Choose the destination of each launch so that the LAST launch writes `out` (count backwards from the last one), and handle `T = 0` (a plain copy).",
+    "Do several iterations per launch: load a tile with a halo of `s` cells into shared memory, apply `s` iterations in shared memory (the valid region shrinks by one cell per iteration, so only the middle of the tile is correct at the end), and write that middle. DRAM traffic per iteration drops by about `s`. Border cells of the grid must stay fixed inside the tile too."
+  ],
+  "params": [
+    {
+      "name": "in",
+      "type": "float",
+      "role": "in",
+      "size": "H*W",
+      "shape": [
+        "H",
+        "W"
+      ],
+      "gen": {
+        "kind": "uniform",
+        "lo": 0,
+        "hi": 100
+      }
+    },
+    {
+      "name": "out",
+      "type": "float",
+      "role": "out",
+      "size": "H*W",
+      "shape": [
+        "H",
+        "W"
+      ]
+    },
+    {
+      "name": "H",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "W",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "T",
+      "type": "int",
+      "role": "scalar"
     }
-   }
+  ],
+  "check": {
+    "out": {
+      "mode": "close",
+      "atol": 0.001,
+      "rtol": 0.0001
+    }
   },
-  {
-   "name": "4096 x 4096, T = 64",
-   "scalars": {
-    "H": 4096,
-    "W": 4096,
-    "T": 64
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "8*H*W*T",
-    "flops": "4*H*W*T"
-   }
-  },
-  {
-   "name": "1024 x 1024, T = 400",
-   "scalars": {
-    "H": 1024,
-    "W": 1024,
-    "T": 400
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "8*H*W*T",
-    "flops": "4*H*W*T"
-   }
+  "tests": [
+    {
+      "name": "Example 1 (one iteration on 3 x 3: only the centre changes)",
+      "example": true,
+      "scalars": {
+        "H": 3,
+        "W": 3,
+        "T": 1
+      },
+      "data": {
+        "in": [
+          1,
+          2,
+          3,
+          4,
+          0,
+          6,
+          7,
+          8,
+          9
+        ]
+      },
+      "expect": {
+        "out": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (two iterations on 3 x 4)",
+      "example": true,
+      "scalars": {
+        "H": 3,
+        "W": 4,
+        "T": 2
+      },
+      "data": {
+        "in": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          8,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "expect": {
+        "out": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0.5,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "T = 0: output equals input",
+      "scalars": {
+        "H": 17,
+        "W": 19,
+        "T": 0
+      }
+    },
+    {
+      "name": "T = 1",
+      "scalars": {
+        "H": 20,
+        "W": 21,
+        "T": 1
+      }
+    },
+    {
+      "name": "T = 2 (even)",
+      "scalars": {
+        "H": 20,
+        "W": 21,
+        "T": 2
+      }
+    },
+    {
+      "name": "T = 3 (odd)",
+      "scalars": {
+        "H": 33,
+        "W": 31,
+        "T": 3
+      }
+    },
+    {
+      "name": "T = 4",
+      "scalars": {
+        "H": 40,
+        "W": 70,
+        "T": 4
+      }
+    },
+    {
+      "name": "T = 5, tile-size boundary: 30 x 30",
+      "scalars": {
+        "H": 30,
+        "W": 30,
+        "T": 5
+      }
+    },
+    {
+      "name": "no interior: H = 2",
+      "scalars": {
+        "H": 2,
+        "W": 50,
+        "T": 7
+      }
+    },
+    {
+      "name": "no interior: W = 1",
+      "scalars": {
+        "H": 50,
+        "W": 1,
+        "T": 5
+      }
+    },
+    {
+      "name": "single interior row: H = 3",
+      "scalars": {
+        "H": 3,
+        "W": 100,
+        "T": 9
+      }
+    },
+    {
+      "name": "T = 37 on 100 x 130",
+      "scalars": {
+        "H": 100,
+        "W": 130,
+        "T": 37
+      }
+    },
+    {
+      "name": "T = 64 on 257 x 255",
+      "scalars": {
+        "H": 257,
+        "W": 255,
+        "T": 64
+      }
+    },
+    {
+      "name": "random 0/100 cells, T = 50",
+      "scalars": {
+        "H": 64,
+        "W": 64,
+        "T": 50
+      },
+      "gen": {
+        "in": {
+          "kind": "choice",
+          "values": [
+            0,
+            100
+          ]
+        }
+      }
+    },
+    {
+      "name": "4096 x 4096, T = 64",
+      "scalars": {
+        "H": 4096,
+        "W": 4096,
+        "T": 64
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "8*H*W*T",
+        "flops": "4*H*W*T"
+      }
+    },
+    {
+      "name": "1024 x 1024, T = 400",
+      "scalars": {
+        "H": 1024,
+        "W": 1024,
+        "T": 400
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "8*H*W*T",
+        "flops": "4*H*W*T"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck",
+    "racecheck"
+  ],
+  "timeout_s": 60,
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "adapted",
+      "reason": "Same task; the shared-memory temporal blocking becomes one launch per iteration (or a global-memory loop inside one kernel).",
+      "note": "Triton has no shared-memory temporal blocking: launch one kernel per iteration with two global buffers, or loop T times reading/writing global memory.",
+      "perf": true,
+      "learner_note": "In Triton each Jacobi iteration is a separate launch over global memory; shared-memory temporal blocking is not exposed."
+    }
   }
- ],
- "sanitizers": [
-  "memcheck",
-  "racecheck"
- ],
- "timeout_s": 60,
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "adapted", "reason": "Same task; the shared-memory temporal blocking becomes one launch per iteration (or a global-memory loop inside one kernel).", "note": "Triton has no shared-memory temporal blocking: launch one kernel per iteration with two global buffers, or loop T times reading/writing global memory."}
- }
 }

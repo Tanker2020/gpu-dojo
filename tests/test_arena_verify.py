@@ -21,6 +21,10 @@ BATCH1 = {"saxpy", "relu", "leaky-relu", "sigmoid", "gelu", "silu", "value-clipp
 BATCH2 = {"matrix-vector", "conv1d-valid", "linear-relu", "pairwise-distance-aos", "dot-product",
           "argmax", "row-argmax", "softmax", "log-softmax-rows", "layer-norm", "rms-norm",
           "batch-norm", "prefix-sum", "mean-squared-error", "cross-entropy", "kl-divergence"}
+BATCH3 = {"batched-matmul", "matmul-fp16", "conv2d", "gaussian-blur", "max-pool-2d", "jacobi-2d",
+          "integral-image", "rope", "range-sum-queries", "n-body-forces", "nearest-neighbor",
+          "merge-sorted", "adamw-step", "dequantize-int4", "nchw-to-nhwc", "hadamard-transform",
+          "linear-recurrence", "causal-depthwise-conv1d", "group-norm", "fused-residual-rmsnorm"}
 
 
 class TritonVerifyTriage(unittest.TestCase):
@@ -32,7 +36,7 @@ class TritonVerifyTriage(unittest.TestCase):
 
     def test_full_without_files_is_missing(self):
         p = spec.find_problem(73)          # moe-topk-gating: full in triage, still no Triton files
-        self.assertNotIn(p.slug, PILOTS | BATCH1 | BATCH2)
+        self.assertNotIn(p.slug, PILOTS | BATCH1 | BATCH2 | BATCH3)
         self.assertEqual(pz._triton_triage(p), ("missing", "no triton files yet (A2)"))
 
     def test_pilot_with_files_verifies(self):
@@ -48,9 +52,9 @@ class TritonVerifyTriage(unittest.TestCase):
             actions[p.slug] = pz._triton_triage(p)[0]
             self.assertIn(actions[p.slug], ("skip", "missing", "verify"))
         self.assertEqual(sum(a == "skip" for a in actions.values()), 3)
-        self.assertEqual(sum(a == "verify" for a in actions.values()), len(PILOTS | BATCH1 | BATCH2))
-        self.assertEqual({s for s, a in actions.items() if a == "verify"}, PILOTS | BATCH1 | BATCH2)
-        self.assertEqual(sum(a == "missing" for a in actions.values()), 100 - 3 - len(PILOTS | BATCH1 | BATCH2))
+        self.assertEqual(sum(a == "verify" for a in actions.values()), len(PILOTS | BATCH1 | BATCH2 | BATCH3))
+        self.assertEqual({s for s, a in actions.items() if a == "verify"}, PILOTS | BATCH1 | BATCH2 | BATCH3)
+        self.assertEqual(sum(a == "missing" for a in actions.values()), 100 - 3 - len(PILOTS | BATCH1 | BATCH2 | BATCH3))
 
     def test_summary_prints_all_four_counts(self):
         line = pz._verify_summary({"OK": 12, "BAD": 0, "SKIP": 3, "MISSING": 85})
@@ -71,12 +75,12 @@ class TritonVerifyTriage(unittest.TestCase):
                 self.assertTrue(tr.get("reason"), p.slug)
             self.assertNotIn("masked_memory", tr, p.slug)
             self.assertIsInstance(tr.get("reason", ""), str, p.slug)
-            if p.slug in PILOTS | BATCH1 | BATCH2:
+            if p.slug in PILOTS | BATCH1 | BATCH2 | BATCH3:
                 self.assertIn("perf", tr, p.slug)
                 self.assertIsInstance(tr["perf"], bool, p.slug)
             else:
                 self.assertNotIn("perf", tr, p.slug)
-            if p.slug in ("matrix-transpose", "conv1d-valid", "linear-relu"):
+            if p.slug in ("matrix-transpose", "conv1d-valid", "linear-relu", "batched-matmul", "matmul-fp16", "conv2d", "gaussian-blur", "max-pool-2d", "jacobi-2d", "n-body-forces", "nearest-neighbor", "merge-sorted", "nchw-to-nhwc", "hadamard-transform", "causal-depthwise-conv1d"):
                 self.assertEqual(tr["status"], "adapted")
                 self.assertTrue(tr.get("learner_note"))
 

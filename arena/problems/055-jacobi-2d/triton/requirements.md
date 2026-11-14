@@ -1,0 +1,3 @@
+- `in` must not be modified; every element of `out` must be written.
+- Borders stay fixed; interior cells average their four neighbours each iteration.
+- `T` can be 0 (copy) or up to 400; `H*W <= 20,000,000`; atol 1e-3 / rtol 1e-4.

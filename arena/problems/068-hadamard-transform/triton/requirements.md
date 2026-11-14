@@ -1,0 +1,3 @@
+- `x` must not be modified; every element of `y` must be written.
+- Natural Sylvester order; each stage pairs `(i, i+h)` and writes `(a+b, a-b)`; no scaling.
+- `n` is a power of two up to 8192; `M*n <= 100,000,000`; atol 1e-3.

@@ -1,0 +1,3 @@
+- `A` and `B` must not be modified; every element of `out` must be written.
+- Either input may be empty; equal keys keep A before B.
+- `n+m <= 40,000,000`; the result is an exact sorted merge.

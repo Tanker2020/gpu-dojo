@@ -1,0 +1,4 @@
+- `A` and `B` must not be modified; every element of `C` must be written.
+- `batch*M*K` etc. are at most 50,000,000; `batch` can be 4096 for 64x64 matrices.
+- Use `tl.dot(..., input_precision="ieee")`, 64-bit offsets and masks on every tile.
+- Compared with atol 1e-3 and rtol 1e-4.

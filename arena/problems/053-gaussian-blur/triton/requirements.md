@@ -1,0 +1,3 @@
+- `image` and `weights` must not be modified; every element of `out` must be written.
+- Apply the same 2R+1 weights horizontally then vertically; clamp coordinates to the image edge.
+- `H*W <= 40,000,000`, `R <= 15`; compared with atol 1e-2 and rtol 2e-4.

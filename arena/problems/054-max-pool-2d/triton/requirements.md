@@ -1,0 +1,3 @@
+- `input` must not be modified; every element of `out` must be written.
+- Padding contributes `-infinity`; compute `OH=(H+2P-K)//S+1` and the matching `OW`.
+- `K,S,P <= 15`; exact check; use 64-bit plane offsets.

@@ -1,0 +1,3 @@
+- `in` must not be modified; every element of `out` must be written.
+- `out[y,x]` is the sum of the rectangle from `(0,0)` to `(y,x)`.
+- `H,W <= 16,384`, `H*W <= 20,000,000`; atol 1e-3 / rtol 1e-4.

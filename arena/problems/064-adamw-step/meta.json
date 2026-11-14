@@ -1,399 +1,406 @@
 {
- "id": 64,
- "slug": "adamw-step",
- "title": "AdamW Optimizer Step",
- "difficulty": "Medium",
- "tags": [
-  "optimizer",
-  "elementwise",
-  "memory-bound",
-  "numerics",
-  "llm"
- ],
- "learn": [
-  "p06_blocks",
-  "p02_zip"
- ],
- "similar": [
-  "saxpy",
-  "mean-squared-error",
-  "swiglu"
- ],
- "inspired_by": "LeetGPU",
- "perf": true,
- "hints": [
-  "Every element is independent: this is a fused elementwise update that reads `grad`, `param`, `m`, `v` and writes `param`, `m`, `v` (7 floats of traffic per element). Order matters: update `m` and `v` first with the OLD values, then use the NEW `m` and `v` for the parameter.",
-  "The bias corrections `1 - beta1^step` and `1 - beta2^step` are the same for every element. Compute them once on the host (in double) and pass `1/(1-beta^step)` to the kernel instead of calling `powf` for every element. Weight decay is decoupled: `param -= lr * (mhat / (sqrt(vhat) + eps) + wd * param)`, using the parameter's value from before the update.",
-  "Do the whole update in ONE kernel: three separate kernels (one for `m`, one for `v`, one for `param`) re-read and re-write the same arrays and move about 40% more bytes. One thread per element with coalesced accesses is enough to reach the memory limit; `float4` vector access is allowed but, as the editorial measures, it buys nothing here."
- ],
- "params": [
-  {
-   "name": "grad",
-   "type": "float",
-   "role": "in",
-   "size": "N",
-   "gen": {
-    "kind": "uniform",
-    "lo": -1,
-    "hi": 1
-   }
-  },
-  {
-   "name": "param",
-   "type": "float",
-   "role": "inout",
-   "size": "N",
-   "gen": {
-    "kind": "uniform",
-    "lo": -1,
-    "hi": 1
-   }
-  },
-  {
-   "name": "m",
-   "type": "float",
-   "role": "inout",
-   "size": "N",
-   "gen": {
-    "kind": "uniform",
-    "lo": -0.1,
-    "hi": 0.1
-   }
-  },
-  {
-   "name": "v",
-   "type": "float",
-   "role": "inout",
-   "size": "N",
-   "gen": {
-    "kind": "uniform",
-    "lo": 0,
-    "hi": 0.01
-   }
-  },
-  {
-   "name": "N",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "step",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "lr",
-   "type": "float",
-   "role": "scalar"
-  },
-  {
-   "name": "beta1",
-   "type": "float",
-   "role": "scalar"
-  },
-  {
-   "name": "beta2",
-   "type": "float",
-   "role": "scalar"
-  },
-  {
-   "name": "eps",
-   "type": "float",
-   "role": "scalar"
-  },
-  {
-   "name": "wd",
-   "type": "float",
-   "role": "scalar"
-  }
- ],
- "check": {
-  "param": {
-   "mode": "close",
-   "atol": 1e-06,
-   "rtol": 1e-05
-  },
-  "m": {
-   "mode": "close",
-   "atol": 1e-07,
-   "rtol": 1e-05
-  },
-  "v": {
-   "mode": "close",
-   "atol": 1e-30,
-   "rtol": 1e-05
-  }
- },
- "tests": [
-  {
-   "name": "Example 1 (step 1, beta1 = 0.5, beta2 = 0.75, no weight decay, eps = 0: the first Adam step is lr * sign(grad))",
-   "example": true,
-   "scalars": {
-    "N": 2,
-    "step": 1,
-    "lr": 0.125,
-    "beta1": 0.5,
-    "beta2": 0.75,
-    "eps": 0.0,
-    "wd": 0.0
-   },
-   "data": {
-    "grad": [
-     0.5,
-     -2
-    ],
-    "param": [
-     1,
-     -1
-    ],
-    "m": [
-     0,
-     0
-    ],
-    "v": [
-     0,
-     0
-    ]
-   },
-   "expect": {
-    "param": [
-     0.875,
-     -0.875
-    ],
-    "m": [
-     0.25,
-     -1
-    ],
-    "v": [
-     0.0625,
-     1
-    ]
-   }
-  },
-  {
-   "name": "Example 2 (weight decay 0.5: the update is lr * (1 + 0.5 * 2) = 0.25)",
-   "example": true,
-   "scalars": {
-    "N": 1,
-    "step": 1,
-    "lr": 0.125,
-    "beta1": 0.5,
-    "beta2": 0.75,
-    "eps": 0.0,
-    "wd": 0.5
-   },
-   "data": {
-    "grad": [
-     1
-    ],
-    "param": [
-     2
-    ],
-    "m": [
-     0
-    ],
-    "v": [
-     0
-    ]
-   },
-   "expect": {
-    "param": [
-     1.75
-    ],
-    "m": [
-     0.5
-    ],
-    "v": [
-     0.25
-    ]
-   }
-  },
-  {
-   "name": "N = 1",
-   "scalars": {
-    "N": 1,
-    "step": 10,
-    "lr": 0.001,
-    "beta1": 0.9,
-    "beta2": 0.999,
-    "eps": 1e-08,
-    "wd": 0.01
-   }
-  },
-  {
-   "name": "N = 5 (not a multiple of 4), step 3",
-   "scalars": {
-    "N": 5,
-    "step": 3,
-    "lr": 0.001,
-    "beta1": 0.9,
-    "beta2": 0.999,
-    "eps": 1e-08,
-    "wd": 0.01
-   }
-  },
-  {
-   "name": "N = 1003, step 1 (largest bias correction)",
-   "scalars": {
-    "N": 1003,
-    "step": 1,
-    "lr": 0.001,
-    "beta1": 0.9,
-    "beta2": 0.999,
-    "eps": 1e-08,
-    "wd": 0.01
-   }
-  },
-  {
-   "name": "N = 4097, step 100000 (beta^step underflows to 0, corrections are 1)",
-   "scalars": {
-    "N": 4097,
-    "step": 100000,
-    "lr": 0.001,
-    "beta1": 0.9,
-    "beta2": 0.999,
-    "eps": 1e-08,
-    "wd": 0.01
-   }
-  },
-  {
-   "name": "tiny gradients: |g| ~ 1e-9 and eps = 1e-8 (eps dominates the denominator)",
-   "scalars": {
-    "N": 5000,
-    "step": 50,
-    "lr": 0.001,
-    "beta1": 0.9,
-    "beta2": 0.999,
-    "eps": 1e-08,
-    "wd": 0.01
-   },
-   "gen": {
-    "grad": {
-     "kind": "uniform",
-     "lo": -2e-09,
-     "hi": 2e-09
+  "id": 64,
+  "slug": "adamw-step",
+  "title": "AdamW Optimizer Step",
+  "difficulty": "Medium",
+  "tags": [
+    "optimizer",
+    "elementwise",
+    "memory-bound",
+    "numerics",
+    "llm"
+  ],
+  "learn": [
+    "p06_blocks",
+    "p02_zip"
+  ],
+  "similar": [
+    "saxpy",
+    "mean-squared-error",
+    "swiglu"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "Every element is independent: this is a fused elementwise update that reads `grad`, `param`, `m`, `v` and writes `param`, `m`, `v` (7 floats of traffic per element). Order matters: update `m` and `v` first with the OLD values, then use the NEW `m` and `v` for the parameter.",
+    "The bias corrections `1 - beta1^step` and `1 - beta2^step` are the same for every element. Compute them once on the host (in double) and pass `1/(1-beta^step)` to the kernel instead of calling `powf` for every element. Weight decay is decoupled: `param -= lr * (mhat / (sqrt(vhat) + eps) + wd * param)`, using the parameter's value from before the update.",
+    "Do the whole update in ONE kernel: three separate kernels (one for `m`, one for `v`, one for `param`) re-read and re-write the same arrays and move about 40% more bytes. One thread per element with coalesced accesses is enough to reach the memory limit; `float4` vector access is allowed but, as the editorial measures, it buys nothing here."
+  ],
+  "params": [
+    {
+      "name": "grad",
+      "type": "float",
+      "role": "in",
+      "size": "N",
+      "gen": {
+        "kind": "uniform",
+        "lo": -1,
+        "hi": 1
+      }
     },
-    "v": {
-     "kind": "uniform",
-     "lo": 0,
-     "hi": 1e-17
+    {
+      "name": "param",
+      "type": "float",
+      "role": "inout",
+      "size": "N",
+      "gen": {
+        "kind": "uniform",
+        "lo": -1,
+        "hi": 1
+      }
+    },
+    {
+      "name": "m",
+      "type": "float",
+      "role": "inout",
+      "size": "N",
+      "gen": {
+        "kind": "uniform",
+        "lo": -0.1,
+        "hi": 0.1
+      }
+    },
+    {
+      "name": "v",
+      "type": "float",
+      "role": "inout",
+      "size": "N",
+      "gen": {
+        "kind": "uniform",
+        "lo": 0,
+        "hi": 0.01
+      }
+    },
+    {
+      "name": "N",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "step",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "lr",
+      "type": "float",
+      "role": "scalar"
+    },
+    {
+      "name": "beta1",
+      "type": "float",
+      "role": "scalar"
+    },
+    {
+      "name": "beta2",
+      "type": "float",
+      "role": "scalar"
+    },
+    {
+      "name": "eps",
+      "type": "float",
+      "role": "scalar"
+    },
+    {
+      "name": "wd",
+      "type": "float",
+      "role": "scalar"
+    }
+  ],
+  "check": {
+    "param": {
+      "mode": "close",
+      "atol": 1e-06,
+      "rtol": 1e-05
     },
     "m": {
-     "kind": "uniform",
-     "lo": -1e-09,
-     "hi": 1e-09
+      "mode": "close",
+      "atol": 1e-07,
+      "rtol": 1e-05
+    },
+    "v": {
+      "mode": "close",
+      "atol": 1e-30,
+      "rtol": 1e-05
     }
-   }
   },
-  {
-   "name": "zero gradients: m and v only decay, param only decays (weight decay 0.1)",
-   "scalars": {
-    "N": 3001,
-    "step": 20,
-    "lr": 0.001,
-    "beta1": 0.9,
-    "beta2": 0.999,
-    "eps": 1e-08,
-    "wd": 0.1
-   },
-   "gen": {
-    "grad": {
-     "kind": "const",
-     "value": 0
+  "tests": [
+    {
+      "name": "Example 1 (step 1, beta1 = 0.5, beta2 = 0.75, no weight decay, eps = 0: the first Adam step is lr * sign(grad))",
+      "example": true,
+      "scalars": {
+        "N": 2,
+        "step": 1,
+        "lr": 0.125,
+        "beta1": 0.5,
+        "beta2": 0.75,
+        "eps": 0.0,
+        "wd": 0.0
+      },
+      "data": {
+        "grad": [
+          0.5,
+          -2
+        ],
+        "param": [
+          1,
+          -1
+        ],
+        "m": [
+          0,
+          0
+        ],
+        "v": [
+          0,
+          0
+        ]
+      },
+      "expect": {
+        "param": [
+          0.875,
+          -0.875
+        ],
+        "m": [
+          0.25,
+          -1
+        ],
+        "v": [
+          0.0625,
+          1
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (weight decay 0.5: the update is lr * (1 + 0.5 * 2) = 0.25)",
+      "example": true,
+      "scalars": {
+        "N": 1,
+        "step": 1,
+        "lr": 0.125,
+        "beta1": 0.5,
+        "beta2": 0.75,
+        "eps": 0.0,
+        "wd": 0.5
+      },
+      "data": {
+        "grad": [
+          1
+        ],
+        "param": [
+          2
+        ],
+        "m": [
+          0
+        ],
+        "v": [
+          0
+        ]
+      },
+      "expect": {
+        "param": [
+          1.75
+        ],
+        "m": [
+          0.5
+        ],
+        "v": [
+          0.25
+        ]
+      }
+    },
+    {
+      "name": "N = 1",
+      "scalars": {
+        "N": 1,
+        "step": 10,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "eps": 1e-08,
+        "wd": 0.01
+      }
+    },
+    {
+      "name": "N = 5 (not a multiple of 4), step 3",
+      "scalars": {
+        "N": 5,
+        "step": 3,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "eps": 1e-08,
+        "wd": 0.01
+      }
+    },
+    {
+      "name": "N = 1003, step 1 (largest bias correction)",
+      "scalars": {
+        "N": 1003,
+        "step": 1,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "eps": 1e-08,
+        "wd": 0.01
+      }
+    },
+    {
+      "name": "N = 4097, step 100000 (beta^step underflows to 0, corrections are 1)",
+      "scalars": {
+        "N": 4097,
+        "step": 100000,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "eps": 1e-08,
+        "wd": 0.01
+      }
+    },
+    {
+      "name": "tiny gradients: |g| ~ 1e-9 and eps = 1e-8 (eps dominates the denominator)",
+      "scalars": {
+        "N": 5000,
+        "step": 50,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "eps": 1e-08,
+        "wd": 0.01
+      },
+      "gen": {
+        "grad": {
+          "kind": "uniform",
+          "lo": -2e-09,
+          "hi": 2e-09
+        },
+        "v": {
+          "kind": "uniform",
+          "lo": 0,
+          "hi": 1e-17
+        },
+        "m": {
+          "kind": "uniform",
+          "lo": -1e-09,
+          "hi": 1e-09
+        }
+      }
+    },
+    {
+      "name": "zero gradients: m and v only decay, param only decays (weight decay 0.1)",
+      "scalars": {
+        "N": 3001,
+        "step": 20,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "eps": 1e-08,
+        "wd": 0.1
+      },
+      "gen": {
+        "grad": {
+          "kind": "const",
+          "value": 0
+        }
+      }
+    },
+    {
+      "name": "weight decay 0 and learning rate 0 (param must stay exactly unchanged)",
+      "scalars": {
+        "N": 2049,
+        "step": 7,
+        "lr": 0.0,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "eps": 1e-08,
+        "wd": 0.0
+      }
+    },
+    {
+      "name": "beta1 = 0 (m = grad) and beta2 = 0.9",
+      "scalars": {
+        "N": 1500,
+        "step": 4,
+        "lr": 0.001,
+        "beta1": 0.0,
+        "beta2": 0.9,
+        "eps": 1e-08,
+        "wd": 0.01
+      }
+    },
+    {
+      "name": "large weight decay 1.0 and lr 0.1: param is mostly decay",
+      "scalars": {
+        "N": 1025,
+        "step": 2,
+        "lr": 0.1,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "eps": 1e-08,
+        "wd": 1.0
+      }
+    },
+    {
+      "name": "N = 1,000,003, step 2000, default hyper-parameters",
+      "scalars": {
+        "N": 1000003,
+        "step": 2000,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "eps": 1e-08,
+        "wd": 0.01
+      }
+    },
+    {
+      "name": "N = 16,777,216, step 1000",
+      "scalars": {
+        "N": 16777216,
+        "step": 1000,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "eps": 1e-08,
+        "wd": 0.01
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "28*N",
+        "flops": "14*N"
+      }
+    },
+    {
+      "name": "N = 24,000,001, step 1 (odd length, largest bias correction)",
+      "scalars": {
+        "N": 24000001,
+        "step": 1,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "eps": 1e-08,
+        "wd": 0.01
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "28*N",
+        "flops": "14*N"
+      }
     }
-   }
-  },
-  {
-   "name": "weight decay 0 and learning rate 0 (param must stay exactly unchanged)",
-   "scalars": {
-    "N": 2049,
-    "step": 7,
-    "lr": 0.0,
-    "beta1": 0.9,
-    "beta2": 0.999,
-    "eps": 1e-08,
-    "wd": 0.0
-   }
-  },
-  {
-   "name": "beta1 = 0 (m = grad) and beta2 = 0.9",
-   "scalars": {
-    "N": 1500,
-    "step": 4,
-    "lr": 0.001,
-    "beta1": 0.0,
-    "beta2": 0.9,
-    "eps": 1e-08,
-    "wd": 0.01
-   }
-  },
-  {
-   "name": "large weight decay 1.0 and lr 0.1: param is mostly decay",
-   "scalars": {
-    "N": 1025,
-    "step": 2,
-    "lr": 0.1,
-    "beta1": 0.9,
-    "beta2": 0.999,
-    "eps": 1e-08,
-    "wd": 1.0
-   }
-  },
-  {
-   "name": "N = 1,000,003, step 2000, default hyper-parameters",
-   "scalars": {
-    "N": 1000003,
-    "step": 2000,
-    "lr": 0.001,
-    "beta1": 0.9,
-    "beta2": 0.999,
-    "eps": 1e-08,
-    "wd": 0.01
-   }
-  },
-  {
-   "name": "N = 16,777,216, step 1000",
-   "scalars": {
-    "N": 16777216,
-    "step": 1000,
-    "lr": 0.001,
-    "beta1": 0.9,
-    "beta2": 0.999,
-    "eps": 1e-08,
-    "wd": 0.01
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "28*N",
-    "flops": "14*N"
-   }
-  },
-  {
-   "name": "N = 24,000,001, step 1 (odd length, largest bias correction)",
-   "scalars": {
-    "N": 24000001,
-    "step": 1,
-    "lr": 0.001,
-    "beta1": 0.9,
-    "beta2": 0.999,
-    "eps": 1e-08,
-    "wd": 0.01
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "28*N",
-    "flops": "14*N"
-   }
+  ],
+  "sanitizers": [
+    "memcheck"
+  ],
+  "timeout_s": 60,
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "full",
+      "reason": "One fused elementwise pass over four arrays; bias corrections are scalars.",
+      "note": "Compute 1/(1-beta^step) once on the host; Triton gets them as scalar args.",
+      "perf": false
+    }
   }
- ],
- "sanitizers": [
-  "memcheck"
- ],
- "timeout_s": 60,
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "full", "reason": "One fused elementwise pass over four arrays; bias corrections are scalars.", "note": "Compute 1/(1-beta^step) once on the host; Triton gets them as scalar args."}
- }
 }

@@ -1,305 +1,313 @@
 {
- "id": 49,
- "slug": "batched-matmul",
- "title": "Batched Matrix Multiply",
- "difficulty": "Medium",
- "tags": [
-  "matmul",
-  "tiling",
-  "shared-memory",
-  "batching",
-  "compute-bound"
- ],
- "learn": [
-  "p16_matmul_tiled"
- ],
- "similar": [
-  "gemm",
-  "matmul-fp16",
-  "linear-relu"
- ],
- "inspired_by": "LeetGPU",
- "perf": true,
- "hints": [
-  "Matrix `b` of the batch is independent of the others, so the batch is just one more grid dimension: `blockIdx.z` selects the matrix, and the A, B, C base pointers of matrix `b` are `A + b*M*K`, `B + b*K*N`, `C + b*M*N`. Compute these offsets in 64-bit: `batch * M * K` can exceed 2^31.",
-  "Do not launch one kernel per matrix from a host loop. With thousands of small matrices the launch overhead (a few microseconds each) dwarfs the work, and a single small matrix does not even fill the GPU. One launch with `gridDim.z = batch` lets blocks of different matrices share the machine.",
-  "Inside a matrix this is the GEMM problem: shared-memory tiles and register blocking (each thread several outputs). The shape matters though: a 128 x 128 block tile is perfect for 1024 x 1024 matrices and wasteful for 64 x 64 ones, where three quarters of its threads would compute outputs that do not exist. Pick the tile size from M and N.",
-  "Guard every tile load and every store (M, N, K are arbitrary), and zero-fill out-of-range elements in shared memory so they do not contribute to the dot products."
- ],
- "params": [
-  {
-   "name": "A",
-   "type": "float",
-   "role": "in",
-   "size": "batch*M*K",
-   "gen": {
-    "kind": "uniform",
-    "lo": -1,
-    "hi": 1
-   }
-  },
-  {
-   "name": "B",
-   "type": "float",
-   "role": "in",
-   "size": "batch*K*N",
-   "gen": {
-    "kind": "uniform",
-    "lo": -1,
-    "hi": 1
-   }
-  },
-  {
-   "name": "C",
-   "type": "float",
-   "role": "out",
-   "size": "batch*M*N"
-  },
-  {
-   "name": "batch",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "M",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "N",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "K",
-   "type": "int",
-   "role": "scalar"
-  }
- ],
- "check": {
-  "C": {
-   "mode": "close",
-   "atol": 0.001,
-   "rtol": 0.0001
-  }
- },
- "tests": [
-  {
-   "name": "Example 1 (batch = 2, 2 x 2 matrices)",
-   "example": true,
-   "scalars": {
-    "batch": 2,
-    "M": 2,
-    "N": 2,
-    "K": 2
-   },
-   "data": {
-    "A": [
-     1,
-     2,
-     3,
-     4,
-     1,
-     0,
-     0,
-     1
-    ],
-    "B": [
-     5,
-     6,
-     7,
-     8,
-     2,
-     3,
-     4,
-     5
-    ]
-   },
-   "expect": {
-    "C": [
-     19,
-     22,
-     43,
-     50,
-     2,
-     3,
-     4,
-     5
-    ]
-   }
-  },
-  {
-   "name": "Example 2 (K = 1: outer products)",
-   "example": true,
-   "scalars": {
-    "batch": 2,
-    "M": 2,
-    "N": 3,
-    "K": 1
-   },
-   "data": {
-    "A": [
-     1,
-     2,
-     3,
-     4
-    ],
-    "B": [
-     1,
-     2,
-     3,
-     0,
-     1,
-     -1
-    ]
-   },
-   "expect": {
-    "C": [
-     1,
-     2,
-     3,
-     2,
-     4,
-     6,
-     0,
-     3,
-     -3,
-     0,
-     4,
-     -4
-    ]
-   }
-  },
-  {
-   "name": "batch = 1, M = N = K = 1",
-   "scalars": {
-    "batch": 1,
-    "M": 1,
-    "N": 1,
-    "K": 1
-   }
-  },
-  {
-   "name": "batch = 7, 5 x 3 x 9 (tiny, odd shapes)",
-   "scalars": {
-    "batch": 7,
-    "M": 5,
-    "N": 3,
-    "K": 9
-   }
-  },
-  {
-   "name": "batch = 1, 129 x 130 x 131",
-   "scalars": {
-    "batch": 1,
-    "M": 129,
-    "N": 130,
-    "K": 131
-   }
-  },
-  {
-   "name": "batch = 5, 33 x 70 x 17",
-   "scalars": {
-    "batch": 5,
-    "M": 33,
-    "N": 70,
-    "K": 17
-   }
-  },
-  {
-   "name": "batch = 9, 100 x 100 x 100",
-   "scalars": {
-    "batch": 9,
-    "M": 100,
-    "N": 100,
-    "K": 100
-   }
-  },
-  {
-   "name": "batch = 300, 16 x 16 x 16 (many small matrices)",
-   "scalars": {
-    "batch": 300,
-    "M": 16,
-    "N": 16,
-    "K": 16
-   }
-  },
-  {
-   "name": "batch = 3, 1 x 200 x 300 (vector times matrix)",
-   "scalars": {
-    "batch": 3,
-    "M": 1,
-    "N": 200,
-    "K": 300
-   }
-  },
-  {
-   "name": "batch = 4, 200 x 1 x 300 (matrix times vector)",
-   "scalars": {
-    "batch": 4,
-    "M": 200,
-    "N": 1,
-    "K": 300
-   }
-  },
-  {
-   "name": "batch = 6, 130 x 131 x 600, all entries positive (every matrix gets a different result)",
-   "scalars": {
-    "batch": 6,
-    "M": 130,
-    "N": 131,
-    "K": 600
-   },
-   "gen": {
-    "A": {
-     "kind": "uniform",
-     "lo": 0,
-     "hi": 1
+  "id": 49,
+  "slug": "batched-matmul",
+  "title": "Batched Matrix Multiply",
+  "difficulty": "Medium",
+  "tags": [
+    "matmul",
+    "tiling",
+    "shared-memory",
+    "batching",
+    "compute-bound"
+  ],
+  "learn": [
+    "p16_matmul_tiled"
+  ],
+  "similar": [
+    "gemm",
+    "matmul-fp16",
+    "linear-relu"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "Matrix `b` of the batch is independent of the others, so the batch is just one more grid dimension: `blockIdx.z` selects the matrix, and the A, B, C base pointers of matrix `b` are `A + b*M*K`, `B + b*K*N`, `C + b*M*N`. Compute these offsets in 64-bit: `batch * M * K` can exceed 2^31.",
+    "Do not launch one kernel per matrix from a host loop. With thousands of small matrices the launch overhead (a few microseconds each) dwarfs the work, and a single small matrix does not even fill the GPU. One launch with `gridDim.z = batch` lets blocks of different matrices share the machine.",
+    "Inside a matrix this is the GEMM problem: shared-memory tiles and register blocking (each thread several outputs). The shape matters though: a 128 x 128 block tile is perfect for 1024 x 1024 matrices and wasteful for 64 x 64 ones, where three quarters of its threads would compute outputs that do not exist. Pick the tile size from M and N.",
+    "Guard every tile load and every store (M, N, K are arbitrary), and zero-fill out-of-range elements in shared memory so they do not contribute to the dot products."
+  ],
+  "params": [
+    {
+      "name": "A",
+      "type": "float",
+      "role": "in",
+      "size": "batch*M*K",
+      "gen": {
+        "kind": "uniform",
+        "lo": -1,
+        "hi": 1
+      }
     },
-    "B": {
-     "kind": "uniform",
-     "lo": 0,
-     "hi": 1
+    {
+      "name": "B",
+      "type": "float",
+      "role": "in",
+      "size": "batch*K*N",
+      "gen": {
+        "kind": "uniform",
+        "lo": -1,
+        "hi": 1
+      }
+    },
+    {
+      "name": "C",
+      "type": "float",
+      "role": "out",
+      "size": "batch*M*N"
+    },
+    {
+      "name": "batch",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "M",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "N",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "K",
+      "type": "int",
+      "role": "scalar"
     }
-   }
+  ],
+  "check": {
+    "C": {
+      "mode": "close",
+      "atol": 0.001,
+      "rtol": 0.0001
+    }
   },
-  {
-   "name": "batch = 8, 1024 x 1024 x 1024",
-   "scalars": {
-    "batch": 8,
-    "M": 1024,
-    "N": 1024,
-    "K": 1024
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "4*batch*(M*K+K*N+M*N)",
-    "flops": "2*batch*M*N*K"
-   }
-  },
-  {
-   "name": "batch = 4096, 64 x 64 x 64 (many small matrices)",
-   "scalars": {
-    "batch": 4096,
-    "M": 64,
-    "N": 64,
-    "K": 64
-   },
-   "heavy": true,
-   "bench": {
-    "bytes": "4*batch*(M*K+K*N+M*N)",
-    "flops": "2*batch*M*N*K"
-   }
+  "tests": [
+    {
+      "name": "Example 1 (batch = 2, 2 x 2 matrices)",
+      "example": true,
+      "scalars": {
+        "batch": 2,
+        "M": 2,
+        "N": 2,
+        "K": 2
+      },
+      "data": {
+        "A": [
+          1,
+          2,
+          3,
+          4,
+          1,
+          0,
+          0,
+          1
+        ],
+        "B": [
+          5,
+          6,
+          7,
+          8,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "expect": {
+        "C": [
+          19,
+          22,
+          43,
+          50,
+          2,
+          3,
+          4,
+          5
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (K = 1: outer products)",
+      "example": true,
+      "scalars": {
+        "batch": 2,
+        "M": 2,
+        "N": 3,
+        "K": 1
+      },
+      "data": {
+        "A": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "B": [
+          1,
+          2,
+          3,
+          0,
+          1,
+          -1
+        ]
+      },
+      "expect": {
+        "C": [
+          1,
+          2,
+          3,
+          2,
+          4,
+          6,
+          0,
+          3,
+          -3,
+          0,
+          4,
+          -4
+        ]
+      }
+    },
+    {
+      "name": "batch = 1, M = N = K = 1",
+      "scalars": {
+        "batch": 1,
+        "M": 1,
+        "N": 1,
+        "K": 1
+      }
+    },
+    {
+      "name": "batch = 7, 5 x 3 x 9 (tiny, odd shapes)",
+      "scalars": {
+        "batch": 7,
+        "M": 5,
+        "N": 3,
+        "K": 9
+      }
+    },
+    {
+      "name": "batch = 1, 129 x 130 x 131",
+      "scalars": {
+        "batch": 1,
+        "M": 129,
+        "N": 130,
+        "K": 131
+      }
+    },
+    {
+      "name": "batch = 5, 33 x 70 x 17",
+      "scalars": {
+        "batch": 5,
+        "M": 33,
+        "N": 70,
+        "K": 17
+      }
+    },
+    {
+      "name": "batch = 9, 100 x 100 x 100",
+      "scalars": {
+        "batch": 9,
+        "M": 100,
+        "N": 100,
+        "K": 100
+      }
+    },
+    {
+      "name": "batch = 300, 16 x 16 x 16 (many small matrices)",
+      "scalars": {
+        "batch": 300,
+        "M": 16,
+        "N": 16,
+        "K": 16
+      }
+    },
+    {
+      "name": "batch = 3, 1 x 200 x 300 (vector times matrix)",
+      "scalars": {
+        "batch": 3,
+        "M": 1,
+        "N": 200,
+        "K": 300
+      }
+    },
+    {
+      "name": "batch = 4, 200 x 1 x 300 (matrix times vector)",
+      "scalars": {
+        "batch": 4,
+        "M": 200,
+        "N": 1,
+        "K": 300
+      }
+    },
+    {
+      "name": "batch = 6, 130 x 131 x 600, all entries positive (every matrix gets a different result)",
+      "scalars": {
+        "batch": 6,
+        "M": 130,
+        "N": 131,
+        "K": 600
+      },
+      "gen": {
+        "A": {
+          "kind": "uniform",
+          "lo": 0,
+          "hi": 1
+        },
+        "B": {
+          "kind": "uniform",
+          "lo": 0,
+          "hi": 1
+        }
+      }
+    },
+    {
+      "name": "batch = 8, 1024 x 1024 x 1024",
+      "scalars": {
+        "batch": 8,
+        "M": 1024,
+        "N": 1024,
+        "K": 1024
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "4*batch*(M*K+K*N+M*N)",
+        "flops": "2*batch*M*N*K"
+      }
+    },
+    {
+      "name": "batch = 4096, 64 x 64 x 64 (many small matrices)",
+      "scalars": {
+        "batch": 4096,
+        "M": 64,
+        "N": 64,
+        "K": 64
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "4*batch*(M*K+K*N+M*N)",
+        "flops": "2*batch*M*N*K"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck",
+    "racecheck"
+  ],
+  "timeout_s": 60,
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "adapted",
+      "reason": "Same task; tl.dot with a 3D grid replaces the templated shared-memory batched SGEMM.",
+      "note": "Use tl.dot with input_precision='ieee' and put the batch on grid.z (or flatten it); tune the tile for 64x64 and 1024x1024 matrices.",
+      "perf": true,
+      "learner_note": "In Triton the batch is a grid dimension and each matrix is a tl.dot tile; the templated shared-memory batched GEMM is not exposed."
+    }
   }
- ],
- "sanitizers": [
-  "memcheck",
-  "racecheck"
- ],
- "timeout_s": 60,
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "adapted", "reason": "Same task; tl.dot with a 3D grid replaces the templated shared-memory batched SGEMM.", "note": "Use tl.dot with input_precision='ieee' and put the batch on grid.z (or flatten it); tune the tile for 64x64 and 1024x1024 matrices."}
- }
 }

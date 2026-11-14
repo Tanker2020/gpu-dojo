@@ -1,0 +1,3 @@
+- `x`, `gamma` and `beta` must not be modified; every element of `y` must be written.
+- Groups are contiguous runs of `(C/G)*S` values; gamma/beta depend on the channel within the group.
+- Use biased variance and two passes; atol 2e-4 / rtol 2e-4.
