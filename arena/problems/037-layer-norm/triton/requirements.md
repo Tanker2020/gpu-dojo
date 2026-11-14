@@ -1,0 +1,3 @@
+- `input`, `gamma` and `beta` must not be modified; every element of `output` must be written.
+- Use the biased variance and two passes (mean, then centred squares); `eps` is inside the square root.
+- `M,N <= 200,000`, `M*N <= 100,000,000`; compared with atol 0.01 and rtol 1e-3.

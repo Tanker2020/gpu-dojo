@@ -1,0 +1,3 @@
+- `input` must not be modified; `output[0]` starts uninitialized and must be written.
+- Ties return the smallest index; `-0.0` equals `+0.0`.
+- `N <= 40,000,000`; use a multi-block reduction; exact check.

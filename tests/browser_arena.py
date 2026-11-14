@@ -171,11 +171,11 @@ class Run:
         self.errors("language switch")
 
         # coming soon / CUDA-only options are visible but disabled
-        self.open("#/arena/softmax", 1280, "dark")
+        self.open("#/arena/moe-topk-gating", 1280, "dark")
         L = {x["value"]: x for x in self.langs()}
-        self.check("triton" in L and L["triton"]["disabled"], "softmax: missing Triton files are not disabled")
-        self.check("coming soon" in L["triton"]["text"], "softmax: missing Triton files do not say coming soon")
-        self.check(bool(L["triton"]["title"]), "softmax: the disabled Triton option has no reason in its title")
+        self.check("triton" in L and L["triton"]["disabled"], "moe-topk-gating: missing Triton files are not disabled")
+        self.check("coming soon" in L["triton"]["text"], "moe-topk-gating: missing Triton files do not say coming soon")
+        self.check(bool(L["triton"]["title"]), "moe-topk-gating: the disabled Triton option has no reason in its title")
         self.open("#/arena/int8-gemm", 1280, "dark")
         L = {x["value"]: x for x in self.langs()}
         self.check("triton" in L and L["triton"]["disabled"], "int8-gemm: Triton none is not disabled")
@@ -187,8 +187,8 @@ class Run:
         total = self.c.eval("document.querySelectorAll('.prow').length")
         badges = self.c.eval("(document.querySelector('.prow[data-slug=vector-add]') || {querySelectorAll: () => []}).querySelectorAll('.lang-badge.solved').length")
         self.check(badges == 2, f"vector-add shows {badges} per-language solved badges, expected 2")
-        sax = self.c.eval("[...document.querySelector('.prow[data-slug=softmax]').querySelectorAll('.lang-badge')].map(e => e.textContent)")
-        self.check(any("CUDA" in x for x in sax) and any("soon" in x for x in sax), f"softmax badges are {sax}")
+        sax = self.c.eval("[...document.querySelector('.prow[data-slug=moe-topk-gating]').querySelectorAll('.lang-badge')].map(e => e.textContent)")
+        self.check(any("CUDA" in x for x in sax) and any("soon" in x for x in sax), f"moe-topk-gating badges are {sax}")
         none_badges = self.c.eval("[...document.querySelector('.prow[data-slug=int8-gemm]').querySelectorAll('.lang-badge')].map(e => e.textContent)")
         self.check(not any("Triton" in x for x in none_badges), f"int8-gemm should have no Triton badge: {none_badges}")
         self.c.eval("(() => { const s = [...document.querySelectorAll('.ar-select')].find(x => x.getAttribute('aria-label') === 'Language'); s.value = 'triton'; s.dispatchEvent(new Event('change')); })()", False)

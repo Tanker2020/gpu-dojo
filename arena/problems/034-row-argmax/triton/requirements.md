@@ -1,0 +1,3 @@
+- `input` must not be modified; every element of `output` must be written.
+- Ties return the smallest column; `-0.0` and `+0.0` compare equal.
+- `M,N <= 200,000`, `M*N <= 100,000,000`; use 64-bit row offsets; exact check.

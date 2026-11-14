@@ -1,241 +1,249 @@
 {
- "id": 29,
- "slug": "linear-relu",
- "title": "Linear + ReLU",
- "difficulty": "Easy",
- "tags": [
-  "matmul",
-  "tiling",
-  "shared-memory",
-  "activation",
-  "compute-bound"
- ],
- "learn": [
-  "p15_matmul_naive",
-  "p16_matmul_tiled"
- ],
- "similar": [
-  "matrix-vector",
-  "gemm"
- ],
- "inspired_by": "LeetGPU",
- "perf": true,
- "hints": [
-  "`Y[b][o] = max(0, bias[o] + sum_k X[b][k] * W[o][k])`. Note `W` is stored `out_f x in_f` (one row per output feature), so both `X[b][:]` and `W[o][:]` are contiguous along `k`. It is a matrix multiplication with a transposed right-hand side.",
-  "Start with one thread per output element `(b, o)` looping over `k`. Put `o` on `threadIdx.x`... then think about what the warp reads from `W` (stride `in_f`) versus from `X` (the same address for all lanes).",
-  "The tiled version: a 16x16 or 32x32 block loads a tile of `X` and a tile of `W` into shared memory (both coalesced along `k`), accumulates, then applies the bias and ReLU once at the end. Guard the `k` loop for sizes that are not multiples of the tile."
- ],
- "params": [
-  {
-   "name": "X",
-   "type": "float",
-   "role": "in",
-   "size": "batch*in_f",
-   "shape": [
-    "batch",
-    "in_f"
-   ],
-   "gen": {
-    "kind": "uniform",
-    "lo": -1,
-    "hi": 1
-   }
+  "id": 29,
+  "slug": "linear-relu",
+  "title": "Linear + ReLU",
+  "difficulty": "Easy",
+  "tags": [
+    "matmul",
+    "tiling",
+    "shared-memory",
+    "activation",
+    "compute-bound"
+  ],
+  "learn": [
+    "p15_matmul_naive",
+    "p16_matmul_tiled"
+  ],
+  "similar": [
+    "matrix-vector",
+    "gemm"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "`Y[b][o] = max(0, bias[o] + sum_k X[b][k] * W[o][k])`. Note `W` is stored `out_f x in_f` (one row per output feature), so both `X[b][:]` and `W[o][:]` are contiguous along `k`. It is a matrix multiplication with a transposed right-hand side.",
+    "Start with one thread per output element `(b, o)` looping over `k`. Put `o` on `threadIdx.x`... then think about what the warp reads from `W` (stride `in_f`) versus from `X` (the same address for all lanes).",
+    "The tiled version: a 16x16 or 32x32 block loads a tile of `X` and a tile of `W` into shared memory (both coalesced along `k`), accumulates, then applies the bias and ReLU once at the end. Guard the `k` loop for sizes that are not multiples of the tile."
+  ],
+  "params": [
+    {
+      "name": "X",
+      "type": "float",
+      "role": "in",
+      "size": "batch*in_f",
+      "shape": [
+        "batch",
+        "in_f"
+      ],
+      "gen": {
+        "kind": "uniform",
+        "lo": -1,
+        "hi": 1
+      }
+    },
+    {
+      "name": "W",
+      "type": "float",
+      "role": "in",
+      "size": "out_f*in_f",
+      "shape": [
+        "out_f",
+        "in_f"
+      ],
+      "gen": {
+        "kind": "uniform",
+        "lo": -1,
+        "hi": 1
+      }
+    },
+    {
+      "name": "bias",
+      "type": "float",
+      "role": "in",
+      "size": "out_f",
+      "gen": {
+        "kind": "uniform",
+        "lo": -1,
+        "hi": 1
+      }
+    },
+    {
+      "name": "Y",
+      "type": "float",
+      "role": "out",
+      "size": "batch*out_f",
+      "shape": [
+        "batch",
+        "out_f"
+      ]
+    },
+    {
+      "name": "batch",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "in_f",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "out_f",
+      "type": "int",
+      "role": "scalar"
+    }
+  ],
+  "check": {
+    "mode": "close",
+    "atol": 0.001,
+    "rtol": 0.0001
   },
-  {
-   "name": "W",
-   "type": "float",
-   "role": "in",
-   "size": "out_f*in_f",
-   "shape": [
-    "out_f",
-    "in_f"
-   ],
-   "gen": {
-    "kind": "uniform",
-    "lo": -1,
-    "hi": 1
-   }
-  },
-  {
-   "name": "bias",
-   "type": "float",
-   "role": "in",
-   "size": "out_f",
-   "gen": {
-    "kind": "uniform",
-    "lo": -1,
-    "hi": 1
-   }
-  },
-  {
-   "name": "Y",
-   "type": "float",
-   "role": "out",
-   "size": "batch*out_f",
-   "shape": [
-    "batch",
-    "out_f"
-   ]
-  },
-  {
-   "name": "batch",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "in_f",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "out_f",
-   "type": "int",
-   "role": "scalar"
+  "tests": [
+    {
+      "name": "Example 1",
+      "example": true,
+      "scalars": {
+        "batch": 2,
+        "in_f": 2,
+        "out_f": 3
+      },
+      "data": {
+        "X": [
+          1,
+          2,
+          -1,
+          0.5
+        ],
+        "W": [
+          1,
+          0,
+          0,
+          1,
+          -1,
+          -1
+        ],
+        "bias": [
+          0,
+          -3,
+          1
+        ]
+      },
+      "expect": {
+        "Y": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1.5
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (all negative)",
+      "example": true,
+      "scalars": {
+        "batch": 1,
+        "in_f": 1,
+        "out_f": 2
+      },
+      "data": {
+        "X": [
+          2
+        ],
+        "W": [
+          -1,
+          3
+        ],
+        "bias": [
+          -0.5,
+          0.5
+        ]
+      },
+      "expect": {
+        "Y": [
+          0,
+          6.5
+        ]
+      }
+    },
+    {
+      "name": "1 x 1 x 1",
+      "scalars": {
+        "batch": 1,
+        "in_f": 1,
+        "out_f": 1
+      }
+    },
+    {
+      "name": "batch 1 (a vector), 100 -> 70",
+      "scalars": {
+        "batch": 1,
+        "in_f": 100,
+        "out_f": 70
+      }
+    },
+    {
+      "name": "3 -> 129, batch 5 (tiny in_f)",
+      "scalars": {
+        "batch": 5,
+        "in_f": 3,
+        "out_f": 129
+      }
+    },
+    {
+      "name": "17 x 33 -> 49 (nothing is a multiple of 16)",
+      "scalars": {
+        "batch": 17,
+        "in_f": 33,
+        "out_f": 49
+      }
+    },
+    {
+      "name": "130 x 257 -> 65",
+      "scalars": {
+        "batch": 130,
+        "in_f": 257,
+        "out_f": 65
+      }
+    },
+    {
+      "name": "500 x 1000 -> 300",
+      "scalars": {
+        "batch": 500,
+        "in_f": 1000,
+        "out_f": 300
+      },
+      "heavy": true
+    },
+    {
+      "name": "batch 2048, 1024 -> 2048",
+      "scalars": {
+        "batch": 2048,
+        "in_f": 1024,
+        "out_f": 2048
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "4*(batch*in_f+out_f*in_f+batch*out_f)",
+        "flops": "2*batch*in_f*out_f"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck",
+    "racecheck"
+  ],
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "adapted",
+      "reason": "Same task, but tl.dot with an fp32 epilogue replaces the 16x16 shared-memory tile and register blocking.",
+      "note": "Use tl.dot with input_precision='ieee' and fuse bias+ReLU in the epilogue; you tune block sizes instead of writing the shared-memory tile.",
+      "perf": true,
+      "learner_note": "In Triton the matrix multiply is a tl.dot over tiles; the explicit 16x16 shared-memory tile and register blocking are not part of the task."
+    }
   }
- ],
- "check": {
-  "mode": "close",
-  "atol": 0.001,
-  "rtol": 0.0001
- },
- "tests": [
-  {
-   "name": "Example 1",
-   "example": true,
-   "scalars": {
-    "batch": 2,
-    "in_f": 2,
-    "out_f": 3
-   },
-   "data": {
-    "X": [
-     1,
-     2,
-     -1,
-     0.5
-    ],
-    "W": [
-     1,
-     0,
-     0,
-     1,
-     -1,
-     -1
-    ],
-    "bias": [
-     0,
-     -3,
-     1
-    ]
-   },
-   "expect": {
-    "Y": [
-     1,
-     0,
-     0,
-     0,
-     0,
-     1.5
-    ]
-   }
-  },
-  {
-   "name": "Example 2 (all negative)",
-   "example": true,
-   "scalars": {
-    "batch": 1,
-    "in_f": 1,
-    "out_f": 2
-   },
-   "data": {
-    "X": [
-     2
-    ],
-    "W": [
-     -1,
-     3
-    ],
-    "bias": [
-     -0.5,
-     0.5
-    ]
-   },
-   "expect": {
-    "Y": [
-     0,
-     6.5
-    ]
-   }
-  },
-  {
-   "name": "1 x 1 x 1",
-   "scalars": {
-    "batch": 1,
-    "in_f": 1,
-    "out_f": 1
-   }
-  },
-  {
-   "name": "batch 1 (a vector), 100 -> 70",
-   "scalars": {
-    "batch": 1,
-    "in_f": 100,
-    "out_f": 70
-   }
-  },
-  {
-   "name": "3 -> 129, batch 5 (tiny in_f)",
-   "scalars": {
-    "batch": 5,
-    "in_f": 3,
-    "out_f": 129
-   }
-  },
-  {
-   "name": "17 x 33 -> 49 (nothing is a multiple of 16)",
-   "scalars": {
-    "batch": 17,
-    "in_f": 33,
-    "out_f": 49
-   }
-  },
-  {
-   "name": "130 x 257 -> 65",
-   "scalars": {
-    "batch": 130,
-    "in_f": 257,
-    "out_f": 65
-   }
-  },
-  {
-   "name": "500 x 1000 -> 300",
-   "scalars": {
-    "batch": 500,
-    "in_f": 1000,
-    "out_f": 300
-   },
-   "heavy": true
-  },
-  {
-   "name": "batch 2048, 1024 -> 2048",
-   "scalars": {
-    "batch": 2048,
-    "in_f": 1024,
-    "out_f": 2048
-   },
-   "heavy": true,
-   "bench": {
-    "bytes": "4*(batch*in_f+out_f*in_f+batch*out_f)",
-    "flops": "2*batch*in_f*out_f"
-   }
-  }
- ],
- "sanitizers": [
-  "memcheck",
-  "racecheck"
- ],
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "adapted", "reason": "Same task, but tl.dot with an fp32 epilogue replaces the 16x16 shared-memory tile and register blocking.", "note": "Use tl.dot with input_precision='ieee' and fuse bias+ReLU in the epilogue; you tune block sizes instead of writing the shared-memory tile."}
- }
 }

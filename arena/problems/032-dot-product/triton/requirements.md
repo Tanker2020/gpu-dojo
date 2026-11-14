@@ -1,0 +1,3 @@
+- `A` and `B` must not be modified; `output[0]` starts uninitialized and must be written.
+- `N` is at most 40,000,000 in the tests; use a multi-block reduction.
+- Float sum order is free within the tolerance (custom check).

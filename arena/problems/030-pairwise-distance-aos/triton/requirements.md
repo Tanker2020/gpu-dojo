@@ -1,0 +1,3 @@
+- `p` and `q` must not be modified; every element of `out` must be written.
+- The coordinates are interleaved: point `i` uses offsets `3i`, `3i+1`, `3i+2`.
+- `N <= 16,000,000`; compared with atol 1e-5 and rtol 1e-5.

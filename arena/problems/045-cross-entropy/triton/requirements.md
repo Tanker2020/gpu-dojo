@@ -1,0 +1,3 @@
+- `logits` and `labels` must not be modified; `out[0]` starts uninitialized and must be written.
+- Use a stable max-subtracted log-sum-exp; logits reach ±500; the label logit is a gather.
+- `N*C <= 70,000,000`, `C <= 200,000`; compared with atol 1e-3 and rtol 1e-4.

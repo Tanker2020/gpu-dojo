@@ -1,0 +1,3 @@
+- `X`, `W` and `bias` must not be modified; every element of `Y` must be written.
+- Fuse bias and ReLU after the dot product; `tl.dot` must use `input_precision="ieee"`.
+- `batch,out_f <= 8192`, `in_f` can be 1; check is atol 1e-3 / rtol 1e-4.

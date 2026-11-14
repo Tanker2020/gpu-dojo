@@ -1,0 +1,3 @@
+- `pred` and `target` must not be modified; `out[0]` starts uninitialized and must be written.
+- Use a fused `(pred-target)^2`; do not expand it into `mean(p^2) - ...`.
+- Compared with atol 1e-6 and rtol 1e-4; `N <= 40,000,000` in tests.

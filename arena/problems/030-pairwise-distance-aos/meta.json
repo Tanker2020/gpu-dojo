@@ -1,174 +1,180 @@
 {
- "id": 30,
- "slug": "pairwise-distance-aos",
- "title": "Paired Distance (AoS points)",
- "difficulty": "Easy",
- "tags": [
-  "indexing",
-  "coalescing",
-  "memory-bound"
- ],
- "learn": [
-  "p06_blocks"
- ],
- "similar": [
-  "interleave",
-  "rgb-to-grayscale"
- ],
- "inspired_by": "LeetGPU",
- "perf": false,
- "hints": [
-  "Point `i` of `p` is the three floats `p[3*i], p[3*i+1], p[3*i+2]` (x, y, z): array-of-structures, *not* three separate arrays. `out[i]` is the distance between point `i` of `p` and point `i` of `q`.",
-  "One thread per point reading three consecutive floats works and the L1 cache hides the stride-3 pattern. Do not forget the `sqrtf`.",
-  "Think about the access pattern: in one load instruction, the 32 lanes of a warp touch addresses 12 bytes apart. Is any DRAM traffic actually wasted once the other two loads have run? Compare against loading the block's `3 * blockDim.x` floats with coalesced reads into shared memory."
- ],
- "params": [
-  {
-   "name": "p",
-   "type": "float",
-   "role": "in",
-   "size": "3*N",
-   "gen": {
-    "kind": "uniform",
-    "lo": -100,
-    "hi": 100
-   }
-  },
-  {
-   "name": "q",
-   "type": "float",
-   "role": "in",
-   "size": "3*N",
-   "gen": {
-    "kind": "uniform",
-    "lo": -100,
-    "hi": 100
-   }
-  },
-  {
-   "name": "out",
-   "type": "float",
-   "role": "out",
-   "size": "N"
-  },
-  {
-   "name": "N",
-   "type": "int",
-   "role": "scalar"
-  }
- ],
- "check": {
-  "mode": "close",
-  "atol": 1e-05,
-  "rtol": 1e-05
- },
- "tests": [
-  {
-   "name": "Example 1",
-   "example": true,
-   "scalars": {
-    "N": 2
-   },
-   "data": {
-    "p": [
-     0,
-     0,
-     0,
-     1,
-     2,
-     2
-    ],
-    "q": [
-     3,
-     4,
-     0,
-     1,
-     2,
-     2
-    ]
-   },
-   "expect": {
-    "out": [
-     5.0,
-     0.0
-    ]
-   }
-  },
-  {
-   "name": "Example 2",
-   "example": true,
-   "scalars": {
-    "N": 1
-   },
-   "data": {
-    "p": [
-     1,
-     2,
-     3
-    ],
-    "q": [
-     4,
-     6,
-     3
-    ]
-   },
-   "expect": {
-    "out": [
-     5.0
-    ]
-   }
-  },
-  {
-   "name": "N = 1",
-   "scalars": {
-    "N": 1
-   }
-  },
-  {
-   "name": "Identical points (distance 0)",
-   "scalars": {
-    "N": 500
-   },
-   "gen": {
-    "q": {
-     "kind": "const",
-     "value": 0
+  "id": 30,
+  "slug": "pairwise-distance-aos",
+  "title": "Paired Distance (AoS points)",
+  "difficulty": "Easy",
+  "tags": [
+    "indexing",
+    "coalescing",
+    "memory-bound"
+  ],
+  "learn": [
+    "p06_blocks"
+  ],
+  "similar": [
+    "interleave",
+    "rgb-to-grayscale"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": false,
+  "hints": [
+    "Point `i` of `p` is the three floats `p[3*i], p[3*i+1], p[3*i+2]` (x, y, z): array-of-structures, *not* three separate arrays. `out[i]` is the distance between point `i` of `p` and point `i` of `q`.",
+    "One thread per point reading three consecutive floats works and the L1 cache hides the stride-3 pattern. Do not forget the `sqrtf`.",
+    "Think about the access pattern: in one load instruction, the 32 lanes of a warp touch addresses 12 bytes apart. Is any DRAM traffic actually wasted once the other two loads have run? Compare against loading the block's `3 * blockDim.x` floats with coalesced reads into shared memory."
+  ],
+  "params": [
+    {
+      "name": "p",
+      "type": "float",
+      "role": "in",
+      "size": "3*N",
+      "gen": {
+        "kind": "uniform",
+        "lo": -100,
+        "hi": 100
+      }
     },
-    "p": {
-     "kind": "const",
-     "value": 0
+    {
+      "name": "q",
+      "type": "float",
+      "role": "in",
+      "size": "3*N",
+      "gen": {
+        "kind": "uniform",
+        "lo": -100,
+        "hi": 100
+      }
+    },
+    {
+      "name": "out",
+      "type": "float",
+      "role": "out",
+      "size": "N"
+    },
+    {
+      "name": "N",
+      "type": "int",
+      "role": "scalar"
     }
-   }
+  ],
+  "check": {
+    "mode": "close",
+    "atol": 1e-05,
+    "rtol": 1e-05
   },
-  {
-   "name": "N = 257",
-   "scalars": {
-    "N": 257
-   }
-  },
-  {
-   "name": "N = 1,000,003",
-   "scalars": {
-    "N": 1000003
-   }
-  },
-  {
-   "name": "N = 16,000,000",
-   "scalars": {
-    "N": 16000000
-   },
-   "heavy": true,
-   "bench": {
-    "bytes": "28*N",
-    "flops": "9*N"
-   }
+  "tests": [
+    {
+      "name": "Example 1",
+      "example": true,
+      "scalars": {
+        "N": 2
+      },
+      "data": {
+        "p": [
+          0,
+          0,
+          0,
+          1,
+          2,
+          2
+        ],
+        "q": [
+          3,
+          4,
+          0,
+          1,
+          2,
+          2
+        ]
+      },
+      "expect": {
+        "out": [
+          5.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "name": "Example 2",
+      "example": true,
+      "scalars": {
+        "N": 1
+      },
+      "data": {
+        "p": [
+          1,
+          2,
+          3
+        ],
+        "q": [
+          4,
+          6,
+          3
+        ]
+      },
+      "expect": {
+        "out": [
+          5.0
+        ]
+      }
+    },
+    {
+      "name": "N = 1",
+      "scalars": {
+        "N": 1
+      }
+    },
+    {
+      "name": "Identical points (distance 0)",
+      "scalars": {
+        "N": 500
+      },
+      "gen": {
+        "q": {
+          "kind": "const",
+          "value": 0
+        },
+        "p": {
+          "kind": "const",
+          "value": 0
+        }
+      }
+    },
+    {
+      "name": "N = 257",
+      "scalars": {
+        "N": 257
+      }
+    },
+    {
+      "name": "N = 1,000,003",
+      "scalars": {
+        "N": 1000003
+      }
+    },
+    {
+      "name": "N = 16,000,000",
+      "scalars": {
+        "N": 16000000
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "28*N",
+        "flops": "9*N"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck"
+  ],
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "full",
+      "reason": "Three strided loads per pair and a sqrt; flat 1D grid.",
+      "perf": false
+    }
   }
- ],
- "sanitizers": [
-  "memcheck"
- ],
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "full", "reason": "Three strided loads per pair and a sqrt; flat 1D grid."}
- }
 }

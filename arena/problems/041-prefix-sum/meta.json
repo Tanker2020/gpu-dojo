@@ -1,196 +1,203 @@
 {
- "id": 41,
- "slug": "prefix-sum",
- "title": "Inclusive Prefix Sum",
- "difficulty": "Medium",
- "tags": [
-  "scan",
-  "shared-memory",
-  "warp-shuffle",
-  "multi-kernel",
-  "memory-bound"
- ],
- "learn": [
-  "p12_prefix_sum",
-  "p13_prefix_sum_blocks"
- ],
- "similar": [
-  "segmented-prefix-sum",
-  "stream-compaction",
-  "range-sum-queries"
- ],
- "inspired_by": "LeetGPU",
- "perf": true,
- "hints": [
-  "`out[i] = input[0] + ... + input[i]`. Each output depends on every earlier input, but the scan operator is associative, so it can be computed hierarchically. One block cannot scan 40 million elements, and blocks cannot synchronize, so you need a multi-block scheme (Puzzle 13 at full scale).",
-  "Reduce-then-scan: (1) every block computes the TOTAL of its tile, (2) scan the array of block totals (a much smaller problem; one block can do it), (3) every block re-reads its tile, scans it locally, and adds the exclusive prefix of its tile. The input is read twice and the output written once: 12 bytes per element.",
-  "Inside a tile give each thread a run of consecutive elements (e.g. 8 or 16): it scans them in registers, the thread totals are scanned across the block with warp shuffles (`__shfl_up_sync`) plus a small shared array of warp totals, and the thread adds its exclusive offset to its run. Load and store with `float4` where the tile is complete.",
-  "To read the input only ONCE (8 bytes per element) use a single-pass 'decoupled look-back' scan: tiles are numbered by an `atomicAdd` ticket so earlier tiles are always running; each tile publishes its aggregate and later its inclusive prefix together with a status flag in one 64-bit word, and looks back over its predecessors' words. It is delicate: this problem's reference uses it, and the editorial explains how it works."
- ],
- "params": [
-  {
-   "name": "input",
-   "type": "float",
-   "role": "in",
-   "size": "N",
-   "gen": {
-    "kind": "uniform",
-    "lo": -0.5,
-    "hi": 1.5
-   }
-  },
-  {
-   "name": "output",
-   "type": "float",
-   "role": "out",
-   "size": "N"
-  },
-  {
-   "name": "N",
-   "type": "int",
-   "role": "scalar"
-  }
- ],
- "check": {
-  "output": {
-   "mode": "custom"
-  }
- },
- "tests": [
-  {
-   "name": "Example 1",
-   "example": true,
-   "scalars": {
-    "N": 5
-   },
-   "data": {
-    "input": [
-     1,
-     2,
-     3,
-     4,
-     5
-    ]
-   },
-   "expect": {
-    "output": [
-     1,
-     3,
-     6,
-     10,
-     15
-    ]
-   }
-  },
-  {
-   "name": "Example 2 (negatives)",
-   "example": true,
-   "scalars": {
-    "N": 4
-   },
-   "data": {
-    "input": [
-     3,
-     -1,
-     0.5,
-     -2.5
-    ]
-   },
-   "expect": {
-    "output": [
-     3,
-     2,
-     2.5,
-     0
-    ]
-   }
-  },
-  {
-   "name": "N = 1",
-   "scalars": {
-    "N": 1
-   }
-  },
-  {
-   "name": "N = 2",
-   "scalars": {
-    "N": 2
-   }
-  },
-  {
-   "name": "N = 2048 (exactly one tile of 8 x 256)",
-   "scalars": {
-    "N": 2048
-   }
-  },
-  {
-   "name": "N = 2049 (one element in a second tile)",
-   "scalars": {
-    "N": 2049
-   }
-  },
-  {
-   "name": "N = 4101",
-   "scalars": {
-    "N": 4101
-   }
-  },
-  {
-   "name": "N = 100,003",
-   "scalars": {
-    "N": 100003
-   }
-  },
-  {
-   "name": "N = 1,000,003, all ones (output[i] must be i + 1)",
-   "scalars": {
-    "N": 1000003
-   },
-   "gen": {
-    "input": {
-     "kind": "const",
-     "value": 1.0
+  "id": 41,
+  "slug": "prefix-sum",
+  "title": "Inclusive Prefix Sum",
+  "difficulty": "Medium",
+  "tags": [
+    "scan",
+    "shared-memory",
+    "warp-shuffle",
+    "multi-kernel",
+    "memory-bound"
+  ],
+  "learn": [
+    "p12_prefix_sum",
+    "p13_prefix_sum_blocks"
+  ],
+  "similar": [
+    "segmented-prefix-sum",
+    "stream-compaction",
+    "range-sum-queries"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "`out[i] = input[0] + ... + input[i]`. Each output depends on every earlier input, but the scan operator is associative, so it can be computed hierarchically. One block cannot scan 40 million elements, and blocks cannot synchronize, so you need a multi-block scheme (Puzzle 13 at full scale).",
+    "Reduce-then-scan: (1) every block computes the TOTAL of its tile, (2) scan the array of block totals (a much smaller problem; one block can do it), (3) every block re-reads its tile, scans it locally, and adds the exclusive prefix of its tile. The input is read twice and the output written once: 12 bytes per element.",
+    "Inside a tile give each thread a run of consecutive elements (e.g. 8 or 16): it scans them in registers, the thread totals are scanned across the block with warp shuffles (`__shfl_up_sync`) plus a small shared array of warp totals, and the thread adds its exclusive offset to its run. Load and store with `float4` where the tile is complete.",
+    "To read the input only ONCE (8 bytes per element) use a single-pass 'decoupled look-back' scan: tiles are numbered by an `atomicAdd` ticket so earlier tiles are always running; each tile publishes its aggregate and later its inclusive prefix together with a status flag in one 64-bit word, and looks back over its predecessors' words. It is delicate: this problem's reference uses it, and the editorial explains how it works."
+  ],
+  "params": [
+    {
+      "name": "input",
+      "type": "float",
+      "role": "in",
+      "size": "N",
+      "gen": {
+        "kind": "uniform",
+        "lo": -0.5,
+        "hi": 1.5
+      }
+    },
+    {
+      "name": "output",
+      "type": "float",
+      "role": "out",
+      "size": "N"
+    },
+    {
+      "name": "N",
+      "type": "int",
+      "role": "scalar"
     }
-   }
-  },
-  {
-   "name": "N = 300,001, values around zero (the running sum cancels)",
-   "scalars": {
-    "N": 300001
-   },
-   "gen": {
-    "input": {
-     "kind": "normal",
-     "mean": 0,
-     "std": 10
+  ],
+  "check": {
+    "output": {
+      "mode": "custom"
     }
-   }
   },
-  {
-   "name": "N = 1,000,003",
-   "scalars": {
-    "N": 1000003
-   }
-  },
-  {
-   "name": "N = 40,000,000",
-   "scalars": {
-    "N": 40000000
-   },
-   "heavy": true,
-   "bench": {
-    "bytes": "8*N",
-    "flops": "N"
-   }
+  "tests": [
+    {
+      "name": "Example 1",
+      "example": true,
+      "scalars": {
+        "N": 5
+      },
+      "data": {
+        "input": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "expect": {
+        "output": [
+          1,
+          3,
+          6,
+          10,
+          15
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (negatives)",
+      "example": true,
+      "scalars": {
+        "N": 4
+      },
+      "data": {
+        "input": [
+          3,
+          -1,
+          0.5,
+          -2.5
+        ]
+      },
+      "expect": {
+        "output": [
+          3,
+          2,
+          2.5,
+          0
+        ]
+      }
+    },
+    {
+      "name": "N = 1",
+      "scalars": {
+        "N": 1
+      }
+    },
+    {
+      "name": "N = 2",
+      "scalars": {
+        "N": 2
+      }
+    },
+    {
+      "name": "N = 2048 (exactly one tile of 8 x 256)",
+      "scalars": {
+        "N": 2048
+      }
+    },
+    {
+      "name": "N = 2049 (one element in a second tile)",
+      "scalars": {
+        "N": 2049
+      }
+    },
+    {
+      "name": "N = 4101",
+      "scalars": {
+        "N": 4101
+      }
+    },
+    {
+      "name": "N = 100,003",
+      "scalars": {
+        "N": 100003
+      }
+    },
+    {
+      "name": "N = 1,000,003, all ones (output[i] must be i + 1)",
+      "scalars": {
+        "N": 1000003
+      },
+      "gen": {
+        "input": {
+          "kind": "const",
+          "value": 1.0
+        }
+      }
+    },
+    {
+      "name": "N = 300,001, values around zero (the running sum cancels)",
+      "scalars": {
+        "N": 300001
+      },
+      "gen": {
+        "input": {
+          "kind": "normal",
+          "mean": 0,
+          "std": 10
+        }
+      }
+    },
+    {
+      "name": "N = 1,000,003",
+      "scalars": {
+        "N": 1000003
+      }
+    },
+    {
+      "name": "N = 40,000,000",
+      "scalars": {
+        "N": 40000000
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "8*N",
+        "flops": "N"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck",
+    "racecheck"
+  ],
+  "timeout_s": 50,
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "full",
+      "reason": "tl.cumsum within a block; a second pass adds block offsets (or a decoupled-lookback kernel).",
+      "note": "tl.cumsum is per block; combine blocks with a scan of block totals or one atomic per block.",
+      "perf": true
+    }
   }
- ],
- "sanitizers": [
-  "memcheck",
-  "racecheck"
- ],
- "timeout_s": 50,
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "full", "reason": "tl.cumsum within a block; a second pass adds block offsets (or a decoupled-lookback kernel).", "note": "tl.cumsum is per block; combine blocks with a scan of block totals or one atomic per block."}
- }
 }

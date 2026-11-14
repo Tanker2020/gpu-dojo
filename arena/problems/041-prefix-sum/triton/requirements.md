@@ -1,0 +1,3 @@
+- `input` must not be modified; every element of `output` must be written.
+- `tl.cumsum` is per program: combine block totals with a scan, then add each block offset.
+- `N <= 40,000,000`; use 64-bit offsets; custom check with a scaled tolerance.

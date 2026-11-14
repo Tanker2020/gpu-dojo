@@ -1,0 +1,3 @@
+- `A` and `x` must not be modified; every element of `y` must be written.
+- `M*N <= 100,000,000`; use 64-bit offsets for `row*N + col` and mask the tail.
+- Compared with atol 1e-3 and rtol 1e-4.

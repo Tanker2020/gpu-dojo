@@ -230,11 +230,11 @@ class Api(unittest.TestCase):
         self.assertEqual(s, 400, e)
 
     def test_arena_missing_triton_files_are_coming_soon(self):
-        _, p = call(self.url, "/api/arena/problem/softmax")
+        _, p = call(self.url, "/api/arena/problem/moe-topk-gating")
         tri = next(l for l in p["languages"] if l["id"] == "triton")
         self.assertEqual(tri["status"], "full")
         self.assertFalse(tri["available"])
-        s, e = call(self.url, "/api/arena/problem/softmax/editorial?lang=triton")
+        s, e = call(self.url, "/api/arena/problem/moe-topk-gating/editorial?lang=triton")
         self.assertEqual(s, 400, e)
         self.assertIn("not available", e["error"])
 

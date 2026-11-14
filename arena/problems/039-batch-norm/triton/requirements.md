@@ -1,0 +1,3 @@
+- `input`, `gamma` and `beta` must not be modified; every element of `output` must be written.
+- Use the biased column variance and a two-pass reduction (mean, then centred squares); `eps` is inside the sqrt.
+- `N*C <= 100,000,000`; `N` can be 262,144; checked with atol 0.01 and rtol 1e-3.

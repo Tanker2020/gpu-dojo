@@ -1,200 +1,207 @@
 {
- "id": 32,
- "slug": "dot-product",
- "title": "Dot Product",
- "difficulty": "Medium",
- "tags": [
-  "reduction",
-  "warp-shuffle",
-  "shared-memory",
-  "memory-bound",
-  "multi-kernel"
- ],
- "learn": [
-  "p10_dot_product",
-  "p18_reduce_sum"
- ],
- "similar": [
-  "reduction-sum",
-  "mean-squared-error",
-  "matrix-vector"
- ],
- "inspired_by": "LeetGPU",
- "perf": true,
- "hints": [
-  "Every product `A[i] * B[i]` is independent; only the final summation needs cooperation. Treat it as the sum reduction of the array of products, computed on the fly (you never need to store the products).",
-  "One block cannot saturate the GPU and blocks cannot synchronize, so do it hierarchically: a grid-stride loop where every thread accumulates many products in a register, then a warp-shuffle + shared-memory tree inside the block, then combine the per-block partial sums (scratch buffer + second kernel, or `cudaMemset` + one `atomicAdd` per block).",
-  "Do not `atomicAdd` once per element: 40 million float atomics onto one address are slow, and the rounding errors of that many additions to a huge running total also exceed the tolerance. One atomic per block (or none) is fine.",
-  "To approach DRAM bandwidth, load `float4` from both arrays, and keep the grid to a few waves of blocks (about 1024 blocks of 256 threads)."
- ],
- "params": [
-  {
-   "name": "A",
-   "type": "float",
-   "role": "in",
-   "size": "N",
-   "gen": {
-    "kind": "uniform",
-    "lo": -0.5,
-    "hi": 1.5
-   }
-  },
-  {
-   "name": "B",
-   "type": "float",
-   "role": "in",
-   "size": "N",
-   "gen": {
-    "kind": "uniform",
-    "lo": -0.5,
-    "hi": 1.5
-   }
-  },
-  {
-   "name": "output",
-   "type": "float",
-   "role": "out",
-   "size": "1"
-  },
-  {
-   "name": "N",
-   "type": "int",
-   "role": "scalar"
-  }
- ],
- "check": {
-  "output": {
-   "mode": "custom"
-  }
- },
- "tests": [
-  {
-   "name": "Example 1",
-   "example": true,
-   "scalars": {
-    "N": 3
-   },
-   "data": {
-    "A": [
-     1,
-     2,
-     3
-    ],
-    "B": [
-     4,
-     5,
-     6
-    ]
-   },
-   "expect": {
-    "output": [
-     32
-    ]
-   }
-  },
-  {
-   "name": "Example 2",
-   "example": true,
-   "scalars": {
-    "N": 4
-   },
-   "data": {
-    "A": [
-     1.5,
-     -2,
-     0,
-     4
-    ],
-    "B": [
-     2,
-     0.5,
-     100,
-     -0.25
-    ]
-   },
-   "expect": {
-    "output": [
-     1
-    ]
-   }
-  },
-  {
-   "name": "N = 1",
-   "scalars": {
-    "N": 1
-   }
-  },
-  {
-   "name": "N = 257 (one element more than a block)",
-   "scalars": {
-    "N": 257
-   }
-  },
-  {
-   "name": "N = 100,003",
-   "scalars": {
-    "N": 100003
-   }
-  },
-  {
-   "name": "N = 1,000,003 (needs a grid-stride loop)",
-   "scalars": {
-    "N": 1000003
-   }
-  },
-  {
-   "name": "N = 300,001, large magnitudes (products up to 1e6)",
-   "scalars": {
-    "N": 300001
-   },
-   "gen": {
-    "A": {
-     "kind": "uniform",
-     "lo": -1000,
-     "hi": 1000
+  "id": 32,
+  "slug": "dot-product",
+  "title": "Dot Product",
+  "difficulty": "Medium",
+  "tags": [
+    "reduction",
+    "warp-shuffle",
+    "shared-memory",
+    "memory-bound",
+    "multi-kernel"
+  ],
+  "learn": [
+    "p10_dot_product",
+    "p18_reduce_sum"
+  ],
+  "similar": [
+    "reduction-sum",
+    "mean-squared-error",
+    "matrix-vector"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "Every product `A[i] * B[i]` is independent; only the final summation needs cooperation. Treat it as the sum reduction of the array of products, computed on the fly (you never need to store the products).",
+    "One block cannot saturate the GPU and blocks cannot synchronize, so do it hierarchically: a grid-stride loop where every thread accumulates many products in a register, then a warp-shuffle + shared-memory tree inside the block, then combine the per-block partial sums (scratch buffer + second kernel, or `cudaMemset` + one `atomicAdd` per block).",
+    "Do not `atomicAdd` once per element: 40 million float atomics onto one address are slow, and the rounding errors of that many additions to a huge running total also exceed the tolerance. One atomic per block (or none) is fine.",
+    "To approach DRAM bandwidth, load `float4` from both arrays, and keep the grid to a few waves of blocks (about 1024 blocks of 256 threads)."
+  ],
+  "params": [
+    {
+      "name": "A",
+      "type": "float",
+      "role": "in",
+      "size": "N",
+      "gen": {
+        "kind": "uniform",
+        "lo": -0.5,
+        "hi": 1.5
+      }
     },
-    "B": {
-     "kind": "uniform",
-     "lo": -1000,
-     "hi": 1000
-    }
-   }
-  },
-  {
-   "name": "N = 600,001, all ones (the sum is exactly N)",
-   "scalars": {
-    "N": 600001
-   },
-   "gen": {
-    "A": {
-     "kind": "const",
-     "value": 1.0
+    {
+      "name": "B",
+      "type": "float",
+      "role": "in",
+      "size": "N",
+      "gen": {
+        "kind": "uniform",
+        "lo": -0.5,
+        "hi": 1.5
+      }
     },
-    "B": {
-     "kind": "const",
-     "value": 1.0
+    {
+      "name": "output",
+      "type": "float",
+      "role": "out",
+      "size": "1"
+    },
+    {
+      "name": "N",
+      "type": "int",
+      "role": "scalar"
     }
-   }
+  ],
+  "check": {
+    "output": {
+      "mode": "custom"
+    }
   },
-  {
-   "name": "N = 40,000,000",
-   "scalars": {
-    "N": 40000000
-   },
-   "heavy": true,
-   "bench": {
-    "bytes": "8*N",
-    "flops": "2*N"
-   }
+  "tests": [
+    {
+      "name": "Example 1",
+      "example": true,
+      "scalars": {
+        "N": 3
+      },
+      "data": {
+        "A": [
+          1,
+          2,
+          3
+        ],
+        "B": [
+          4,
+          5,
+          6
+        ]
+      },
+      "expect": {
+        "output": [
+          32
+        ]
+      }
+    },
+    {
+      "name": "Example 2",
+      "example": true,
+      "scalars": {
+        "N": 4
+      },
+      "data": {
+        "A": [
+          1.5,
+          -2,
+          0,
+          4
+        ],
+        "B": [
+          2,
+          0.5,
+          100,
+          -0.25
+        ]
+      },
+      "expect": {
+        "output": [
+          1
+        ]
+      }
+    },
+    {
+      "name": "N = 1",
+      "scalars": {
+        "N": 1
+      }
+    },
+    {
+      "name": "N = 257 (one element more than a block)",
+      "scalars": {
+        "N": 257
+      }
+    },
+    {
+      "name": "N = 100,003",
+      "scalars": {
+        "N": 100003
+      }
+    },
+    {
+      "name": "N = 1,000,003 (needs a grid-stride loop)",
+      "scalars": {
+        "N": 1000003
+      }
+    },
+    {
+      "name": "N = 300,001, large magnitudes (products up to 1e6)",
+      "scalars": {
+        "N": 300001
+      },
+      "gen": {
+        "A": {
+          "kind": "uniform",
+          "lo": -1000,
+          "hi": 1000
+        },
+        "B": {
+          "kind": "uniform",
+          "lo": -1000,
+          "hi": 1000
+        }
+      }
+    },
+    {
+      "name": "N = 600,001, all ones (the sum is exactly N)",
+      "scalars": {
+        "N": 600001
+      },
+      "gen": {
+        "A": {
+          "kind": "const",
+          "value": 1.0
+        },
+        "B": {
+          "kind": "const",
+          "value": 1.0
+        }
+      }
+    },
+    {
+      "name": "N = 40,000,000",
+      "scalars": {
+        "N": 40000000
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "8*N",
+        "flops": "2*N"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck",
+    "racecheck"
+  ],
+  "timeout_s": 40,
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "full",
+      "reason": "Two-input reduction; elementwise product then tl.sum, partials combined.",
+      "note": "Same multi-block reduction as reduction-sum, with two loads per element.",
+      "perf": true
+    }
   }
- ],
- "sanitizers": [
-  "memcheck",
-  "racecheck"
- ],
- "timeout_s": 40,
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "full", "reason": "Two-input reduction; elementwise product then tl.sum, partials combined.", "note": "Same multi-block reduction as reduction-sum, with two loads per element."}
- }
 }

@@ -1,290 +1,297 @@
 {
- "id": 37,
- "slug": "layer-norm",
- "title": "Layer Normalization",
- "difficulty": "Medium",
- "tags": [
-  "normalization",
-  "reduction",
-  "numerics",
-  "warp-shuffle",
-  "shared-memory",
-  "memory-bound"
- ],
- "learn": [
-  "p14_row_sum",
-  "p22_softmax"
- ],
- "similar": [
-  "rms-norm",
-  "batch-norm",
-  "group-norm"
- ],
- "inspired_by": "LeetGPU",
- "perf": true,
- "hints": [
-  "Each row is normalized independently: `out[j] = (x[j] - mean) / sqrt(var + eps) * gamma[j] + beta[j]`, with the BIASED variance `var = mean((x - mean)^2)` (divide by `N`, not `N-1`). Rows are contiguous in memory, so one block (or warp) per row is the natural mapping.",
-  "Do not compute the variance as `E[x^2] - mean^2`: when the values are large compared with their spread (a mean of 4000 with a standard deviation of 1) both terms are ~1.6e7 and the subtraction cancels away every digit that matters. Compute the mean first, then the sum of `(x - mean)^2` (two passes over the row), or use Welford/Chan updates.",
-  "A block of 256 threads per row: each thread sums a strided slice, a warp-shuffle + shared-memory tree gives the row sum; broadcast the mean through shared memory; repeat the reduction for the centered squares; then a third loop writes the outputs. The second and third passes re-read the row from L1/L2.",
-  "Mind the scalar `eps`: it goes inside the square root (`rsqrtf(var + eps)`). A row with identical values has variance 0, and the output must then be exactly `beta`, not NaN."
- ],
- "params": [
-  {
-   "name": "input",
-   "type": "float",
-   "role": "in",
-   "size": "M*N",
-   "shape": [
-    "M",
-    "N"
-   ],
-   "gen": {
-    "kind": "normal",
-    "mean": 0,
-    "std": 3
-   }
+  "id": 37,
+  "slug": "layer-norm",
+  "title": "Layer Normalization",
+  "difficulty": "Medium",
+  "tags": [
+    "normalization",
+    "reduction",
+    "numerics",
+    "warp-shuffle",
+    "shared-memory",
+    "memory-bound"
+  ],
+  "learn": [
+    "p14_row_sum",
+    "p22_softmax"
+  ],
+  "similar": [
+    "rms-norm",
+    "batch-norm",
+    "group-norm"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "Each row is normalized independently: `out[j] = (x[j] - mean) / sqrt(var + eps) * gamma[j] + beta[j]`, with the BIASED variance `var = mean((x - mean)^2)` (divide by `N`, not `N-1`). Rows are contiguous in memory, so one block (or warp) per row is the natural mapping.",
+    "Do not compute the variance as `E[x^2] - mean^2`: when the values are large compared with their spread (a mean of 4000 with a standard deviation of 1) both terms are ~1.6e7 and the subtraction cancels away every digit that matters. Compute the mean first, then the sum of `(x - mean)^2` (two passes over the row), or use Welford/Chan updates.",
+    "A block of 256 threads per row: each thread sums a strided slice, a warp-shuffle + shared-memory tree gives the row sum; broadcast the mean through shared memory; repeat the reduction for the centered squares; then a third loop writes the outputs. The second and third passes re-read the row from L1/L2.",
+    "Mind the scalar `eps`: it goes inside the square root (`rsqrtf(var + eps)`). A row with identical values has variance 0, and the output must then be exactly `beta`, not NaN."
+  ],
+  "params": [
+    {
+      "name": "input",
+      "type": "float",
+      "role": "in",
+      "size": "M*N",
+      "shape": [
+        "M",
+        "N"
+      ],
+      "gen": {
+        "kind": "normal",
+        "mean": 0,
+        "std": 3
+      }
+    },
+    {
+      "name": "gamma",
+      "type": "float",
+      "role": "in",
+      "size": "N",
+      "gen": {
+        "kind": "uniform",
+        "lo": 0.5,
+        "hi": 1.5
+      }
+    },
+    {
+      "name": "beta",
+      "type": "float",
+      "role": "in",
+      "size": "N",
+      "gen": {
+        "kind": "uniform",
+        "lo": -1,
+        "hi": 1
+      }
+    },
+    {
+      "name": "output",
+      "type": "float",
+      "role": "out",
+      "size": "M*N",
+      "shape": [
+        "M",
+        "N"
+      ]
+    },
+    {
+      "name": "M",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "N",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "eps",
+      "type": "float",
+      "role": "scalar"
+    }
+  ],
+  "check": {
+    "mode": "close",
+    "atol": 0.01,
+    "rtol": 0.001
   },
-  {
-   "name": "gamma",
-   "type": "float",
-   "role": "in",
-   "size": "N",
-   "gen": {
-    "kind": "uniform",
-    "lo": 0.5,
-    "hi": 1.5
-   }
-  },
-  {
-   "name": "beta",
-   "type": "float",
-   "role": "in",
-   "size": "N",
-   "gen": {
-    "kind": "uniform",
-    "lo": -1,
-    "hi": 1
-   }
-  },
-  {
-   "name": "output",
-   "type": "float",
-   "role": "out",
-   "size": "M*N",
-   "shape": [
-    "M",
-    "N"
-   ]
-  },
-  {
-   "name": "M",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "N",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "eps",
-   "type": "float",
-   "role": "scalar"
+  "tests": [
+    {
+      "name": "Example 1 (1 x 4)",
+      "example": true,
+      "scalars": {
+        "M": 1,
+        "N": 4,
+        "eps": 1e-05
+      },
+      "data": {
+        "input": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "gamma": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "beta": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "expect": {
+        "output": [
+          -1.341635,
+          -0.4472118,
+          0.4472118,
+          1.341635
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (2 x 3, gamma and beta)",
+      "example": true,
+      "scalars": {
+        "M": 2,
+        "N": 3,
+        "eps": 1e-05
+      },
+      "data": {
+        "input": [
+          2,
+          -1,
+          5,
+          0,
+          4,
+          0
+        ],
+        "gamma": [
+          2,
+          0.5,
+          1
+        ],
+        "beta": [
+          0,
+          1,
+          -1
+        ]
+      },
+      "expect": {
+        "output": [
+          0.0,
+          0.3876281,
+          0.2247439,
+          -1.414212,
+          1.707106,
+          -1.707106
+        ]
+      }
+    },
+    {
+      "name": "1 x 1 (variance 0: the output is beta)",
+      "scalars": {
+        "M": 1,
+        "N": 1,
+        "eps": 1e-05
+      }
+    },
+    {
+      "name": "1 x 100,001 (a single long row)",
+      "scalars": {
+        "M": 1,
+        "N": 100001,
+        "eps": 1e-05
+      }
+    },
+    {
+      "name": "100,001 x 1 (every row has variance 0)",
+      "scalars": {
+        "M": 100001,
+        "N": 1,
+        "eps": 1e-05
+      }
+    },
+    {
+      "name": "33 x 65",
+      "scalars": {
+        "M": 33,
+        "N": 65,
+        "eps": 1e-05
+      }
+    },
+    {
+      "name": "1000 x 777, mean 4000 and standard deviation 1 (E[x^2] - mean^2 loses all digits)",
+      "scalars": {
+        "M": 1000,
+        "N": 777,
+        "eps": 1e-05
+      },
+      "gen": {
+        "input": {
+          "kind": "normal",
+          "mean": 4000,
+          "std": 1
+        }
+      }
+    },
+    {
+      "name": "500 x 300, tiny spread (std 0.03) with eps = 1e-3 (eps dominates the variance)",
+      "scalars": {
+        "M": 500,
+        "N": 300,
+        "eps": 0.001
+      },
+      "gen": {
+        "input": {
+          "kind": "normal",
+          "mean": 0,
+          "std": 0.03
+        }
+      }
+    },
+    {
+      "name": "257 x 513, large spread",
+      "scalars": {
+        "M": 257,
+        "N": 513,
+        "eps": 1e-05
+      },
+      "gen": {
+        "input": {
+          "kind": "uniform",
+          "lo": -5000,
+          "hi": 5000
+        }
+      }
+    },
+    {
+      "name": "64 x 1000, constant rows (variance exactly 0: output is beta)",
+      "scalars": {
+        "M": 64,
+        "N": 1000,
+        "eps": 1e-05
+      },
+      "gen": {
+        "input": {
+          "kind": "const",
+          "value": -3.5
+        }
+      }
+    },
+    {
+      "name": "16384 x 2048",
+      "scalars": {
+        "M": 16384,
+        "N": 2048,
+        "eps": 1e-05
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "8*M*N",
+        "flops": "8*M*N"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck",
+    "racecheck"
+  ],
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "full",
+      "reason": "Per-row mean and biased variance, then affine transform; tl.sum over the row.",
+      "note": "Two-pass variance (mean, then centred squares) avoids cancellation; Triton reductions are per program.",
+      "perf": true
+    }
   }
- ],
- "check": {
-  "mode": "close",
-  "atol": 0.01,
-  "rtol": 0.001
- },
- "tests": [
-  {
-   "name": "Example 1 (1 x 4)",
-   "example": true,
-   "scalars": {
-    "M": 1,
-    "N": 4,
-    "eps": 1e-05
-   },
-   "data": {
-    "input": [
-     1,
-     2,
-     3,
-     4
-    ],
-    "gamma": [
-     1,
-     1,
-     1,
-     1
-    ],
-    "beta": [
-     0,
-     0,
-     0,
-     0
-    ]
-   },
-   "expect": {
-    "output": [
-     -1.341635,
-     -0.4472118,
-     0.4472118,
-     1.341635
-    ]
-   }
-  },
-  {
-   "name": "Example 2 (2 x 3, gamma and beta)",
-   "example": true,
-   "scalars": {
-    "M": 2,
-    "N": 3,
-    "eps": 1e-05
-   },
-   "data": {
-    "input": [
-     2,
-     -1,
-     5,
-     0,
-     4,
-     0
-    ],
-    "gamma": [
-     2,
-     0.5,
-     1
-    ],
-    "beta": [
-     0,
-     1,
-     -1
-    ]
-   },
-   "expect": {
-    "output": [
-     0.0,
-     0.3876281,
-     0.2247439,
-     -1.414212,
-     1.707106,
-     -1.707106
-    ]
-   }
-  },
-  {
-   "name": "1 x 1 (variance 0: the output is beta)",
-   "scalars": {
-    "M": 1,
-    "N": 1,
-    "eps": 1e-05
-   }
-  },
-  {
-   "name": "1 x 100,001 (a single long row)",
-   "scalars": {
-    "M": 1,
-    "N": 100001,
-    "eps": 1e-05
-   }
-  },
-  {
-   "name": "100,001 x 1 (every row has variance 0)",
-   "scalars": {
-    "M": 100001,
-    "N": 1,
-    "eps": 1e-05
-   }
-  },
-  {
-   "name": "33 x 65",
-   "scalars": {
-    "M": 33,
-    "N": 65,
-    "eps": 1e-05
-   }
-  },
-  {
-   "name": "1000 x 777, mean 4000 and standard deviation 1 (E[x^2] - mean^2 loses all digits)",
-   "scalars": {
-    "M": 1000,
-    "N": 777,
-    "eps": 1e-05
-   },
-   "gen": {
-    "input": {
-     "kind": "normal",
-     "mean": 4000,
-     "std": 1
-    }
-   }
-  },
-  {
-   "name": "500 x 300, tiny spread (std 0.03) with eps = 1e-3 (eps dominates the variance)",
-   "scalars": {
-    "M": 500,
-    "N": 300,
-    "eps": 0.001
-   },
-   "gen": {
-    "input": {
-     "kind": "normal",
-     "mean": 0,
-     "std": 0.03
-    }
-   }
-  },
-  {
-   "name": "257 x 513, large spread",
-   "scalars": {
-    "M": 257,
-    "N": 513,
-    "eps": 1e-05
-   },
-   "gen": {
-    "input": {
-     "kind": "uniform",
-     "lo": -5000,
-     "hi": 5000
-    }
-   }
-  },
-  {
-   "name": "64 x 1000, constant rows (variance exactly 0: output is beta)",
-   "scalars": {
-    "M": 64,
-    "N": 1000,
-    "eps": 1e-05
-   },
-   "gen": {
-    "input": {
-     "kind": "const",
-     "value": -3.5
-    }
-   }
-  },
-  {
-   "name": "16384 x 2048",
-   "scalars": {
-    "M": 16384,
-    "N": 2048,
-    "eps": 1e-05
-   },
-   "heavy": true,
-   "bench": {
-    "bytes": "8*M*N",
-    "flops": "8*M*N"
-   }
-  }
- ],
- "sanitizers": [
-  "memcheck",
-  "racecheck"
- ],
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "full", "reason": "Per-row mean and biased variance, then affine transform; tl.sum over the row.", "note": "Two-pass variance (mean, then centred squares) avoids cancellation; Triton reductions are per program."}
- }
 }

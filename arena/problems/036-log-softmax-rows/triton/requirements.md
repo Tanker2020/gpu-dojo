@@ -1,0 +1,3 @@
+- `input` must not be modified; every element of `output` must be written.
+- Use a stable max-subtracted log-sum-exp; inputs reach ±1000.
+- Compared with atol 1e-4 and rtol 1e-4; mask the row tail.

@@ -1,0 +1,3 @@
+- `input` must not be modified; every element of `output` must be written.
+- Subtract the global maximum before `exp`; inputs reach ±1000.
+- `N <= 20,000,000`; compared with atol 1e-10 and rtol 2e-4.

@@ -1,0 +1,3 @@
+- `P` and `Q` must not be modified; every element of `out` must be written.
+- `P == 0` contributes exactly 0, even when `Q == 0` (no NaN); `Q > 0` wherever `P > 0`.
+- `N*C <= 40,000,000`; compared with atol 1e-4 and rtol 1e-3.

@@ -1703,3 +1703,65 @@ is a lower tier on both runs and at least 0.13 away from any tier limit (022 at 
 - `python3 tests/browser_arena.py --port 8150 --cdp-port 9360 --shots $S/shots_b1` -> 129 checks,
   0 failed, exit 0; screenshots of saxpy Triton requirements in
   `$S/shots_b1/arena_saxpy_triton_{1280,360}_{dark,light}.png`.
+
+
+## Phase A2 batch 2 (2026-11-14)
+
+The reduction/norm batch is complete. The Triton track is now **52 OK / 0 BAD / 3 SKIP / 45
+MISSING**.
+
+### Batch 2 results
+
+| id | slug | status | perf | sol r1/r2 | naive r1/r2 | ratio r1/r2 | note |
+|---|---|---|---|---|---|---|---|
+| 027 | matrix-vector | full | true | gold/gold | very slow/very slow | 13.76/13.57 | row dot product; naive scalar row |
+| 028 | conv1d-valid | adapted | true | gold/gold | very slow/very slow | 99.90/100.89 | learner note; naive one output per program |
+| 029 | linear-relu | adapted | true | gold/gold | very slow/very slow | 26.06/26.06 | learner note; naive serial per-output dot |
+| 030 | pairwise-distance-aos | full | false | –/– | –/– | –/– | flat strided AoS reads |
+| 032 | dot-product | full | true | gold/gold | bronze/bronze | 1.84/1.83 | fused reduction; naive materialises products |
+| 033 | argmax | full | true | gold/gold | very slow/very slow | 40.05/40.24 | left tie-break; naive one CTA |
+| 034 | row-argmax | full | true | gold/gold | very slow/very slow | 13.51/13.55 | row tile; naive scalar row |
+| 035 | softmax | full | true | gold/gold | slow/slow | 4.24/4.29 | stable global max/sum; naive one CTA, three passes |
+| 036 | log-softmax-rows | full | true | gold/gold | very slow/very slow | 14.52/14.25 | stable per-row LSE; naive scalar row |
+| 037 | layer-norm | full | true | gold/gold | very slow/very slow | 19.72/19.84 | two-pass mean/variance; naive scalar row |
+| 038 | rms-norm | full | true | gold/gold | very slow/very slow | 12.99/12.83 | row sum of squares; naive scalar row |
+| 039 | batch-norm | full | true | gold/gold | very slow/very slow | 126.48/124.06 | column partials; naive one column per program |
+| 041 | prefix-sum | full | true | gold/gold | very slow/very slow | 14.75/14.82 | block scans + offsets; naive re-sums block totals |
+| 044 | mean-squared-error | full | true | gold/gold | bronze/bronze | 1.75/1.76 | fused reduction; naive materialises squares |
+| 045 | cross-entropy | full | true | gold/gold | very slow/very slow | 8.17/8.22 | stable row LSE; naive scalar row |
+| 046 | kl-divergence | full | true | gold/gold | very slow/very slow | 14.69/14.83 | `P==0` guard; naive scalar row |
+
+Ratios are naive/reference from the two verification runs. Every perf-true naive is a lower tier on
+both runs and at least **0.15** from every tier boundary (044 at 1.75–1.76, bronze).
+
+### Triage changes
+
+No status or perf intent changed. `028` and `029` were already `adapted` and got the required learner
+notes. A few triage-suggested naive formulations are numerically wrong or cannot pass the tests, so the
+naive uses a correct slower form instead:
+
+- `033`: a packed key with per-element `atomic_max` was replaced by the correct-but-slow one-CTA scan.
+- `035`: “exp without subtracting the max” overflows on the ±1000 tests; the naive is a stable
+  one-CTA three-pass softmax.
+- `036`/`037`: the triage one-pass/underflow variants fail the large-value or cancellation tests; the
+  naives use correct scalar per-row passes.
+- `041`: the fully sequential scan failed the scaled prefix-sum tolerance on the 1M cancellation test;
+  the naive does block scans and then re-sums all previous block totals per block.
+
+### Tests
+
+`tests/test_arena_verify.py` now has `BATCH2` alongside `BATCH1` (52 verified, 45 missing); the
+“full but still MISSING” and `--strict` examples use `073-moe-topk-gating` instead of softmax.
+`tests/test_live_lint.py` expects 52 arena Triton solutions, and `tests/browser_arena.py` uses
+`moe-topk-gating` for the coming-soon language case.
+
+### Checks
+
+- `python3 -m unittest discover -s tests` -> 138 tests OK, exit 0.
+- `python3 pz.py arena verify --lang triton <batch-2 ids>` (twice) -> 16 OK / 0 BAD both runs,
+  exit 0; tiers and ratios above.
+- `python3 pz.py arena verify --lang triton` -> `OK 52  BAD 0  SKIP 3  MISSING 45`, exit 0.
+- `python3 $S/compare_cuda.py` -> 100 checked, 0 mismatches, exit 0.
+- `python3 tests/browser_arena.py --port 8150 --cdp-port 9360 --shots $S/shots_b2` -> 129 checks,
+  0 failed, exit 0.
+- No own server or Chrome left running.

@@ -1,0 +1,3 @@
+- `input` and `kernel` must not be modified; every element of `out` must be written.
+- The output length is `N-K+1`; mask the halo and the tail. `K` can be 2047.
+- `input`, `kernel` must not change; compared with atol 1e-3 and rtol 1e-4.

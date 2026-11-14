@@ -1,0 +1,3 @@
+- `input` and `gamma` must not be modified; every element of `output` must be written.
+- `rstd = rsqrt(mean(x^2) + eps)`; a row of zeros must stay zero, not NaN.
+- Compared with atol 1e-5 and rtol 2e-4; mask the row tail.
