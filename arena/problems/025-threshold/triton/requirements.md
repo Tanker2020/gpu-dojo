@@ -1,0 +1,3 @@
+- `image` must not be modified; every byte of `out` must be written.
+- The comparison is strictly `>` (not `>=`); the check is exact.
+- `N` is at most 100,000,000 in the tests; mask the tail.

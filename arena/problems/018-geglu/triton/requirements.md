@@ -1,0 +1,3 @@
+- `input` must not be modified; the halves are `input[0:N]` and `input[N:2N]`.
+- Use the tanh GELU approximation, not the `erf` form; every element of `out` must be written.
+- Compared with atol 1e-4 and rtol 1e-4; `N` is at most 16,000,000 in the tests.

@@ -1,172 +1,178 @@
 {
- "id": 13,
- "slug": "rgb-to-grayscale",
- "title": "RGB to Grayscale",
- "difficulty": "Easy",
- "tags": [
-  "image",
-  "elementwise",
-  "2d-indexing",
-  "memory-bound"
- ],
- "learn": [
-  "p07_blocks_2d"
- ],
- "similar": [
-  "color-inversion",
-  "image-flip"
- ],
- "inspired_by": "LeetGPU",
- "perf": false,
- "hints": [
-  "One thread per pixel. The pixel at `(row, col)` has index `p = row * W + col`; its three channels are consecutive floats `rgb[3p]`, `rgb[3p+1]`, `rgb[3p+2]` (interleaved, not planar).",
-  "The gray value is `0.299 * R + 0.587 * G + 0.114 * B`. The three weights sum to 1, so a white pixel stays white.",
-  "A 2D launch with `x` = column, or a flat 1D launch over `H * W` pixels, both work. Guard the pixel index (or both coordinates)."
- ],
- "params": [
-  {
-   "name": "rgb",
-   "type": "float",
-   "role": "in",
-   "size": "3*H*W",
-   "shape": [
-    "H",
-    "3*W"
-   ],
-   "gen": {
-    "kind": "uniform",
-    "lo": 0,
-    "hi": 1
-   }
+  "id": 13,
+  "slug": "rgb-to-grayscale",
+  "title": "RGB to Grayscale",
+  "difficulty": "Easy",
+  "tags": [
+    "image",
+    "elementwise",
+    "2d-indexing",
+    "memory-bound"
+  ],
+  "learn": [
+    "p07_blocks_2d"
+  ],
+  "similar": [
+    "color-inversion",
+    "image-flip"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": false,
+  "hints": [
+    "One thread per pixel. The pixel at `(row, col)` has index `p = row * W + col`; its three channels are consecutive floats `rgb[3p]`, `rgb[3p+1]`, `rgb[3p+2]` (interleaved, not planar).",
+    "The gray value is `0.299 * R + 0.587 * G + 0.114 * B`. The three weights sum to 1, so a white pixel stays white.",
+    "A 2D launch with `x` = column, or a flat 1D launch over `H * W` pixels, both work. Guard the pixel index (or both coordinates)."
+  ],
+  "params": [
+    {
+      "name": "rgb",
+      "type": "float",
+      "role": "in",
+      "size": "3*H*W",
+      "shape": [
+        "H",
+        "3*W"
+      ],
+      "gen": {
+        "kind": "uniform",
+        "lo": 0,
+        "hi": 1
+      }
+    },
+    {
+      "name": "gray",
+      "type": "float",
+      "role": "out",
+      "size": "H*W",
+      "shape": [
+        "H",
+        "W"
+      ]
+    },
+    {
+      "name": "H",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "W",
+      "type": "int",
+      "role": "scalar"
+    }
+  ],
+  "check": {
+    "mode": "close",
+    "atol": 1e-05,
+    "rtol": 1e-05
   },
-  {
-   "name": "gray",
-   "type": "float",
-   "role": "out",
-   "size": "H*W",
-   "shape": [
-    "H",
-    "W"
-   ]
-  },
-  {
-   "name": "H",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "W",
-   "type": "int",
-   "role": "scalar"
+  "tests": [
+    {
+      "name": "Example 1 (1 x 2: pure red and pure green)",
+      "example": true,
+      "scalars": {
+        "H": 1,
+        "W": 2
+      },
+      "data": {
+        "rgb": [
+          1,
+          0,
+          0,
+          0,
+          1,
+          0
+        ]
+      },
+      "expect": {
+        "gray": [
+          0.299,
+          0.587
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (2 x 1: white and mid gray)",
+      "example": true,
+      "scalars": {
+        "H": 2,
+        "W": 1
+      },
+      "data": {
+        "rgb": [
+          1,
+          1,
+          1,
+          0.5,
+          0.5,
+          0.5
+        ]
+      },
+      "expect": {
+        "gray": [
+          1,
+          0.5
+        ]
+      }
+    },
+    {
+      "name": "1 x 1",
+      "scalars": {
+        "H": 1,
+        "W": 1
+      }
+    },
+    {
+      "name": "1 x 7 (single row)",
+      "scalars": {
+        "H": 1,
+        "W": 7
+      }
+    },
+    {
+      "name": "5 x 1 (single column)",
+      "scalars": {
+        "H": 5,
+        "W": 1
+      }
+    },
+    {
+      "name": "33 x 65 (not multiples of the block size)",
+      "scalars": {
+        "H": 33,
+        "W": 65
+      }
+    },
+    {
+      "name": "301 x 257",
+      "scalars": {
+        "H": 301,
+        "W": 257
+      }
+    },
+    {
+      "name": "4096 x 4096",
+      "scalars": {
+        "H": 4096,
+        "W": 4096
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "16*H*W",
+        "flops": "5*H*W"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck"
+  ],
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "full",
+      "reason": "Strided gather of three floats per pixel plus a weighted sum.",
+      "perf": false
+    }
   }
- ],
- "check": {
-  "mode": "close",
-  "atol": 1e-05,
-  "rtol": 1e-05
- },
- "tests": [
-  {
-   "name": "Example 1 (1 x 2: pure red and pure green)",
-   "example": true,
-   "scalars": {
-    "H": 1,
-    "W": 2
-   },
-   "data": {
-    "rgb": [
-     1,
-     0,
-     0,
-     0,
-     1,
-     0
-    ]
-   },
-   "expect": {
-    "gray": [
-     0.299,
-     0.587
-    ]
-   }
-  },
-  {
-   "name": "Example 2 (2 x 1: white and mid gray)",
-   "example": true,
-   "scalars": {
-    "H": 2,
-    "W": 1
-   },
-   "data": {
-    "rgb": [
-     1,
-     1,
-     1,
-     0.5,
-     0.5,
-     0.5
-    ]
-   },
-   "expect": {
-    "gray": [
-     1,
-     0.5
-    ]
-   }
-  },
-  {
-   "name": "1 x 1",
-   "scalars": {
-    "H": 1,
-    "W": 1
-   }
-  },
-  {
-   "name": "1 x 7 (single row)",
-   "scalars": {
-    "H": 1,
-    "W": 7
-   }
-  },
-  {
-   "name": "5 x 1 (single column)",
-   "scalars": {
-    "H": 5,
-    "W": 1
-   }
-  },
-  {
-   "name": "33 x 65 (not multiples of the block size)",
-   "scalars": {
-    "H": 33,
-    "W": 65
-   }
-  },
-  {
-   "name": "301 x 257",
-   "scalars": {
-    "H": 301,
-    "W": 257
-   }
-  },
-  {
-   "name": "4096 x 4096",
-   "scalars": {
-    "H": 4096,
-    "W": 4096
-   },
-   "heavy": true,
-   "bench": {
-    "bytes": "16*H*W",
-    "flops": "5*H*W"
-   }
-  }
- ],
- "sanitizers": [
-  "memcheck"
- ],
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "full", "reason": "Strided gather of three floats per pixel plus a weighted sum."}
- }
 }

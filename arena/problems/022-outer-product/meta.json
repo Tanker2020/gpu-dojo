@@ -1,183 +1,189 @@
 {
- "id": 22,
- "slug": "outer-product",
- "title": "Outer Product",
- "difficulty": "Easy",
- "tags": [
-  "2d-indexing",
-  "coalescing",
-  "memory-bound"
- ],
- "learn": [
-  "p05_broadcast",
-  "p07_blocks_2d"
- ],
- "similar": [
-  "matrix-addition",
-  "matrix-copy"
- ],
- "inspired_by": "LeetGPU",
- "perf": true,
- "hints": [
-  "The output has `M * N` elements and element `(i, j)` is `u[i] * v[j]` stored at `out[i * N + j]`. Use a 2D grid, one thread per output element.",
-  "Put the column index `j` on `threadIdx.x` / `blockIdx.x`: a warp then writes 32 consecutive floats of one row. Rows on `x` makes every store of a warp land `N` floats apart.",
-  "Guard both `i < M` and `j < N`: the shape is rarely a multiple of the block size."
- ],
- "params": [
-  {
-   "name": "u",
-   "type": "float",
-   "role": "in",
-   "size": "M",
-   "gen": {
-    "kind": "uniform",
-    "lo": -100,
-    "hi": 100
-   }
+  "id": 22,
+  "slug": "outer-product",
+  "title": "Outer Product",
+  "difficulty": "Easy",
+  "tags": [
+    "2d-indexing",
+    "coalescing",
+    "memory-bound"
+  ],
+  "learn": [
+    "p05_broadcast",
+    "p07_blocks_2d"
+  ],
+  "similar": [
+    "matrix-addition",
+    "matrix-copy"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "The output has `M * N` elements and element `(i, j)` is `u[i] * v[j]` stored at `out[i * N + j]`. Use a 2D grid, one thread per output element.",
+    "Put the column index `j` on `threadIdx.x` / `blockIdx.x`: a warp then writes 32 consecutive floats of one row. Rows on `x` makes every store of a warp land `N` floats apart.",
+    "Guard both `i < M` and `j < N`: the shape is rarely a multiple of the block size."
+  ],
+  "params": [
+    {
+      "name": "u",
+      "type": "float",
+      "role": "in",
+      "size": "M",
+      "gen": {
+        "kind": "uniform",
+        "lo": -100,
+        "hi": 100
+      }
+    },
+    {
+      "name": "v",
+      "type": "float",
+      "role": "in",
+      "size": "N",
+      "gen": {
+        "kind": "uniform",
+        "lo": -100,
+        "hi": 100
+      }
+    },
+    {
+      "name": "out",
+      "type": "float",
+      "role": "out",
+      "size": "M*N",
+      "shape": [
+        "M",
+        "N"
+      ]
+    },
+    {
+      "name": "M",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "N",
+      "type": "int",
+      "role": "scalar"
+    }
+  ],
+  "check": {
+    "mode": "exact"
   },
-  {
-   "name": "v",
-   "type": "float",
-   "role": "in",
-   "size": "N",
-   "gen": {
-    "kind": "uniform",
-    "lo": -100,
-    "hi": 100
-   }
-  },
-  {
-   "name": "out",
-   "type": "float",
-   "role": "out",
-   "size": "M*N",
-   "shape": [
-    "M",
-    "N"
-   ]
-  },
-  {
-   "name": "M",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "N",
-   "type": "int",
-   "role": "scalar"
+  "tests": [
+    {
+      "name": "Example 1",
+      "example": true,
+      "scalars": {
+        "M": 3,
+        "N": 2
+      },
+      "data": {
+        "u": [
+          1,
+          2,
+          3
+        ],
+        "v": [
+          4,
+          5
+        ]
+      },
+      "expect": {
+        "out": [
+          4,
+          5,
+          8,
+          10,
+          12,
+          15
+        ]
+      }
+    },
+    {
+      "name": "Example 2",
+      "example": true,
+      "scalars": {
+        "M": 1,
+        "N": 3
+      },
+      "data": {
+        "u": [
+          -1.5
+        ],
+        "v": [
+          2,
+          0,
+          4
+        ]
+      },
+      "expect": {
+        "out": [
+          -3.0,
+          -0.0,
+          -6.0
+        ]
+      }
+    },
+    {
+      "name": "1 x 1",
+      "scalars": {
+        "M": 1,
+        "N": 1
+      }
+    },
+    {
+      "name": "1 x 1000 (single row)",
+      "scalars": {
+        "M": 1,
+        "N": 1000
+      }
+    },
+    {
+      "name": "1000 x 1 (single column)",
+      "scalars": {
+        "M": 1000,
+        "N": 1
+      }
+    },
+    {
+      "name": "33 x 65 (not multiples of 32)",
+      "scalars": {
+        "M": 33,
+        "N": 65
+      }
+    },
+    {
+      "name": "201 x 130",
+      "scalars": {
+        "M": 201,
+        "N": 130
+      }
+    },
+    {
+      "name": "8192 x 8192",
+      "scalars": {
+        "M": 8192,
+        "N": 8192
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "4*(M+N)+4*M*N",
+        "flops": "M*N"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck"
+  ],
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "full",
+      "reason": "2D map out[i*N+j] = u[i]*v[j]; block tiles reuse u/v.",
+      "perf": true
+    }
   }
- ],
- "check": {
-  "mode": "exact"
- },
- "tests": [
-  {
-   "name": "Example 1",
-   "example": true,
-   "scalars": {
-    "M": 3,
-    "N": 2
-   },
-   "data": {
-    "u": [
-     1,
-     2,
-     3
-    ],
-    "v": [
-     4,
-     5
-    ]
-   },
-   "expect": {
-    "out": [
-     4,
-     5,
-     8,
-     10,
-     12,
-     15
-    ]
-   }
-  },
-  {
-   "name": "Example 2",
-   "example": true,
-   "scalars": {
-    "M": 1,
-    "N": 3
-   },
-   "data": {
-    "u": [
-     -1.5
-    ],
-    "v": [
-     2,
-     0,
-     4
-    ]
-   },
-   "expect": {
-    "out": [
-     -3.0,
-     -0.0,
-     -6.0
-    ]
-   }
-  },
-  {
-   "name": "1 x 1",
-   "scalars": {
-    "M": 1,
-    "N": 1
-   }
-  },
-  {
-   "name": "1 x 1000 (single row)",
-   "scalars": {
-    "M": 1,
-    "N": 1000
-   }
-  },
-  {
-   "name": "1000 x 1 (single column)",
-   "scalars": {
-    "M": 1000,
-    "N": 1
-   }
-  },
-  {
-   "name": "33 x 65 (not multiples of 32)",
-   "scalars": {
-    "M": 33,
-    "N": 65
-   }
-  },
-  {
-   "name": "201 x 130",
-   "scalars": {
-    "M": 201,
-    "N": 130
-   }
-  },
-  {
-   "name": "8192 x 8192",
-   "scalars": {
-    "M": 8192,
-    "N": 8192
-   },
-   "heavy": true,
-   "bench": {
-    "bytes": "4*(M+N)+4*M*N",
-    "flops": "M*N"
-   }
-  }
- ],
- "sanitizers": [
-  "memcheck"
- ],
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "full", "reason": "2D map out[i*N+j] = u[i]*v[j]; block tiles reuse u/v."}
- }
 }

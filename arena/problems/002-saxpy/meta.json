@@ -1,176 +1,182 @@
 {
- "id": 2,
- "slug": "saxpy",
- "title": "SAXPY",
- "difficulty": "Easy",
- "tags": [
-  "elementwise",
-  "memory-bound"
- ],
- "learn": [
-  "p02_zip",
-  "p06_blocks"
- ],
- "similar": [
-  "vector-add",
-  "matrix-addition"
- ],
- "inspired_by": "LeetGPU",
- "perf": false,
- "hints": [
-  "Same shape as vector addition: one thread per element, `i = blockIdx.x * blockDim.x + threadIdx.x`, guarded by `i < N`.",
-  "`a` is an ordinary scalar argument of `solve`: it is passed to the kernel by value, like `N`. Do not try to read it from a device pointer.",
-  "Once the plain version works, try loading four floats at once with `float4`. Does it change the speed? (Mind the last `N % 4` elements.)"
- ],
- "params": [
-  {
-   "name": "x",
-   "type": "float",
-   "role": "in",
-   "size": "N",
-   "gen": {
-    "kind": "uniform",
-    "lo": -100,
-    "hi": 100
-   }
+  "id": 2,
+  "slug": "saxpy",
+  "title": "SAXPY",
+  "difficulty": "Easy",
+  "tags": [
+    "elementwise",
+    "memory-bound"
+  ],
+  "learn": [
+    "p02_zip",
+    "p06_blocks"
+  ],
+  "similar": [
+    "vector-add",
+    "matrix-addition"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": false,
+  "hints": [
+    "Same shape as vector addition: one thread per element, `i = blockIdx.x * blockDim.x + threadIdx.x`, guarded by `i < N`.",
+    "`a` is an ordinary scalar argument of `solve`: it is passed to the kernel by value, like `N`. Do not try to read it from a device pointer.",
+    "Once the plain version works, try loading four floats at once with `float4`. Does it change the speed? (Mind the last `N % 4` elements.)"
+  ],
+  "params": [
+    {
+      "name": "x",
+      "type": "float",
+      "role": "in",
+      "size": "N",
+      "gen": {
+        "kind": "uniform",
+        "lo": -100,
+        "hi": 100
+      }
+    },
+    {
+      "name": "y",
+      "type": "float",
+      "role": "in",
+      "size": "N",
+      "gen": {
+        "kind": "uniform",
+        "lo": -100,
+        "hi": 100
+      }
+    },
+    {
+      "name": "out",
+      "type": "float",
+      "role": "out",
+      "size": "N"
+    },
+    {
+      "name": "a",
+      "type": "float",
+      "role": "scalar"
+    },
+    {
+      "name": "N",
+      "type": "int",
+      "role": "scalar"
+    }
+  ],
+  "check": {
+    "mode": "close",
+    "atol": 0.001,
+    "rtol": 1e-05
   },
-  {
-   "name": "y",
-   "type": "float",
-   "role": "in",
-   "size": "N",
-   "gen": {
-    "kind": "uniform",
-    "lo": -100,
-    "hi": 100
-   }
-  },
-  {
-   "name": "out",
-   "type": "float",
-   "role": "out",
-   "size": "N"
-  },
-  {
-   "name": "a",
-   "type": "float",
-   "role": "scalar"
-  },
-  {
-   "name": "N",
-   "type": "int",
-   "role": "scalar"
+  "tests": [
+    {
+      "name": "Example 1",
+      "example": true,
+      "scalars": {
+        "a": 2,
+        "N": 4
+      },
+      "data": {
+        "x": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "y": [
+          10,
+          20,
+          30,
+          40
+        ]
+      },
+      "expect": {
+        "out": [
+          12,
+          24,
+          36,
+          48
+        ]
+      }
+    },
+    {
+      "name": "Example 2",
+      "example": true,
+      "scalars": {
+        "a": -0.5,
+        "N": 3
+      },
+      "data": {
+        "x": [
+          2,
+          4,
+          6
+        ],
+        "y": [
+          1,
+          1,
+          1
+        ]
+      },
+      "expect": {
+        "out": [
+          0,
+          -1,
+          -2
+        ]
+      }
+    },
+    {
+      "name": "N = 1",
+      "scalars": {
+        "a": 3.5,
+        "N": 1
+      }
+    },
+    {
+      "name": "a = 0 (the result is y)",
+      "scalars": {
+        "a": 0,
+        "N": 1000
+      }
+    },
+    {
+      "name": "N = 259 (not a multiple of 4 or 256)",
+      "scalars": {
+        "a": -7.25,
+        "N": 259
+      }
+    },
+    {
+      "name": "N = 1,000,003 (not a multiple of any block size)",
+      "scalars": {
+        "a": 2.5,
+        "N": 1000003
+      }
+    },
+    {
+      "name": "N = 25,000,000",
+      "scalars": {
+        "a": 1.5,
+        "N": 25000000
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "12*N",
+        "flops": "2*N"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck"
+  ],
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "full",
+      "reason": "Elementwise y = a*x + y with a scalar argument; same shape as vector-add.",
+      "perf": false
+    }
   }
- ],
- "check": {
-  "mode": "close",
-  "atol": 0.001,
-  "rtol": 1e-05
- },
- "tests": [
-  {
-   "name": "Example 1",
-   "example": true,
-   "scalars": {
-    "a": 2,
-    "N": 4
-   },
-   "data": {
-    "x": [
-     1,
-     2,
-     3,
-     4
-    ],
-    "y": [
-     10,
-     20,
-     30,
-     40
-    ]
-   },
-   "expect": {
-    "out": [
-     12,
-     24,
-     36,
-     48
-    ]
-   }
-  },
-  {
-   "name": "Example 2",
-   "example": true,
-   "scalars": {
-    "a": -0.5,
-    "N": 3
-   },
-   "data": {
-    "x": [
-     2,
-     4,
-     6
-    ],
-    "y": [
-     1,
-     1,
-     1
-    ]
-   },
-   "expect": {
-    "out": [
-     0,
-     -1,
-     -2
-    ]
-   }
-  },
-  {
-   "name": "N = 1",
-   "scalars": {
-    "a": 3.5,
-    "N": 1
-   }
-  },
-  {
-   "name": "a = 0 (the result is y)",
-   "scalars": {
-    "a": 0,
-    "N": 1000
-   }
-  },
-  {
-   "name": "N = 259 (not a multiple of 4 or 256)",
-   "scalars": {
-    "a": -7.25,
-    "N": 259
-   }
-  },
-  {
-   "name": "N = 1,000,003 (not a multiple of any block size)",
-   "scalars": {
-    "a": 2.5,
-    "N": 1000003
-   }
-  },
-  {
-   "name": "N = 25,000,000",
-   "scalars": {
-    "a": 1.5,
-    "N": 25000000
-   },
-   "heavy": true,
-   "bench": {
-    "bytes": "12*N",
-    "flops": "2*N"
-   }
-  }
- ],
- "sanitizers": [
-  "memcheck"
- ],
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "full", "reason": "Elementwise y = a*x + y with a scalar argument; same shape as vector-add."}
- }
 }

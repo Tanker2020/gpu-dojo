@@ -1,0 +1,3 @@
+- `x` must not be modified; every element of `out` must be written.
+- Use the tanh approximation exactly; do not use the `erf` form.
+- Compared with atol 1e-5 and rtol 1e-4; mask the tail.

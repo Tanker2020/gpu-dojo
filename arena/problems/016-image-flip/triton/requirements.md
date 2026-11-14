@@ -1,0 +1,3 @@
+- `image` must not be modified; every byte of `out` must be written.
+- Copy all `C` channel bytes per pixel from column `W-1-col`, preserving their order.
+- `H,W <= 10,000`, `C` in 1..4; use 64-bit offsets; exact check.

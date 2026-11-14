@@ -3,9 +3,21 @@
   "slug": "matrix-transpose",
   "title": "Matrix Transpose",
   "difficulty": "Easy",
-  "tags": ["2d-indexing", "transpose", "coalescing", "shared-memory", "memory-bound"],
-  "learn": ["p07_blocks_2d", "p20_transpose"],
-  "similar": ["matrix-copy", "nchw-to-nhwc"],
+  "tags": [
+    "2d-indexing",
+    "transpose",
+    "coalescing",
+    "shared-memory",
+    "memory-bound"
+  ],
+  "learn": [
+    "p07_blocks_2d",
+    "p20_transpose"
+  ],
+  "similar": [
+    "matrix-copy",
+    "nchw-to-nhwc"
+  ],
   "inspired_by": "LeetGPU",
   "perf": false,
   "hints": [
@@ -15,29 +27,165 @@
     "Declare the tile as tile[32][33]. The extra column shifts each row into a different shared-memory bank, so reading a column no longer causes a 32-way bank conflict."
   ],
   "params": [
-    {"name": "input", "type": "float", "role": "in", "size": "rows*cols", "shape": ["rows", "cols"],
-     "gen": {"kind": "uniform", "lo": -100, "hi": 100}},
-    {"name": "output", "type": "float", "role": "out", "size": "rows*cols", "shape": ["cols", "rows"]},
-    {"name": "rows", "type": "int", "role": "scalar"},
-    {"name": "cols", "type": "int", "role": "scalar"}
+    {
+      "name": "input",
+      "type": "float",
+      "role": "in",
+      "size": "rows*cols",
+      "shape": [
+        "rows",
+        "cols"
+      ],
+      "gen": {
+        "kind": "uniform",
+        "lo": -100,
+        "hi": 100
+      }
+    },
+    {
+      "name": "output",
+      "type": "float",
+      "role": "out",
+      "size": "rows*cols",
+      "shape": [
+        "cols",
+        "rows"
+      ]
+    },
+    {
+      "name": "rows",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "cols",
+      "type": "int",
+      "role": "scalar"
+    }
   ],
-  "check": {"mode": "exact"},
+  "check": {
+    "mode": "exact"
+  },
   "tests": [
-    {"name": "Example 1 (2 x 3)", "example": true, "scalars": {"rows": 2, "cols": 3},
-     "data": {"input": [1, 2, 3, 4, 5, 6]}, "expect": {"output": [1, 4, 2, 5, 3, 6]}},
-    {"name": "Example 2 (3 x 2)", "example": true, "scalars": {"rows": 3, "cols": 2},
-     "data": {"input": [1, 2, 3, 4, 5, 6]}, "expect": {"output": [1, 3, 5, 2, 4, 6]}},
-    {"name": "1 x 1", "scalars": {"rows": 1, "cols": 1}},
-    {"name": "1 x 100 (single row)", "scalars": {"rows": 1, "cols": 100}},
-    {"name": "33 x 65 (not multiples of 32)", "scalars": {"rows": 33, "cols": 65}},
-    {"name": "170 x 130", "scalars": {"rows": 170, "cols": 130}},
-    {"name": "1000 x 777", "scalars": {"rows": 1000, "cols": 777}, "heavy": true},
-    {"name": "8192 x 6144", "scalars": {"rows": 8192, "cols": 6144}, "heavy": true,
-     "bench": {"bytes": "8*rows*cols", "flops": "0"}}
+    {
+      "name": "Example 1 (2 x 3)",
+      "example": true,
+      "scalars": {
+        "rows": 2,
+        "cols": 3
+      },
+      "data": {
+        "input": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      },
+      "expect": {
+        "output": [
+          1,
+          4,
+          2,
+          5,
+          3,
+          6
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (3 x 2)",
+      "example": true,
+      "scalars": {
+        "rows": 3,
+        "cols": 2
+      },
+      "data": {
+        "input": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      },
+      "expect": {
+        "output": [
+          1,
+          3,
+          5,
+          2,
+          4,
+          6
+        ]
+      }
+    },
+    {
+      "name": "1 x 1",
+      "scalars": {
+        "rows": 1,
+        "cols": 1
+      }
+    },
+    {
+      "name": "1 x 100 (single row)",
+      "scalars": {
+        "rows": 1,
+        "cols": 100
+      }
+    },
+    {
+      "name": "33 x 65 (not multiples of 32)",
+      "scalars": {
+        "rows": 33,
+        "cols": 65
+      }
+    },
+    {
+      "name": "170 x 130",
+      "scalars": {
+        "rows": 170,
+        "cols": 130
+      }
+    },
+    {
+      "name": "1000 x 777",
+      "scalars": {
+        "rows": 1000,
+        "cols": 777
+      },
+      "heavy": true
+    },
+    {
+      "name": "8192 x 6144",
+      "scalars": {
+        "rows": 8192,
+        "cols": 6144
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "8*rows*cols",
+        "flops": "0"
+      }
+    }
   ],
-  "sanitizers": ["memcheck", "racecheck"],
+  "sanitizers": [
+    "memcheck",
+    "racecheck"
+  ],
   "languages": {
-    "cuda": {"status": "full"},
-    "triton": {"status": "adapted", "reason": "The task works in Triton as a 2D block load/store; the shared-memory bank-conflict trick is CUDA-only.", "note": "CUDA only: explicit shared-memory tiling and bank-conflict padding have no Triton equivalent; the compiler chooses shared memory itself."}
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "adapted",
+      "reason": "The task works in Triton as a 2D block load/store; the shared-memory bank-conflict trick is CUDA-only.",
+      "note": "CUDA only: explicit shared-memory tiling and bank-conflict padding have no Triton equivalent; the compiler chooses shared memory itself.",
+      "perf": false,
+      "learner_note": "In Triton you still compute the same transpose, but the explicit shared-memory tile and +1 padding that avoid bank conflicts are chosen by the compiler instead of by you."
+    }
   }
 }

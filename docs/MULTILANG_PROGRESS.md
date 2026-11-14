@@ -1608,3 +1608,98 @@ checks, 0 failed; `tests/browser_lessons.py --skip-runs` -> 14184 checks, 0 fail
 `$S/shots_editor/` (`editor_hints_{1280,360}_{dark,light}.png`,
 `editor_lint_{1280,360}_{dark,light}.png`, plus focused popup/marker shots). No server or Chrome was
 left running.
+
+
+## Phase A2 batch 1 (2026-11-14)
+
+Step 0 + the first 24 arena problems now have Triton implementations. The full Triton track is
+36 OK / 3 SKIP / 61 MISSING.
+
+### Shared requirements text
+
+`arena_api._requirements` now returns the problem's own `triton/requirements.md` bullets followed by
+one generated generic block. The 12 pilot files were stripped to problem-specific bullets; every
+batch-1 file contains only its own bullets. The generic text is:
+
+- Write `solve(...)` in Python. It receives the problem's arrays as torch CUDA tensors and its sizes
+  and scalars as Python numbers.
+- All the computing happens in `@triton.jit` kernels that you launch. Python only sets things up: it
+  may read shapes and strides, allocate scratch buffers and launch kernels.
+- Python may not compute with the problem's tensors in any way: no torch math, no arithmetic,
+  comparisons or indexing on them, and no passing them to `sum`, `max` or other functions. Integer
+  maths on sizes is fine.
+- Import only `triton`, `torch` and `math`.
+
+followed by a collapsed `:::details Exactly what Python may call` block whose tensor-method, torch-call,
+`torch.cuda` and `torch.backends.*` lists are rendered from `TRITON_TENSOR_METHODS`,
+`TRITON_ALLOW_CALLS` and `TRITON_CUDA_CALLS` in `arena_engine/languages.py`, so the text cannot drift
+from the enforced rules.
+
+### Description wording
+
+Only the five “solve receives device pointers” sentences were changed:
+
+| File | Before | After |
+|---|---|---|
+| `001-vector-add` | All three arrays live in GPU memory; `solve` receives device pointers. | All three arrays live in GPU memory; `solve` receives them in GPU memory. |
+| `002-saxpy` | `x`, `y` and `out` live in GPU memory; `solve` receives device pointers. | `x`, `y` and `out` live in GPU memory; `solve` receives the arrays in GPU memory. |
+| `009-reverse-array` | The array lives in GPU memory and `solve` receives a device pointer. | The array lives in GPU memory and `solve` receives it there. |
+| `010-matrix-addition` | All three matrices live in GPU memory; `solve` receives device pointers. | All three matrices live in GPU memory; `solve` receives the arrays in GPU memory. |
+| `013-rgb-to-grayscale` | All arrays live in GPU memory; `solve` receives device pointers. | All arrays live in GPU memory; `solve` receives them in GPU memory. |
+
+Alignment bullets (“All device pointers are at least 16-byte aligned…”) were left alone; they are not
+the “solve receives” phrase family.
+
+### Batch 1 results
+
+| id | slug | status | perf | sol tier r1/r2 | naive tier r1/r2 | ratio r1/r2 | note |
+|---|---|---|---|---|---|---|---|
+| 002 | saxpy | full | false | –/– | –/– | –/– | elementwise |
+| 003 | relu | full | false | –/– | –/– | –/– | exact max |
+| 004 | leaky-relu | full | false | –/– | –/– | –/– | strict `x > 0` |
+| 005 | sigmoid | full | false | –/– | –/– | –/– | stable sigmoid |
+| 006 | gelu | full | false | –/– | –/– | –/– | tanh form |
+| 007 | silu | full | false | –/– | –/– | –/– | stable sigmoid |
+| 008 | value-clipping | full | false | –/– | –/– | –/– | exact clamp |
+| 009 | reverse-array | full | true | gold/gold | bronze/bronze | 2.13/2.14 | in-place swap; naive out-of-place |
+| 011 | matrix-copy | full | false | –/– | –/– | –/– | 2D copy |
+| 012 | matrix-transpose | adapted | false | –/– | –/– | –/– | learner note; no shared-tile control |
+| 013 | rgb-to-grayscale | full | false | –/– | –/– | –/– | 3-pixel strided gather |
+| 014 | color-inversion | full | true | gold/gold | slow/slow | 2.67/2.66 | pixel load/store; naive byte-wise tiny blocks |
+| 015 | interleave | full | false | –/– | –/– | –/– | two strided stores |
+| 016 | image-flip | full | true | gold/gold | bronze/bronze | 2.04/2.02 | per-pixel C bytes; naive per byte |
+| 017 | swiglu | full | false | –/– | –/– | –/– | two halves, stable silu |
+| 018 | geglu | full | false | –/– | –/– | –/– | two halves, tanh GELU |
+| 019 | rainbow-table | full | true | gold/gold | very slow/very slow | 18.76/19.34 | register hash chain; naive one launch per round |
+| 020 | one-hot | full | false | –/– | –/– | –/– | write-bound; see triage change |
+| 021 | gather | full | false | –/– | –/– | –/– | arbitrary index |
+| 022 | outer-product | full | true | gold/gold | silver/silver | 1.47/1.46 | 2D tile; naive tiny flat blocks |
+| 023 | polynomial-eval | full | true | gold/gold | very slow/very slow | 9.98/9.75 | Horner; naive libdevice `pow` |
+| 024 | mandelbrot | full | false | –/– | –/– | –/– | block loop with `max_iter` bound |
+| 025 | threshold | full | true | gold/gold | silver/silver | 1.45/1.44 | byte map; naive tiny blocks |
+| 026 | count-equal | full | true | gold/gold | slow/slow | 2.68/2.69 | block sum + one atomic |
+
+Ratios are naive/reference (`solution.py`) from the two full verification runs. Every perf-true naive
+is a lower tier on both runs and at least 0.13 away from any tier limit (022 at 1.46–1.47, silver).
+
+### Triage changes
+
+- `012-matrix-transpose`: `triage.json` says `none` (the CUDA lesson is the explicit padded shared
+  tile), but the problem meta was already `adapted`, the batch expects 24 new OKs, and a functional
+  transpose is possible in Triton. It stays `adapted` with a learner note saying the shared-memory
+  tile and +1 padding are chosen by the compiler instead.
+- `020-one-hot`: triage asked for perf, but the row-serial and tiny-block honest naives measured only
+  7–10% slower than the reference and both stayed **gold**; one-hot is pure write bandwidth. Triton
+  `perf` is set to `false` for this language and the reason is recorded here.
+
+### Checks
+
+- `python3 -m unittest discover -s tests` -> 138 tests OK, exit 0.
+- `python3 pz.py arena verify --lang triton <batch + pilots>` (twice) -> 36 OK / 0 BAD both runs,
+  exit 0; tiers and ratios stable as above.
+- `python3 pz.py arena verify --lang triton` -> `OK 36  BAD 0  SKIP 3  MISSING 61`, exit 0.
+- `python3 $S/compare_cuda.py` -> 100 checked, 0 mismatches, exit 0.
+- `python3 pz.py arena verify --lang cuda 2 9 12 19 26` -> 5 OK, exit 0.
+- `python3 tests/browser_arena.py --port 8150 --cdp-port 9360 --shots $S/shots_b1` -> 129 checks,
+  0 failed, exit 0; screenshots of saxpy Triton requirements in
+  `$S/shots_b1/arena_saxpy_triton_{1280,360}_{dark,light}.png`.

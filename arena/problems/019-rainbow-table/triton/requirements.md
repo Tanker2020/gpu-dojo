@@ -1,0 +1,3 @@
+- `input` must not be modified; every element of `out` must be written.
+- Use 32-bit unsigned wraparound; `rounds = 0` is the identity.
+- `rounds` is at most 4096; the benchmark is N = 25,000,000, rounds = 64; exact check.

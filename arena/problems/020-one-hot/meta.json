@@ -1,211 +1,217 @@
 {
- "id": 20,
- "slug": "one-hot",
- "title": "One-Hot Encoding",
- "difficulty": "Easy",
- "tags": [
-  "elementwise",
-  "indexing",
-  "2d-indexing",
-  "memory-bound"
- ],
- "learn": [
-  "p05_broadcast",
-  "p07_blocks_2d"
- ],
- "similar": [
-  "gather",
-  "embedding-lookup"
- ],
- "inspired_by": "LeetGPU",
- "perf": true,
- "hints": [
-  "The output is an `N x C` row-major matrix: `out[i * C + j]` is 1 when `j == labels[i]`, else 0. Every one of the `N*C` entries must be written, including the zeros: the output buffer is not pre-cleared.",
-  "Map one thread to one output element, with `j` (the column) on the fastest-varying thread index so a warp writes a contiguous run of a row. Each thread reads `labels[i]`, which many threads share.",
-  "Avoid one thread per *row* that loops over `C` columns: neighbouring threads then write addresses `C` floats apart."
- ],
- "params": [
-  {
-   "name": "labels",
-   "type": "int",
-   "role": "in",
-   "size": "N",
-   "gen": {
-    "kind": "randint",
-    "lo": 0,
-    "hi": 9
-   }
+  "id": 20,
+  "slug": "one-hot",
+  "title": "One-Hot Encoding",
+  "difficulty": "Easy",
+  "tags": [
+    "elementwise",
+    "indexing",
+    "2d-indexing",
+    "memory-bound"
+  ],
+  "learn": [
+    "p05_broadcast",
+    "p07_blocks_2d"
+  ],
+  "similar": [
+    "gather",
+    "embedding-lookup"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "The output is an `N x C` row-major matrix: `out[i * C + j]` is 1 when `j == labels[i]`, else 0. Every one of the `N*C` entries must be written, including the zeros: the output buffer is not pre-cleared.",
+    "Map one thread to one output element, with `j` (the column) on the fastest-varying thread index so a warp writes a contiguous run of a row. Each thread reads `labels[i]`, which many threads share.",
+    "Avoid one thread per *row* that loops over `C` columns: neighbouring threads then write addresses `C` floats apart."
+  ],
+  "params": [
+    {
+      "name": "labels",
+      "type": "int",
+      "role": "in",
+      "size": "N",
+      "gen": {
+        "kind": "randint",
+        "lo": 0,
+        "hi": 9
+      }
+    },
+    {
+      "name": "out",
+      "type": "float",
+      "role": "out",
+      "size": "N*C",
+      "shape": [
+        "N",
+        "C"
+      ]
+    },
+    {
+      "name": "N",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "C",
+      "type": "int",
+      "role": "scalar"
+    }
+  ],
+  "check": {
+    "mode": "exact"
   },
-  {
-   "name": "out",
-   "type": "float",
-   "role": "out",
-   "size": "N*C",
-   "shape": [
-    "N",
-    "C"
-   ]
-  },
-  {
-   "name": "N",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "C",
-   "type": "int",
-   "role": "scalar"
+  "tests": [
+    {
+      "name": "Example 1",
+      "example": true,
+      "scalars": {
+        "N": 3,
+        "C": 4
+      },
+      "data": {
+        "labels": [
+          2,
+          0,
+          3
+        ]
+      },
+      "expect": {
+        "out": [
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (C = 1)",
+      "example": true,
+      "scalars": {
+        "N": 2,
+        "C": 1
+      },
+      "data": {
+        "labels": [
+          0,
+          0
+        ]
+      },
+      "expect": {
+        "out": [
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "name": "N = 1, C = 1",
+      "scalars": {
+        "N": 1,
+        "C": 1
+      },
+      "gen": {
+        "labels": {
+          "kind": "const",
+          "value": 0
+        }
+      }
+    },
+    {
+      "name": "N = 5, C = 10",
+      "scalars": {
+        "N": 5,
+        "C": 10
+      },
+      "gen": {
+        "labels": {
+          "kind": "randint",
+          "lo": 0,
+          "hi": 9
+        }
+      }
+    },
+    {
+      "name": "N = 1000, C = 37 (odd class count)",
+      "scalars": {
+        "N": 1000,
+        "C": 37
+      },
+      "gen": {
+        "labels": {
+          "kind": "randint",
+          "lo": 0,
+          "hi": 36
+        }
+      }
+    },
+    {
+      "name": "N = 33, C = 1000 (wide)",
+      "scalars": {
+        "N": 33,
+        "C": 1000
+      },
+      "gen": {
+        "labels": {
+          "kind": "randint",
+          "lo": 0,
+          "hi": 999
+        }
+      }
+    },
+    {
+      "name": "N = 100,003, C = 21",
+      "scalars": {
+        "N": 100003,
+        "C": 21
+      },
+      "gen": {
+        "labels": {
+          "kind": "randint",
+          "lo": 0,
+          "hi": 20
+        }
+      }
+    },
+    {
+      "name": "N = 500,000, C = 128 (256 MB output)",
+      "scalars": {
+        "N": 500000,
+        "C": 128
+      },
+      "gen": {
+        "labels": {
+          "kind": "randint",
+          "lo": 0,
+          "hi": 127
+        }
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "4*N+4*N*C",
+        "flops": "0"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck"
+  ],
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "full",
+      "reason": "Write an N*C zero/one matrix; each program owns a row segment and stores 0/1 by label comparison.",
+      "perf": false
+    }
   }
- ],
- "check": {
-  "mode": "exact"
- },
- "tests": [
-  {
-   "name": "Example 1",
-   "example": true,
-   "scalars": {
-    "N": 3,
-    "C": 4
-   },
-   "data": {
-    "labels": [
-     2,
-     0,
-     3
-    ]
-   },
-   "expect": {
-    "out": [
-     0,
-     0,
-     1,
-     0,
-     1,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     1
-    ]
-   }
-  },
-  {
-   "name": "Example 2 (C = 1)",
-   "example": true,
-   "scalars": {
-    "N": 2,
-    "C": 1
-   },
-   "data": {
-    "labels": [
-     0,
-     0
-    ]
-   },
-   "expect": {
-    "out": [
-     1,
-     1
-    ]
-   }
-  },
-  {
-   "name": "N = 1, C = 1",
-   "scalars": {
-    "N": 1,
-    "C": 1
-   },
-   "gen": {
-    "labels": {
-     "kind": "const",
-     "value": 0
-    }
-   }
-  },
-  {
-   "name": "N = 5, C = 10",
-   "scalars": {
-    "N": 5,
-    "C": 10
-   },
-   "gen": {
-    "labels": {
-     "kind": "randint",
-     "lo": 0,
-     "hi": 9
-    }
-   }
-  },
-  {
-   "name": "N = 1000, C = 37 (odd class count)",
-   "scalars": {
-    "N": 1000,
-    "C": 37
-   },
-   "gen": {
-    "labels": {
-     "kind": "randint",
-     "lo": 0,
-     "hi": 36
-    }
-   }
-  },
-  {
-   "name": "N = 33, C = 1000 (wide)",
-   "scalars": {
-    "N": 33,
-    "C": 1000
-   },
-   "gen": {
-    "labels": {
-     "kind": "randint",
-     "lo": 0,
-     "hi": 999
-    }
-   }
-  },
-  {
-   "name": "N = 100,003, C = 21",
-   "scalars": {
-    "N": 100003,
-    "C": 21
-   },
-   "gen": {
-    "labels": {
-     "kind": "randint",
-     "lo": 0,
-     "hi": 20
-    }
-   }
-  },
-  {
-   "name": "N = 500,000, C = 128 (256 MB output)",
-   "scalars": {
-    "N": 500000,
-    "C": 128
-   },
-   "gen": {
-    "labels": {
-     "kind": "randint",
-     "lo": 0,
-     "hi": 127
-    }
-   },
-   "heavy": true,
-   "bench": {
-    "bytes": "4*N+4*N*C",
-    "flops": "0"
-   }
-  }
- ],
- "sanitizers": [
-  "memcheck"
- ],
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "full", "reason": "Write an N*C zero/one matrix; each program owns a row segment and stores 0/1 by label comparison."}
- }
 }

@@ -1,0 +1,3 @@
+- `input` must not be modified; every element of `output` must be written.
+- `M,N <= 10,000`; use 64-bit offsets for `row * N + col` and mask both axes.
+- Exact copy; the largest test is 4096 x 6144.

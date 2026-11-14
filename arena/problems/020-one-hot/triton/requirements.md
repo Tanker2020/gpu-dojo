@@ -1,0 +1,3 @@
+- `labels` must not be modified; all `N*C` elements of `out` must be written (zeros included).
+- All labels are valid (`0 <= labels[i] < C`); the check is exact.
+- `N*C <= 200,000,000`; use 64-bit offsets; the benchmark is N=500,000, C=128.

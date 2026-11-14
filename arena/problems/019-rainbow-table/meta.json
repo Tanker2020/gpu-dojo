@@ -1,152 +1,158 @@
 {
- "id": 19,
- "slug": "rainbow-table",
- "title": "Rainbow Table (iterated hash)",
- "difficulty": "Easy",
- "tags": [
-  "elementwise",
-  "compute-bound",
-  "numerics"
- ],
- "learn": [
-  "p06_blocks"
- ],
- "similar": [
-  "saxpy",
-  "gather"
- ],
- "inspired_by": "LeetGPU",
- "perf": true,
- "hints": [
-  "One thread per element; the state of the chain lives in a register. Read the input once, apply the hash `rounds` times in a loop, write once.",
-  "One round hashes the 4 bytes of the 32-bit value, least-significant byte first: `h = 2166136261; for each byte b: h ^= b; h *= 16777619;` (unsigned 32-bit wraparound). The next round starts again from the offset basis with the previous result as input.",
-  "Do not launch one kernel per round: that moves the whole array through DRAM `rounds` times. Loop inside the kernel instead."
- ],
- "params": [
-  {
-   "name": "input",
-   "type": "unsigned int",
-   "role": "in",
-   "size": "N",
-   "gen": {
-    "kind": "randint",
-    "lo": 0,
-    "hi": 4294967295
-   }
+  "id": 19,
+  "slug": "rainbow-table",
+  "title": "Rainbow Table (iterated hash)",
+  "difficulty": "Easy",
+  "tags": [
+    "elementwise",
+    "compute-bound",
+    "numerics"
+  ],
+  "learn": [
+    "p06_blocks"
+  ],
+  "similar": [
+    "saxpy",
+    "gather"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "One thread per element; the state of the chain lives in a register. Read the input once, apply the hash `rounds` times in a loop, write once.",
+    "One round hashes the 4 bytes of the 32-bit value, least-significant byte first: `h = 2166136261; for each byte b: h ^= b; h *= 16777619;` (unsigned 32-bit wraparound). The next round starts again from the offset basis with the previous result as input.",
+    "Do not launch one kernel per round: that moves the whole array through DRAM `rounds` times. Loop inside the kernel instead."
+  ],
+  "params": [
+    {
+      "name": "input",
+      "type": "unsigned int",
+      "role": "in",
+      "size": "N",
+      "gen": {
+        "kind": "randint",
+        "lo": 0,
+        "hi": 4294967295
+      }
+    },
+    {
+      "name": "out",
+      "type": "unsigned int",
+      "role": "out",
+      "size": "N"
+    },
+    {
+      "name": "rounds",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "N",
+      "type": "int",
+      "role": "scalar"
+    }
+  ],
+  "check": {
+    "mode": "exact"
   },
-  {
-   "name": "out",
-   "type": "unsigned int",
-   "role": "out",
-   "size": "N"
-  },
-  {
-   "name": "rounds",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "N",
-   "type": "int",
-   "role": "scalar"
+  "tests": [
+    {
+      "name": "Example 1 (1 round)",
+      "example": true,
+      "scalars": {
+        "rounds": 1,
+        "N": 4
+      },
+      "data": {
+        "input": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      "expect": {
+        "out": [
+          1268118805,
+          4218009092,
+          3958272823,
+          2613195814
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (3 rounds)",
+      "example": true,
+      "scalars": {
+        "rounds": 3,
+        "N": 3
+      },
+      "data": {
+        "input": [
+          4294967295,
+          123456789,
+          305419896
+        ]
+      },
+      "expect": {
+        "out": [
+          1966492206,
+          2626310336,
+          4097598528
+        ]
+      }
+    },
+    {
+      "name": "N = 1",
+      "scalars": {
+        "rounds": 5,
+        "N": 1
+      }
+    },
+    {
+      "name": "rounds = 0 (identity)",
+      "scalars": {
+        "rounds": 0,
+        "N": 1000
+      }
+    },
+    {
+      "name": "N = 257, rounds = 17",
+      "scalars": {
+        "rounds": 17,
+        "N": 257
+      }
+    },
+    {
+      "name": "N = 20,003, rounds = 500",
+      "scalars": {
+        "rounds": 500,
+        "N": 20003
+      }
+    },
+    {
+      "name": "N = 25,000,000, rounds = 64",
+      "scalars": {
+        "rounds": 64,
+        "N": 25000000
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "8*N",
+        "flops": "64*N*12"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck"
+  ],
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "full",
+      "reason": "Iterated 32-bit FNV-1a hash; a scalar loop over rounds in each program.",
+      "perf": true
+    }
   }
- ],
- "check": {
-  "mode": "exact"
- },
- "tests": [
-  {
-   "name": "Example 1 (1 round)",
-   "example": true,
-   "scalars": {
-    "rounds": 1,
-    "N": 4
-   },
-   "data": {
-    "input": [
-     0,
-     1,
-     2,
-     3
-    ]
-   },
-   "expect": {
-    "out": [
-     1268118805,
-     4218009092,
-     3958272823,
-     2613195814
-    ]
-   }
-  },
-  {
-   "name": "Example 2 (3 rounds)",
-   "example": true,
-   "scalars": {
-    "rounds": 3,
-    "N": 3
-   },
-   "data": {
-    "input": [
-     4294967295,
-     123456789,
-     305419896
-    ]
-   },
-   "expect": {
-    "out": [
-     1966492206,
-     2626310336,
-     4097598528
-    ]
-   }
-  },
-  {
-   "name": "N = 1",
-   "scalars": {
-    "rounds": 5,
-    "N": 1
-   }
-  },
-  {
-   "name": "rounds = 0 (identity)",
-   "scalars": {
-    "rounds": 0,
-    "N": 1000
-   }
-  },
-  {
-   "name": "N = 257, rounds = 17",
-   "scalars": {
-    "rounds": 17,
-    "N": 257
-   }
-  },
-  {
-   "name": "N = 20,003, rounds = 500",
-   "scalars": {
-    "rounds": 500,
-    "N": 20003
-   }
-  },
-  {
-   "name": "N = 25,000,000, rounds = 64",
-   "scalars": {
-    "rounds": 64,
-    "N": 25000000
-   },
-   "heavy": true,
-   "bench": {
-    "bytes": "8*N",
-    "flops": "64*N*12"
-   }
-  }
- ],
- "sanitizers": [
-  "memcheck"
- ],
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "full", "reason": "Iterated 32-bit FNV-1a hash; a scalar loop over rounds in each program."}
- }
 }

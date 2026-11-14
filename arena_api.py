@@ -11,21 +11,45 @@ import re
 import time
 
 from arena_engine import judge, spec
-from arena_engine.languages import LANGUAGES
+from arena_engine.languages import (LANGUAGES, TRITON_ALLOW_CALLS, TRITON_CUDA_CALLS,
+                                    TRITON_TENSOR_METHODS)
 import system
 
 APPROACH_TITLES = {"naive": "Naive", "solution": "Optimized (reference solution)"}
 
 ADAPTED_LEARNER_NOTE = ("the task is the same; the CUDA-specific technique in the editorial "
                         "does not apply.")
-TRITON_GENERIC_REQUIREMENTS = """- Implement `solve(...)` as a Python function. It receives the problem's tensors as torch CUDA tensors (dtype and shape as described above) and its scalar arguments as Python ints/floats.
-- Compute the answer with one or more `@triton.jit` kernels that you launch; choose the grid and block sizes yourself.
-- In Python host code, a method call on a non-module object is allowed only for these pure tensor queries/allocations: `size`, `stride`, `numel`, `dim`, `element_size`, `is_contiguous`, `data_ptr`, `new_empty`, `new_zeros`. Kernel launches like `kernel[grid](...)` are not method calls.
-- The only torch calls allowed in host code are `torch.empty`, `torch.zeros`, `torch.ones`, `torch.full`, `torch.empty_like`, `torch.zeros_like`, `torch.ones_like`, `torch.full_like`, `torch.arange`, `torch.tensor`, `torch.device`, `torch.finfo`, `torch.iinfo`, `torch.numel`, the dtype constructors `torch.float16`, `torch.float32`, `torch.float64`, `torch.int8`, `torch.uint8`, `torch.int32`, `torch.uint32`, `torch.int64`, and these `torch.cuda` queries/synchronizers: `synchronize`, `current_device`, `device_count`, `is_available`, `get_device_properties`, `current_stream`. `torch.backends.*` flags are also allowed. Nothing else (no `from_numpy`, no `torch.cuda.comm`, no tensor math, indexing, gather, scatter, sort, copy, view or dtype/device move) may run in Python.
-- Do not use dunder attributes (`x.__add__`, `x.__dict__`, ...). In Python, do not compute with, compare, index or view a problem tensor, do not iterate over one, and do not put one in a container and then index or use that container. Aliases (including tuple unpacking, `.data`, `.T`, function defaults/parameters and containers) count. Scalar arithmetic on Python ints (N, M, BLOCK, ...) is fine.
-- Apart from `len` and `isinstance`, do not pass a problem tensor to a Python function or builtin (`sum`, `map`, `zip`, `list`, `tuple`, `sorted`, `min`, `max`, `abs`, `pow`, `int`, `float`, `triton.cdiv`, ...). A tensor may only be passed to a kernel launch `kernel[grid](...)`, a helper function you define in the file, or the allowed allocations/queries above; a helper's tensor parameters are subject to the same rules.
-- Do not assign into an input or output tensor from Python; the kernel writes the outputs. Import only `triton`, `torch` and `math`.
-"""
+def triton_generic_requirements() -> str:
+    """The one shared Triton requirements block.  The exact call list is rendered from the arena rule
+    constants, so improving a rule automatically improves this text."""
+    methods = sorted(set(TRITON_TENSOR_METHODS))
+    calls = sorted(c for c in TRITON_ALLOW_CALLS
+                   if not c.startswith(".") and not c.endswith(".*") and not c.startswith("torch.cuda."))
+    cuda = sorted(set(TRITON_CUDA_CALLS) | {c[len("torch.cuda."):] for c in TRITON_ALLOW_CALLS
+                                            if c.startswith("torch.cuda.")})
+    def backticks(items):
+        return ", ".join("`" + x + "`" for x in items)
+    return (
+        "- Write `solve(...)` in Python. It receives the problem's arrays as torch CUDA tensors and its sizes "
+        "and scalars as Python numbers.\n"
+        "- All the computing happens in `@triton.jit` kernels that you launch. Python only sets things up: "
+        "it may read shapes and strides, allocate scratch buffers and launch kernels.\n"
+        "- Python may not compute with the problem's tensors in any way: no torch math, no arithmetic, "
+        "comparisons or indexing on them, and no passing them to `sum`, `max` or other functions. Integer "
+        "maths on sizes is fine.\n"
+        "- Import only `triton`, `torch` and `math`.\n\n"
+        ":::details Exactly what Python may call\n"
+        f"- Tensor methods: {backticks(methods)}.\n"
+        f"- Torch calls: {backticks(calls)}.\n"
+        f"- `torch.cuda` queries/synchronizers: {backticks(['torch.cuda.' + x for x in cuda])}.\n"
+        "- `torch.backends.*` configuration flags, `len(...)` and `isinstance(...)`.\n"
+        "- Kernel launches `kernel[grid](...)` and helper functions you define in the same file.\n"
+        ":::\n"
+    )
+
+
+# Kept as a name for callers/tests that imported the old constant; it is generated, never edited by hand.
+TRITON_GENERIC_REQUIREMENTS = triton_generic_requirements()
 
 
 class ApiError(Exception):
@@ -97,13 +121,15 @@ def _learner_note(p, lang):
 def _requirements(p):
     """Language-specific 'Implementation requirements' markdown (Triton only).
 
-    The 12 pilots have `triton/requirements.md`; A2 problems without one get a
-    generic list built from the arena rules.
+    `triton/requirements.md` holds only the problem's own bullets; the shared
+    rules and the generated call allowlist are appended here, once.
     """
     if p.kind != "kernel" or p.language_status("triton")["status"] == "none":
         return {}
     f = p.dir / "triton" / "requirements.md"
-    return {"triton": f.read_text() if f.is_file() else TRITON_GENERIC_REQUIREMENTS}
+    specific = f.read_text().strip() if f.is_file() else ""
+    generic = triton_generic_requirements()
+    return {"triton": (specific + "\n\n" + generic).strip() if specific else generic}
 
 
 def _summary(p, prog):

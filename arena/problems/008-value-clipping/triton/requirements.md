@@ -1,0 +1,3 @@
+- `x` must not be modified; every element of `out` must be written.
+- `lo` and `hi` are Python floats (`lo <= hi`); the check is exact.
+- Mask the tail; `N` is at most 25,000,000 in the tests.

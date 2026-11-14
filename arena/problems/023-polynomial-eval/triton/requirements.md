@@ -1,0 +1,3 @@
+- `coeffs` and `x` must not be modified; every element of `out` must be written.
+- Coefficients are ascending (`coeffs[0]` is constant); `D <= 32`.
+- Compared with atol 1e-3 and rtol 1e-4; benchmark D=32, N=25,000,000.

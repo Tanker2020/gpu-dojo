@@ -1,0 +1,3 @@
+- `input` and `output` do not overlap; every element of `output` must be written.
+- `output[j*rows + i] = input[i*cols + j]`; rows and cols need not be square or block-aligned.
+- `rows,cols <= 20,000`, `rows*cols <= 100,000,000`; use 64-bit offsets.

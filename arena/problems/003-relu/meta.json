@@ -1,152 +1,158 @@
 {
- "id": 3,
- "slug": "relu",
- "title": "ReLU",
- "difficulty": "Easy",
- "tags": [
-  "elementwise",
-  "activation",
-  "memory-bound"
- ],
- "learn": [
-  "p06_blocks"
- ],
- "similar": [
-  "leaky-relu",
-  "value-clipping"
- ],
- "inspired_by": "LeetGPU",
- "perf": false,
- "hints": [
-  "One thread per element, as in vector addition. The only new thing is the function: `max(x, 0)`.",
-  "Use `fmaxf(v, 0.0f)` or `v > 0.0f ? v : 0.0f`. Both are one instruction.",
-  "Guard the access with `i < N`; the last block is usually partial."
- ],
- "params": [
-  {
-   "name": "x",
-   "type": "float",
-   "role": "in",
-   "size": "N",
-   "gen": {
-    "kind": "uniform",
-    "lo": -100,
-    "hi": 100
-   }
+  "id": 3,
+  "slug": "relu",
+  "title": "ReLU",
+  "difficulty": "Easy",
+  "tags": [
+    "elementwise",
+    "activation",
+    "memory-bound"
+  ],
+  "learn": [
+    "p06_blocks"
+  ],
+  "similar": [
+    "leaky-relu",
+    "value-clipping"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": false,
+  "hints": [
+    "One thread per element, as in vector addition. The only new thing is the function: `max(x, 0)`.",
+    "Use `fmaxf(v, 0.0f)` or `v > 0.0f ? v : 0.0f`. Both are one instruction.",
+    "Guard the access with `i < N`; the last block is usually partial."
+  ],
+  "params": [
+    {
+      "name": "x",
+      "type": "float",
+      "role": "in",
+      "size": "N",
+      "gen": {
+        "kind": "uniform",
+        "lo": -100,
+        "hi": 100
+      }
+    },
+    {
+      "name": "out",
+      "type": "float",
+      "role": "out",
+      "size": "N"
+    },
+    {
+      "name": "N",
+      "type": "int",
+      "role": "scalar"
+    }
+  ],
+  "check": {
+    "mode": "exact"
   },
-  {
-   "name": "out",
-   "type": "float",
-   "role": "out",
-   "size": "N"
-  },
-  {
-   "name": "N",
-   "type": "int",
-   "role": "scalar"
+  "tests": [
+    {
+      "name": "Example 1",
+      "example": true,
+      "scalars": {
+        "N": 5
+      },
+      "data": {
+        "x": [
+          -2,
+          -0.5,
+          0,
+          1.5,
+          3
+        ]
+      },
+      "expect": {
+        "out": [
+          0,
+          0,
+          0,
+          1.5,
+          3
+        ]
+      }
+    },
+    {
+      "name": "Example 2",
+      "example": true,
+      "scalars": {
+        "N": 2
+      },
+      "data": {
+        "x": [
+          4,
+          -4
+        ]
+      },
+      "expect": {
+        "out": [
+          4,
+          0
+        ]
+      }
+    },
+    {
+      "name": "N = 1",
+      "scalars": {
+        "N": 1
+      }
+    },
+    {
+      "name": "Zeros, tiny and huge values",
+      "scalars": {
+        "N": 8
+      },
+      "data": {
+        "x": [
+          0,
+          -1e-30,
+          1e-30,
+          -3,
+          3,
+          -1e+30,
+          1e+30,
+          100
+        ]
+      }
+    },
+    {
+      "name": "N = 257 (one full block of 256 plus one element)",
+      "scalars": {
+        "N": 257
+      }
+    },
+    {
+      "name": "N = 1,000,003 (not a multiple of any block size)",
+      "scalars": {
+        "N": 1000003
+      }
+    },
+    {
+      "name": "N = 25,000,000",
+      "scalars": {
+        "N": 25000000
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "8*N",
+        "flops": "N"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck"
+  ],
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "full",
+      "reason": "Elementwise max(x,0); exact check needs only the sign test.",
+      "perf": false
+    }
   }
- ],
- "check": {
-  "mode": "exact"
- },
- "tests": [
-  {
-   "name": "Example 1",
-   "example": true,
-   "scalars": {
-    "N": 5
-   },
-   "data": {
-    "x": [
-     -2,
-     -0.5,
-     0,
-     1.5,
-     3
-    ]
-   },
-   "expect": {
-    "out": [
-     0,
-     0,
-     0,
-     1.5,
-     3
-    ]
-   }
-  },
-  {
-   "name": "Example 2",
-   "example": true,
-   "scalars": {
-    "N": 2
-   },
-   "data": {
-    "x": [
-     4,
-     -4
-    ]
-   },
-   "expect": {
-    "out": [
-     4,
-     0
-    ]
-   }
-  },
-  {
-   "name": "N = 1",
-   "scalars": {
-    "N": 1
-   }
-  },
-  {
-   "name": "Zeros, tiny and huge values",
-   "scalars": {
-    "N": 8
-   },
-   "data": {
-    "x": [
-     0,
-     -1e-30,
-     1e-30,
-     -3,
-     3,
-     -1e+30,
-     1e+30,
-     100
-    ]
-   }
-  },
-  {
-   "name": "N = 257 (one full block of 256 plus one element)",
-   "scalars": {
-    "N": 257
-   }
-  },
-  {
-   "name": "N = 1,000,003 (not a multiple of any block size)",
-   "scalars": {
-    "N": 1000003
-   }
-  },
-  {
-   "name": "N = 25,000,000",
-   "scalars": {
-    "N": 25000000
-   },
-   "heavy": true,
-   "bench": {
-    "bytes": "8*N",
-    "flops": "N"
-   }
-  }
- ],
- "sanitizers": [
-  "memcheck"
- ],
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "full", "reason": "Elementwise max(x,0); exact check needs only the sign test."}
- }
 }

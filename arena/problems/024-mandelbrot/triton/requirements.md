@@ -1,0 +1,4 @@
+- `counts` has `W*H` ints and every element must be written.
+- Use the exact mapping and iteration in the description; points that never escape get `max_iter`.
+- The checker allows at most 1% of pixels to differ; images under 100 pixels must match exactly.
+- `W,H <= 8192`, `max_iter <= 10,000`; use 64-bit offsets.

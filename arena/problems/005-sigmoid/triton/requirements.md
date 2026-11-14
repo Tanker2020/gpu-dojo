@@ -1,0 +1,3 @@
+- `x` must not be modified; every element of `out` must be written.
+- `|x|` reaches 100; no output may be NaN or infinity (`tl.sigmoid` is stable).
+- Compared with atol 1e-5 and rtol 1e-4; mask the tail.

@@ -1,0 +1,3 @@
+- `image` is in/out: invert R, G and B in place; the alpha byte must not change.
+- `H,W <= 10,000`; the benchmark is 6000 x 4000 (4 bytes per pixel).
+- The check is exact, including every alpha byte.

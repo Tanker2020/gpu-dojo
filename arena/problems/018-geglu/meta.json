@@ -1,166 +1,172 @@
 {
- "id": 18,
- "slug": "geglu",
- "title": "GeGLU",
- "difficulty": "Easy",
- "tags": [
-  "elementwise",
-  "activation",
-  "llm",
-  "memory-bound"
- ],
- "learn": [
-  "p06_blocks"
- ],
- "similar": [
-  "swiglu",
-  "gelu"
- ],
- "inspired_by": "LeetGPU",
- "perf": false,
- "hints": [
-  "One thread per output element: the gate is `input[i]`, the value is `input[i + N]`.",
-  "Use the tanh form given in the statement with single-precision `tanhf`, which saturates to +-1 for huge arguments. A hand-written `(e^(2u) - 1)/(e^(2u) + 1)` overflows to `inf/inf = NaN` once `u > 44`, and the gate reaches `|a| = 100`.",
-  "Compute the cube as `a * a * a`: for `|a| = 100` it is only 1e6."
- ],
- "params": [
-  {
-   "name": "input",
-   "type": "float",
-   "role": "in",
-   "size": "2*N",
-   "gen": {
-    "kind": "uniform",
-    "lo": -100,
-    "hi": 100
-   }
+  "id": 18,
+  "slug": "geglu",
+  "title": "GeGLU",
+  "difficulty": "Easy",
+  "tags": [
+    "elementwise",
+    "activation",
+    "llm",
+    "memory-bound"
+  ],
+  "learn": [
+    "p06_blocks"
+  ],
+  "similar": [
+    "swiglu",
+    "gelu"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": false,
+  "hints": [
+    "One thread per output element: the gate is `input[i]`, the value is `input[i + N]`.",
+    "Use the tanh form given in the statement with single-precision `tanhf`, which saturates to +-1 for huge arguments. A hand-written `(e^(2u) - 1)/(e^(2u) + 1)` overflows to `inf/inf = NaN` once `u > 44`, and the gate reaches `|a| = 100`.",
+    "Compute the cube as `a * a * a`: for `|a| = 100` it is only 1e6."
+  ],
+  "params": [
+    {
+      "name": "input",
+      "type": "float",
+      "role": "in",
+      "size": "2*N",
+      "gen": {
+        "kind": "uniform",
+        "lo": -100,
+        "hi": 100
+      }
+    },
+    {
+      "name": "out",
+      "type": "float",
+      "role": "out",
+      "size": "N"
+    },
+    {
+      "name": "N",
+      "type": "int",
+      "role": "scalar"
+    }
+  ],
+  "check": {
+    "mode": "close",
+    "atol": 0.0001,
+    "rtol": 0.0001
   },
-  {
-   "name": "out",
-   "type": "float",
-   "role": "out",
-   "size": "N"
-  },
-  {
-   "name": "N",
-   "type": "int",
-   "role": "scalar"
+  "tests": [
+    {
+      "name": "Example 1",
+      "example": true,
+      "scalars": {
+        "N": 2
+      },
+      "data": {
+        "input": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "expect": {
+        "out": [
+          2.523576,
+          7.818391
+        ]
+      }
+    },
+    {
+      "name": "Example 2",
+      "example": true,
+      "scalars": {
+        "N": 3
+      },
+      "data": {
+        "input": [
+          -1,
+          0.5,
+          2,
+          2,
+          -4,
+          1
+        ]
+      },
+      "expect": {
+        "out": [
+          -0.317616,
+          -1.382856,
+          1.954598
+        ]
+      }
+    },
+    {
+      "name": "N = 1",
+      "scalars": {
+        "N": 1
+      }
+    },
+    {
+      "name": "Extreme magnitudes (|gate| up to 100)",
+      "scalars": {
+        "N": 9
+      },
+      "data": {
+        "input": [
+          -100,
+          -30,
+          -10,
+          -1e-08,
+          0,
+          1e-08,
+          10,
+          30,
+          100,
+          1.5,
+          -2,
+          3,
+          100,
+          -100,
+          7,
+          -0.25,
+          50,
+          -3
+        ]
+      }
+    },
+    {
+      "name": "N = 257 (one full block of 256 plus one element)",
+      "scalars": {
+        "N": 257
+      }
+    },
+    {
+      "name": "N = 1,000,003 (not a multiple of any block size)",
+      "scalars": {
+        "N": 1000003
+      }
+    },
+    {
+      "name": "N = 16,000,000 (input 128 MB)",
+      "scalars": {
+        "N": 16000000
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "12*N",
+        "flops": "12*N"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck"
+  ],
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "full",
+      "reason": "Elementwise GELU(tanh) gate times the second half.",
+      "perf": false
+    }
   }
- ],
- "check": {
-  "mode": "close",
-  "atol": 0.0001,
-  "rtol": 0.0001
- },
- "tests": [
-  {
-   "name": "Example 1",
-   "example": true,
-   "scalars": {
-    "N": 2
-   },
-   "data": {
-    "input": [
-     1,
-     2,
-     3,
-     4
-    ]
-   },
-   "expect": {
-    "out": [
-     2.523576,
-     7.818391
-    ]
-   }
-  },
-  {
-   "name": "Example 2",
-   "example": true,
-   "scalars": {
-    "N": 3
-   },
-   "data": {
-    "input": [
-     -1,
-     0.5,
-     2,
-     2,
-     -4,
-     1
-    ]
-   },
-   "expect": {
-    "out": [
-     -0.317616,
-     -1.382856,
-     1.954598
-    ]
-   }
-  },
-  {
-   "name": "N = 1",
-   "scalars": {
-    "N": 1
-   }
-  },
-  {
-   "name": "Extreme magnitudes (|gate| up to 100)",
-   "scalars": {
-    "N": 9
-   },
-   "data": {
-    "input": [
-     -100,
-     -30,
-     -10,
-     -1e-08,
-     0,
-     1e-08,
-     10,
-     30,
-     100,
-     1.5,
-     -2,
-     3,
-     100,
-     -100,
-     7,
-     -0.25,
-     50,
-     -3
-    ]
-   }
-  },
-  {
-   "name": "N = 257 (one full block of 256 plus one element)",
-   "scalars": {
-    "N": 257
-   }
-  },
-  {
-   "name": "N = 1,000,003 (not a multiple of any block size)",
-   "scalars": {
-    "N": 1000003
-   }
-  },
-  {
-   "name": "N = 16,000,000 (input 128 MB)",
-   "scalars": {
-    "N": 16000000
-   },
-   "heavy": true,
-   "bench": {
-    "bytes": "12*N",
-    "flops": "12*N"
-   }
-  }
- ],
- "sanitizers": [
-  "memcheck"
- ],
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "full", "reason": "Elementwise GELU(tanh) gate times the second half."}
- }
 }

@@ -1,166 +1,172 @@
 {
- "id": 17,
- "slug": "swiglu",
- "title": "SwiGLU",
- "difficulty": "Easy",
- "tags": [
-  "elementwise",
-  "activation",
-  "llm",
-  "memory-bound"
- ],
- "learn": [
-  "p06_blocks"
- ],
- "similar": [
-  "geglu",
-  "silu"
- ],
- "inspired_by": "LeetGPU",
- "perf": false,
- "hints": [
-  "One thread per output element. Thread `i` needs two inputs: the gate `input[i]` and the value `input[i + N]` (the second half starts at offset `N`, not `N/2`).",
-  "`silu(a) = a / (1 + expf(-a))`. For `a = -100`, `expf(100)` would overflow, but `expf(-a)` with `a = -100` gives `inf` and `a / inf` is `-0`, which is the right answer; the form `exp(a)/(1+exp(a))` overflows to `inf/inf = NaN` for `a = +100`.",
-  "Both reads are coalesced (consecutive threads read consecutive addresses in each half), so one thread per element already runs at memory speed."
- ],
- "params": [
-  {
-   "name": "input",
-   "type": "float",
-   "role": "in",
-   "size": "2*N",
-   "gen": {
-    "kind": "uniform",
-    "lo": -100,
-    "hi": 100
-   }
+  "id": 17,
+  "slug": "swiglu",
+  "title": "SwiGLU",
+  "difficulty": "Easy",
+  "tags": [
+    "elementwise",
+    "activation",
+    "llm",
+    "memory-bound"
+  ],
+  "learn": [
+    "p06_blocks"
+  ],
+  "similar": [
+    "geglu",
+    "silu"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": false,
+  "hints": [
+    "One thread per output element. Thread `i` needs two inputs: the gate `input[i]` and the value `input[i + N]` (the second half starts at offset `N`, not `N/2`).",
+    "`silu(a) = a / (1 + expf(-a))`. For `a = -100`, `expf(100)` would overflow, but `expf(-a)` with `a = -100` gives `inf` and `a / inf` is `-0`, which is the right answer; the form `exp(a)/(1+exp(a))` overflows to `inf/inf = NaN` for `a = +100`.",
+    "Both reads are coalesced (consecutive threads read consecutive addresses in each half), so one thread per element already runs at memory speed."
+  ],
+  "params": [
+    {
+      "name": "input",
+      "type": "float",
+      "role": "in",
+      "size": "2*N",
+      "gen": {
+        "kind": "uniform",
+        "lo": -100,
+        "hi": 100
+      }
+    },
+    {
+      "name": "out",
+      "type": "float",
+      "role": "out",
+      "size": "N"
+    },
+    {
+      "name": "N",
+      "type": "int",
+      "role": "scalar"
+    }
+  ],
+  "check": {
+    "mode": "close",
+    "atol": 0.0001,
+    "rtol": 0.0001
   },
-  {
-   "name": "out",
-   "type": "float",
-   "role": "out",
-   "size": "N"
-  },
-  {
-   "name": "N",
-   "type": "int",
-   "role": "scalar"
+  "tests": [
+    {
+      "name": "Example 1",
+      "example": true,
+      "scalars": {
+        "N": 2
+      },
+      "data": {
+        "input": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "expect": {
+        "out": [
+          2.193176,
+          7.046377
+        ]
+      }
+    },
+    {
+      "name": "Example 2",
+      "example": true,
+      "scalars": {
+        "N": 3
+      },
+      "data": {
+        "input": [
+          -1,
+          0.5,
+          2,
+          2,
+          -4,
+          1
+        ]
+      },
+      "expect": {
+        "out": [
+          -0.5378828,
+          -1.244919,
+          1.761594
+        ]
+      }
+    },
+    {
+      "name": "N = 1",
+      "scalars": {
+        "N": 1
+      }
+    },
+    {
+      "name": "Extreme magnitudes (|gate| up to 100)",
+      "scalars": {
+        "N": 9
+      },
+      "data": {
+        "input": [
+          -100,
+          -30,
+          -10,
+          -1e-08,
+          0,
+          1e-08,
+          10,
+          30,
+          100,
+          1.5,
+          -2,
+          3,
+          100,
+          -100,
+          7,
+          -0.25,
+          50,
+          -3
+        ]
+      }
+    },
+    {
+      "name": "N = 257 (one full block of 256 plus one element)",
+      "scalars": {
+        "N": 257
+      }
+    },
+    {
+      "name": "N = 1,000,003 (not a multiple of any block size)",
+      "scalars": {
+        "N": 1000003
+      }
+    },
+    {
+      "name": "N = 16,000,000 (input 128 MB)",
+      "scalars": {
+        "N": 16000000
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "12*N",
+        "flops": "12*N"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck"
+  ],
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "full",
+      "reason": "Elementwise gate: silu(a[i]) * b[i] with a,b the two halves of one buffer.",
+      "perf": false
+    }
   }
- ],
- "check": {
-  "mode": "close",
-  "atol": 0.0001,
-  "rtol": 0.0001
- },
- "tests": [
-  {
-   "name": "Example 1",
-   "example": true,
-   "scalars": {
-    "N": 2
-   },
-   "data": {
-    "input": [
-     1,
-     2,
-     3,
-     4
-    ]
-   },
-   "expect": {
-    "out": [
-     2.193176,
-     7.046377
-    ]
-   }
-  },
-  {
-   "name": "Example 2",
-   "example": true,
-   "scalars": {
-    "N": 3
-   },
-   "data": {
-    "input": [
-     -1,
-     0.5,
-     2,
-     2,
-     -4,
-     1
-    ]
-   },
-   "expect": {
-    "out": [
-     -0.5378828,
-     -1.244919,
-     1.761594
-    ]
-   }
-  },
-  {
-   "name": "N = 1",
-   "scalars": {
-    "N": 1
-   }
-  },
-  {
-   "name": "Extreme magnitudes (|gate| up to 100)",
-   "scalars": {
-    "N": 9
-   },
-   "data": {
-    "input": [
-     -100,
-     -30,
-     -10,
-     -1e-08,
-     0,
-     1e-08,
-     10,
-     30,
-     100,
-     1.5,
-     -2,
-     3,
-     100,
-     -100,
-     7,
-     -0.25,
-     50,
-     -3
-    ]
-   }
-  },
-  {
-   "name": "N = 257 (one full block of 256 plus one element)",
-   "scalars": {
-    "N": 257
-   }
-  },
-  {
-   "name": "N = 1,000,003 (not a multiple of any block size)",
-   "scalars": {
-    "N": 1000003
-   }
-  },
-  {
-   "name": "N = 16,000,000 (input 128 MB)",
-   "scalars": {
-    "N": 16000000
-   },
-   "heavy": true,
-   "bench": {
-    "bytes": "12*N",
-    "flops": "12*N"
-   }
-  }
- ],
- "sanitizers": [
-  "memcheck"
- ],
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "full", "reason": "Elementwise gate: silu(a[i]) * b[i] with a,b the two halves of one buffer."}
- }
 }

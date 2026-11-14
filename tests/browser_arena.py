@@ -161,20 +161,21 @@ class Run:
         self.check(self.c.eval("state.current.editor.getValue()") == CUDA_SAVED, "CUDA code did not come back")
         self.check(self.select_lang("triton"), "could not switch to Triton again")
         self.wait("!!document.querySelector('.ar-desc')", 10)
-        tri_desc = self.c.eval("document.querySelector('.ar-desc').innerText")
+        tri_desc = self.c.eval("document.querySelector('.ar-desc').textContent")
         self.check("C++ linkage" not in tri_desc, "Triton description still shows C++ linkage")
-        self.check("Python function" in tri_desc and "torch.empty" in tri_desc, "Triton requirements did not replace the CUDA list")
+        self.check("Write solve(...) in Python" in tri_desc and "torch.empty" in tri_desc,
+                   "Triton requirements did not replace the CUDA list")
         self.check(self.select_lang("cuda"), "could not switch back to CUDA after the requirements check")
         cuda_desc = self.c.eval("document.querySelector('.ar-desc').innerText")
         self.check("C++ linkage" in cuda_desc, "CUDA requirements did not come back")
         self.errors("language switch")
 
         # coming soon / CUDA-only options are visible but disabled
-        self.open("#/arena/saxpy", 1280, "dark")
+        self.open("#/arena/softmax", 1280, "dark")
         L = {x["value"]: x for x in self.langs()}
-        self.check("triton" in L and L["triton"]["disabled"], "saxpy: missing Triton files are not disabled")
-        self.check("coming soon" in L["triton"]["text"], "saxpy: missing Triton files do not say coming soon")
-        self.check(bool(L["triton"]["title"]), "saxpy: the disabled Triton option has no reason in its title")
+        self.check("triton" in L and L["triton"]["disabled"], "softmax: missing Triton files are not disabled")
+        self.check("coming soon" in L["triton"]["text"], "softmax: missing Triton files do not say coming soon")
+        self.check(bool(L["triton"]["title"]), "softmax: the disabled Triton option has no reason in its title")
         self.open("#/arena/int8-gemm", 1280, "dark")
         L = {x["value"]: x for x in self.langs()}
         self.check("triton" in L and L["triton"]["disabled"], "int8-gemm: Triton none is not disabled")
@@ -186,8 +187,8 @@ class Run:
         total = self.c.eval("document.querySelectorAll('.prow').length")
         badges = self.c.eval("(document.querySelector('.prow[data-slug=vector-add]') || {querySelectorAll: () => []}).querySelectorAll('.lang-badge.solved').length")
         self.check(badges == 2, f"vector-add shows {badges} per-language solved badges, expected 2")
-        sax = self.c.eval("[...document.querySelector('.prow[data-slug=saxpy]').querySelectorAll('.lang-badge')].map(e => e.textContent)")
-        self.check(any("CUDA" in x for x in sax) and any("soon" in x for x in sax), f"saxpy badges are {sax}")
+        sax = self.c.eval("[...document.querySelector('.prow[data-slug=softmax]').querySelectorAll('.lang-badge')].map(e => e.textContent)")
+        self.check(any("CUDA" in x for x in sax) and any("soon" in x for x in sax), f"softmax badges are {sax}")
         none_badges = self.c.eval("[...document.querySelector('.prow[data-slug=int8-gemm]').querySelectorAll('.lang-badge')].map(e => e.textContent)")
         self.check(not any("Triton" in x for x in none_badges), f"int8-gemm should have no Triton badge: {none_badges}")
         self.c.eval("(() => { const s = [...document.querySelectorAll('.ar-select')].find(x => x.getAttribute('aria-label') === 'Language'); s.value = 'triton'; s.dispatchEvent(new Event('change')); })()", False)
@@ -238,6 +239,14 @@ class Run:
             self.c.eval("(() => { const h = [...document.querySelectorAll('.res-h')].find(e => e.textContent === 'Memory check (partial)'); if (h) h.scrollIntoView({block: 'center'}); })()", False)
             time.sleep(0.3)
             self.shot("arena_vector-add_triton_memory_1280_dark")
+        # batch 1: the shared generated requirements block is visible
+        self.open("#/arena/saxpy", 1280, "dark")
+        self.check(self.select_lang("triton"), "saxpy: could not switch to Triton")
+        self.wait("!!document.querySelector('.ar-desc')", 10)
+        req = self.c.eval("document.querySelector('.ar-req').textContent")
+        self.check("Exactly what Python may call" in req, "saxpy: the shared allowlist block is missing")
+        self.check("must not be modified" in req, "saxpy: the problem-specific bullets are missing")
+        self.check("device pointer" not in req.lower(), "saxpy: Triton requirements still say device pointer")
         self.errors("Triton view/run")
 
     def run_pages(self):
@@ -252,7 +261,7 @@ class Run:
                     self.sideways(tag)
                     self.shot(f"{name}_{w}_{theme}")
         # Triton views (same problem pages)
-        for name in ("vector-add", "histogram"):
+        for name in ("vector-add", "histogram", "saxpy"):
             for w in (1280, 360):
                 for theme in ("dark", "light"):
                     tag = f"arena_{name}_triton@{w}/{theme}"

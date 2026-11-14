@@ -1,0 +1,3 @@
+- `src` and `idx` must not be modified; every element of `out` must be written.
+- Every index is valid (`0 <= idx[i] < M`); the result is an exact copy.
+- `M,N <= 100,000,000`; `N` is at most 25,000,000 in the tests.

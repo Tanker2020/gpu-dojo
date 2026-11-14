@@ -1,6 +1,6 @@
 Write a program that adds two vectors element by element. Given arrays `A` and `B`, each with `N` floats, compute `C[i] = A[i] + B[i]` for every `0 ≤ i < N`.
 
-All three arrays live in GPU memory; `solve` receives device pointers. You choose the kernel and the launch configuration. This is the "hello world" of GPU programming and the template for every elementwise problem that follows.
+All three arrays live in GPU memory. You choose the kernel and the launch configuration. This is the "hello world" of GPU programming and the template for every elementwise problem that follows.
 
 ## Implementation requirements
 - Implement `solve` with the given signature; you choose the kernels and the launch configuration.

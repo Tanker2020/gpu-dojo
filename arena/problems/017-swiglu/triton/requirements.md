@@ -1,0 +1,3 @@
+- `input` must not be modified; the two halves are `input[0:N]` (gate) and `input[N:2N]` (value).
+- Every element of `out` must be written; the sigmoid must stay stable for large `|a|`.
+- Compared with atol 1e-4 and rtol 1e-4; `N` is at most 16,000,000 in the tests.

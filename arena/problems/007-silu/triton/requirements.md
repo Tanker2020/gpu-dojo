@@ -1,0 +1,3 @@
+- `x` must not be modified; every element of `out` must be written.
+- Large negative `x` must not overflow; the output must be finite.
+- Compared with atol 1e-5 and rtol 1e-4; mask the tail.

@@ -1,0 +1,3 @@
+- `data` must not be modified; `count` starts uninitialized, so set `count[0]` yourself.
+- `K` is a Python int; the count can reach 50,000,000 (it fits int32); the check is exact.
+- `N <= 100,000,000`; benchmark N=50,000,000 with about 10% matches.

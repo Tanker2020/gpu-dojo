@@ -1,6 +1,6 @@
 Write a program that computes the classic BLAS level-1 operation SAXPY ("single-precision a times x plus y"). Given a scalar `a` and two arrays `x` and `y` of `N` floats, compute `out[i] = a * x[i] + y[i]` for every `0 ≤ i < N`.
 
-`x`, `y` and `out` live in GPU memory; `solve` receives device pointers. The scalar `a` is an ordinary argument passed by value from the host, so you can hand it straight to your kernel.
+`x`, `y` and `out` live in GPU memory. The scalar `a` is an ordinary argument passed by value from the host, so you can hand it straight to your kernel.
 
 ## Implementation requirements
 - Implement `solve` with the given signature; you choose the kernels and the launch configuration.

@@ -2,7 +2,7 @@ Write a program that converts a colour image to grayscale. The image has `H` row
 
 `gray[p] = 0.299 * R + 0.587 * G + 0.114 * B`
 
-(the ITU-R BT.601 luma weights; they sum to 1). All arrays live in GPU memory; `solve` receives device pointers.
+(the ITU-R BT.601 luma weights; they sum to 1). All arrays live in GPU memory.
 
 ## Implementation requirements
 - Implement `solve` with the given signature; you choose the kernels and the launch configuration.

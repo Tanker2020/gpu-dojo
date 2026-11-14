@@ -1,0 +1,3 @@
+- `rgb` must not be modified; every element of `gray` must be written.
+- Pixel `p = row*W + col` uses `rgb[3p]`, `rgb[3p+1]`, `rgb[3p+2]`.
+- `H,W <= 10,000`; use 64-bit offsets. Compared with atol 1e-5 and rtol 1e-5.

@@ -1,6 +1,6 @@
 Write a program that adds two matrices. Given row-major `M × N` matrices `A` and `B`, compute the `M × N` matrix `C = A + B`, i.e. `C[i][j] = A[i][j] + B[i][j]`.
 
-Element `(i, j)` of a row-major matrix with `N` columns is stored at index `i * N + j`. All three matrices live in GPU memory; `solve` receives device pointers.
+Element `(i, j)` of a row-major matrix with `N` columns is stored at index `i * N + j`. All three matrices live in GPU memory.
 
 ## Implementation requirements
 - Implement `solve` with the given signature; you choose the kernels and the launch configuration.

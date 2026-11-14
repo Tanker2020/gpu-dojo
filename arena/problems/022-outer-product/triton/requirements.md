@@ -1,0 +1,3 @@
+- `u` and `v` must not be modified; every element of `out` must be written.
+- `out[i*N+j] = u[i] * v[j]`; the check is exact.
+- `M,N <= 20,000`, `M*N <= 100,000,000`; use 64-bit offsets; benchmark 8192 x 8192.

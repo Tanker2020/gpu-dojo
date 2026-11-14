@@ -188,21 +188,36 @@ class Api(unittest.TestCase):
         for slug in pilots:
             _, p = call(self.url, "/api/arena/problem/" + slug)
             req = p["requirements"]["triton"]
-            self.assertIn("Python function", req, slug)
+            self.assertIn("Write `solve(...)` in Python", req, slug)
+            self.assertIn("Exactly what Python may call", req, slug)
             self.assertIn("torch.empty", req, slug)
             self.assertIn("new_empty", req, slug)
             self.assertNotIn("torch.from_numpy", req, slug)
             self.assertNotIn("C++ linkage", req, slug)
+            self.assertEqual(req.count("Write `solve(...)` in Python"), 1, slug)
+            self.assertTrue(req.find("Write `solve(...)` in Python") > 0, slug)   # problem bullets come first
         _, vec = call(self.url, "/api/arena/problem/vector-add")
         tri = next(l for l in vec["languages"] if l["id"] == "triton")
         self.assertEqual(tri["learner_note"], "")           # full: no note line
         _, gemm = call(self.url, "/api/arena/problem/gemm")
         tri = next(l for l in gemm["languages"] if l["id"] == "triton")
         self.assertIn("task is the same", tri["learner_note"])   # adapted: generic learner note
-        _, saxpy = call(self.url, "/api/arena/problem/saxpy")     # full, no requirements.md yet
-        self.assertIn("Python function", saxpy["requirements"]["triton"])
+        _, saxpy = call(self.url, "/api/arena/problem/saxpy")
+        self.assertIn("Write `solve(...)` in Python", saxpy["requirements"]["triton"])
         _, none = call(self.url, "/api/arena/problem/int8-gemm")
         self.assertNotIn("triton", none["requirements"])
+
+    def test_triton_allowlist_text_is_generated_from_the_rules(self):
+        import arena_api
+        from arena_engine import languages
+        text = arena_api.triton_generic_requirements()
+        for name in languages.TRITON_TENSOR_METHODS:
+            self.assertIn("`" + name + "`", text)
+        for name in languages.TRITON_CUDA_CALLS:
+            self.assertIn("`torch.cuda." + name + "`", text)
+        for name in ("torch.empty", "torch.zeros", "torch.empty_like", "torch.arange", "torch.tensor",
+                     "torch.numel", "len(", "isinstance("):
+            self.assertIn("`" + name, text)
 
     def test_arena_none_and_program_reject_triton_with_400(self):
         s, e = call(self.url, "/api/arena/problem/int8-gemm/run", {"lang": "triton", "code": "x = 1"})
@@ -215,11 +230,11 @@ class Api(unittest.TestCase):
         self.assertEqual(s, 400, e)
 
     def test_arena_missing_triton_files_are_coming_soon(self):
-        _, p = call(self.url, "/api/arena/problem/saxpy")
+        _, p = call(self.url, "/api/arena/problem/softmax")
         tri = next(l for l in p["languages"] if l["id"] == "triton")
         self.assertEqual(tri["status"], "full")
         self.assertFalse(tri["available"])
-        s, e = call(self.url, "/api/arena/problem/saxpy/editorial?lang=triton")
+        s, e = call(self.url, "/api/arena/problem/softmax/editorial?lang=triton")
         self.assertEqual(s, 400, e)
         self.assertIn("not available", e["error"])
 

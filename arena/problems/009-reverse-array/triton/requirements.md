@@ -1,0 +1,3 @@
+- `data` is in/out and must be reversed in place; no scratch is required.
+- Read both ends of a pair before storing either; odd `N` leaves the middle element unchanged.
+- `N` is at most 25,000,000 in the tests; the check is exact.

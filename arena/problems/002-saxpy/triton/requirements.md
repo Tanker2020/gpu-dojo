@@ -1,0 +1,3 @@
+- `x` and `y` must not be modified; every element of `out` must be written.
+- `a` is a Python float, not a tensor.
+- Mask the tail; `N` is at most 25,000,000 in the tests.

@@ -1,0 +1,3 @@
+- `a` and `b` must not be modified; all `2N` elements of `out` must be written.
+- `a[i]` goes to `out[2i]` and `b[i]` to `out[2i+1]`; the check is exact.
+- Mask the tail; `N` is at most 25,000,000 in the tests.

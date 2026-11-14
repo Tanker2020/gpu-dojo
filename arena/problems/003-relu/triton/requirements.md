@@ -1,0 +1,3 @@
+- `x` must not be modified; every element of `out` must be written.
+- Inputs contain no NaN or infinity; the check is exact (`-0.0` equals `+0.0`).
+- Mask the tail; `N` is at most 25,000,000 in the tests.

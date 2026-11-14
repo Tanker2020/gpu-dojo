@@ -14,6 +14,10 @@ import pz  # noqa: E402
 
 PILOTS = {"vector-add", "matrix-addition", "reduction-sum", "segmented-prefix-sum", "histogram", "gemm",
           "top-k", "embedding-lookup", "stream-compaction", "quantize-int8", "scatter-add", "spmv-csr"}
+BATCH1 = {"saxpy", "relu", "leaky-relu", "sigmoid", "gelu", "silu", "value-clipping",
+          "reverse-array", "matrix-copy", "matrix-transpose", "rgb-to-grayscale", "color-inversion",
+          "interleave", "image-flip", "swiglu", "geglu", "rainbow-table", "one-hot", "gather",
+          "outer-product", "polynomial-eval", "mandelbrot", "threshold", "count-equal"}
 
 
 class TritonVerifyTriage(unittest.TestCase):
@@ -24,8 +28,8 @@ class TritonVerifyTriage(unittest.TestCase):
         self.assertIn("CUDA only", why)
 
     def test_full_without_files_is_missing(self):
-        p = spec.find_problem(2)
-        self.assertNotIn(p.slug, PILOTS)
+        p = spec.find_problem(35)          # softmax: full in triage, still no Triton files
+        self.assertNotIn(p.slug, PILOTS | BATCH1)
         self.assertEqual(pz._triton_triage(p), ("missing", "no triton files yet (A2)"))
 
     def test_pilot_with_files_verifies(self):
@@ -41,9 +45,9 @@ class TritonVerifyTriage(unittest.TestCase):
             actions[p.slug] = pz._triton_triage(p)[0]
             self.assertIn(actions[p.slug], ("skip", "missing", "verify"))
         self.assertEqual(sum(a == "skip" for a in actions.values()), 3)
-        self.assertEqual(sum(a == "verify" for a in actions.values()), len(PILOTS))
-        self.assertEqual({s for s, a in actions.items() if a == "verify"}, PILOTS)
-        self.assertEqual(sum(a == "missing" for a in actions.values()), 100 - 3 - len(PILOTS))
+        self.assertEqual(sum(a == "verify" for a in actions.values()), len(PILOTS | BATCH1))
+        self.assertEqual({s for s, a in actions.items() if a == "verify"}, PILOTS | BATCH1)
+        self.assertEqual(sum(a == "missing" for a in actions.values()), 100 - 3 - len(PILOTS | BATCH1))
 
     def test_summary_prints_all_four_counts(self):
         line = pz._verify_summary({"OK": 12, "BAD": 0, "SKIP": 3, "MISSING": 85})
@@ -64,18 +68,21 @@ class TritonVerifyTriage(unittest.TestCase):
                 self.assertTrue(tr.get("reason"), p.slug)
             self.assertNotIn("masked_memory", tr, p.slug)
             self.assertIsInstance(tr.get("reason", ""), str, p.slug)
-            if p.slug in PILOTS:
+            if p.slug in PILOTS | BATCH1:
                 self.assertIn("perf", tr, p.slug)
                 self.assertIsInstance(tr["perf"], bool, p.slug)
             else:
                 self.assertNotIn("perf", tr, p.slug)
+            if p.slug == "matrix-transpose":
+                self.assertEqual(tr["status"], "adapted")
+                self.assertTrue(tr.get("learner_note"))
 
     def test_cli_missing_is_not_a_failure_but_strict_is(self):
         tmp = tempfile.mkdtemp(prefix="pz_a13_verify_")
         env = {**os.environ, "PZ_WORKSPACE": tmp,
                "PZ_TRITON_CACHE": os.path.join(tmp, "tcache")}
         try:
-            cmd = [sys.executable, str(ROOT / "pz.py"), "arena", "verify", "--lang", "triton", "2"]
+            cmd = [sys.executable, str(ROOT / "pz.py"), "arena", "verify", "--lang", "triton", "35"]
             r = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=180)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertIn("MISSING 1", r.stdout)
