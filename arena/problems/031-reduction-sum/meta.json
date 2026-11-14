@@ -1,0 +1,41 @@
+{
+  "id": 31,
+  "slug": "reduction-sum",
+  "title": "Reduction Sum",
+  "difficulty": "Medium",
+  "tags": ["reduction", "warp-shuffle", "shared-memory", "memory-bound", "multi-kernel"],
+  "learn": ["p10_dot_product", "p18_reduce_sum"],
+  "similar": ["dot-product", "mean-squared-error"],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "One block cannot saturate the GPU, and blocks cannot synchronize with each other inside a kernel. Reduce in two levels: every block produces one partial sum, then the partials are combined.",
+    "Inside a block: each thread first accumulates many elements with a grid-stride loop (this is where all the memory traffic happens), then the block combines the per-thread sums with warp shuffles (__shfl_down_sync) and a small shared-memory array of per-warp sums.",
+    "To combine the per-block partials you have two options: write them to a scratch buffer (cudaMalloc) and launch a second tiny kernel with one block, or cudaMemset the output to zero and let each block do a single atomicAdd. Remember `output` starts as garbage.",
+    "To approach DRAM bandwidth, load float4 (16 bytes) per thread per iteration and give each block plenty of independent loads in flight. Keep the grid to a few waves of blocks (about 1024 blocks of 256 threads) and loop."
+  ],
+  "params": [
+    {"name": "input", "type": "float", "role": "in", "size": "N", "gen": {"kind": "uniform", "lo": -0.5, "hi": 1.5}},
+    {"name": "output", "type": "float", "role": "out", "size": "1"},
+    {"name": "N", "type": "int", "role": "scalar"}
+  ],
+  "check": {"output": {"mode": "custom"}},
+  "tests": [
+    {"name": "Example 1", "example": true, "scalars": {"N": 4},
+     "data": {"input": [1, 2, 3, 4]}, "expect": {"output": [10]}},
+    {"name": "Example 2", "example": true, "scalars": {"N": 3},
+     "data": {"input": [-1.5, 2.5, 4]}, "expect": {"output": [5]}},
+    {"name": "N = 1", "scalars": {"N": 1}},
+    {"name": "N = 257 (one element more than a block)", "scalars": {"N": 257}},
+    {"name": "N = 100,003", "scalars": {"N": 100003}},
+    {"name": "N = 1,000,003 (needs a grid-stride loop)", "scalars": {"N": 1000003}},
+    {"name": "N = 40,000,000", "scalars": {"N": 40000000}, "heavy": true,
+     "bench": {"bytes": "4*N", "flops": "N"}}
+  ],
+  "sanitizers": ["memcheck", "racecheck"],
+  "timeout_s": 40,
+  "languages": {
+    "cuda": {"status": "full"},
+    "triton": {"status": "full", "reason": "Multi-block sum; tl.sum per program plus a second pass or atomics.", "note": "tl.sum handles the block reduction; a second kernel (or one atomic per block) combines partials.", "perf": true}
+  }
+}

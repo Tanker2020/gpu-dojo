@@ -1,0 +1,402 @@
+{
+ "id": 91,
+ "slug": "int8-gemm",
+ "title": "INT8 GEMM",
+ "difficulty": "Hard",
+ "tags": [
+  "matmul",
+  "quantization",
+  "tensor-cores",
+  "tiling",
+  "shared-memory",
+  "compute-bound"
+ ],
+ "learn": [
+  "p16_matmul_tiled",
+  "p23_wmma_gemm"
+ ],
+ "similar": [
+  "tensor-core-gemm",
+  "matmul-fp16",
+  "gemm",
+  "quantize-int8"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "Quantized inference multiplies int8 matrices and accumulates in int32: `C[i][j] = sum over k of A[i][k] * B[k][j]` with every product computed exactly. The products are at most 128 * 128 = 16,384 in magnitude, so a sum of K of them needs more than 16 bits after only two terms (2 * 16384 > 32767). Accumulate in an `int`. The answer is compared exactly, with no tolerance.",
+  "Sign matters twice. `int8_t` is signed: a kernel that reads the bytes as `unsigned char` computes 255 instead of -1. And `__dp4a` exists in a signed and in an unsigned overload: `__dp4a(int, int, int)` multiplies four signed bytes of each operand and adds them to the int. The A row is contiguous along k, so four consecutive k-values are one 32-bit word; B is K x N, so the four k-values of one column are 4 * N bytes apart and have to be gathered and packed (for example while staging the tile in shared memory).",
+  "Tensor cores do int8 too: the WMMA API has `matrix_a` / `matrix_b` fragments of `signed char` for 16 x 16 x 16 tiles with `int` accumulators, many times faster than dp4a. The shape of the solution is the same as for the fp16 version: a block computes a 128 x 128 tile of C, staging tiles of A and B in shared memory, each warp owning a patch of several accumulator fragments.",
+  "Each WMMA fragment pointer must be 32-byte aligned, and a 16 x 16 int8 tile has only 16 bytes per row. Store the shared-memory tiles in 16-element chunks (all 16 k-values of a row together, `ldm = 16`) so that each fragment is one aligned, contiguous 256-byte block. K is not always a multiple of 4 or 16: load with bounds checks and zero fill (a zero adds nothing to a dot product); vector loads are only legal when the row length is a multiple of the vector width."
+ ],
+ "params": [
+  {
+   "name": "A",
+   "type": "int8_t",
+   "role": "in",
+   "size": "M*K",
+   "shape": [
+    "M",
+    "K"
+   ],
+   "gen": {
+    "kind": "randint",
+    "lo": -128,
+    "hi": 127
+   }
+  },
+  {
+   "name": "B",
+   "type": "int8_t",
+   "role": "in",
+   "size": "K*N",
+   "shape": [
+    "K",
+    "N"
+   ],
+   "gen": {
+    "kind": "randint",
+    "lo": -128,
+    "hi": 127
+   }
+  },
+  {
+   "name": "C",
+   "type": "int",
+   "role": "out",
+   "size": "M*N",
+   "shape": [
+    "M",
+    "N"
+   ]
+  },
+  {
+   "name": "M",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "K",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "exact"
+ },
+ "tests": [
+  {
+   "name": "Example 1 (2 x 2 x 3)",
+   "example": true,
+   "scalars": {
+    "M": 2,
+    "N": 2,
+    "K": 3
+   },
+   "data": {
+    "A": [
+     1,
+     -2,
+     3,
+     -4,
+     5,
+     -6
+    ],
+    "B": [
+     7,
+     8,
+     -9,
+     10,
+     11,
+     -12
+    ]
+   },
+   "expect": {
+    "C": [
+     58,
+     -48,
+     -139,
+     90
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (extremes: -128 times -128, K = 2)",
+   "example": true,
+   "scalars": {
+    "M": 1,
+    "N": 2,
+    "K": 2
+   },
+   "data": {
+    "A": [
+     -128,
+     -128
+    ],
+    "B": [
+     -128,
+     127,
+     -128,
+     -128
+    ]
+   },
+   "expect": {
+    "C": [
+     32768,
+     128
+    ]
+   }
+  },
+  {
+   "name": "M = N = K = 1",
+   "scalars": {
+    "M": 1,
+    "N": 1,
+    "K": 1
+   }
+  },
+  {
+   "name": "K = 1",
+   "scalars": {
+    "M": 33,
+    "N": 47,
+    "K": 1
+   }
+  },
+  {
+   "name": "K = 2, all -128 (int16 intermediate sums overflow: 2 * 16384)",
+   "scalars": {
+    "M": 20,
+    "N": 20,
+    "K": 2
+   },
+   "gen": {
+    "A": {
+     "kind": "const",
+     "value": -128
+    },
+    "B": {
+     "kind": "const",
+     "value": -128
+    }
+   }
+  },
+  {
+   "name": "K = 3, 5, 7: K is not a multiple of 4",
+   "scalars": {
+    "M": 17,
+    "N": 19,
+    "K": 7
+   }
+  },
+  {
+   "name": "K = 61 (odd, not a multiple of 4 or 16)",
+   "scalars": {
+    "M": 50,
+    "N": 70,
+    "K": 61
+   }
+  },
+  {
+   "name": "M = 1, N = 4097",
+   "scalars": {
+    "M": 1,
+    "N": 4097,
+    "K": 33
+   }
+  },
+  {
+   "name": "N = 1",
+   "scalars": {
+    "M": 131,
+    "N": 1,
+    "K": 65
+   }
+  },
+  {
+   "name": "all -128: every product is +16384, K = 1000",
+   "scalars": {
+    "M": 70,
+    "N": 90,
+    "K": 1000
+   },
+   "gen": {
+    "A": {
+     "kind": "const",
+     "value": -128
+    },
+    "B": {
+     "kind": "const",
+     "value": -128
+    }
+   }
+  },
+  {
+   "name": "A all -128, B all 127: every product is -16256",
+   "scalars": {
+    "M": 64,
+    "N": 64,
+    "K": 515
+   },
+   "gen": {
+    "A": {
+     "kind": "const",
+     "value": -128
+    },
+    "B": {
+     "kind": "const",
+     "value": 127
+    }
+   }
+  },
+  {
+   "name": "mixture of -128, 127, -1, 0, 1 (extremes), K = 515",
+   "scalars": {
+    "M": 100,
+    "N": 130,
+    "K": 515
+   },
+   "gen": {
+    "A": {
+     "kind": "custom",
+     "name": "extremes"
+    },
+    "B": {
+     "kind": "custom",
+     "name": "extremes"
+    }
+   }
+  },
+  {
+   "name": "127 x 129 x 131 (nothing is a multiple of a tile size)",
+   "scalars": {
+    "M": 127,
+    "N": 129,
+    "K": 131
+   }
+  },
+  {
+   "name": "128 x 128 x 64 (exactly one block tile)",
+   "scalars": {
+    "M": 128,
+    "N": 128,
+    "K": 64
+   }
+  },
+  {
+   "name": "257 x 255 x 300",
+   "scalars": {
+    "M": 257,
+    "N": 255,
+    "K": 300
+   }
+  },
+  {
+   "name": "all -127, K = 2049: every product is odd and the sums pass 2^24 (float32 cannot hold them exactly)",
+   "scalars": {
+    "M": 9,
+    "N": 11,
+    "K": 2049
+   },
+   "gen": {
+    "A": {
+     "kind": "const",
+     "value": -127
+    },
+    "B": {
+     "kind": "const",
+     "value": -127
+    }
+   }
+  },
+  {
+   "name": "K = 8192, all -128: the largest sums (2^27)",
+   "scalars": {
+    "M": 33,
+    "N": 40,
+    "K": 8192
+   },
+   "gen": {
+    "A": {
+     "kind": "const",
+     "value": -128
+    },
+    "B": {
+     "kind": "const",
+     "value": -128
+    }
+   }
+  },
+  {
+   "name": "1000 x 1000 x 1000",
+   "scalars": {
+    "M": 1000,
+    "N": 1000,
+    "K": 1000
+   },
+   "heavy": true
+  },
+  {
+   "name": "4096 x 4096 x 4096",
+   "scalars": {
+    "M": 4096,
+    "N": 4096,
+    "K": 4096
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "M*K + K*N + 4*M*N",
+    "flops": "2*M*N*K"
+   }
+  },
+  {
+   "name": "4096 x 2048 x 1001 (K odd)",
+   "scalars": {
+    "M": 4096,
+    "N": 2048,
+    "K": 1001
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "M*K + K*N + 4*M*N",
+    "flops": "2*M*N*K"
+   }
+  },
+  {
+   "name": "2051 x 3000 x 1500 (nothing a multiple of 16)",
+   "scalars": {
+    "M": 2051,
+    "N": 3000,
+    "K": 1500
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "gen": {
+    "A": {
+     "kind": "custom",
+     "name": "extremes"
+    },
+    "B": {
+     "kind": "custom",
+     "name": "extremes"
+    }
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck",
+  "racecheck"
+ ],
+ "timeout_s": 90,
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "none", "reason": "CUDA only: the point is the int8 MMA/dp4a intrinsic and WMMA int8 fragment layout.", "note": "CUDA only: int8 MMA/dp4a intrinsics and WMMA fragment layouts; Triton's tl.dot covers int8 arithmetic but not the intrinsic-level exercise."}
+ }
+}

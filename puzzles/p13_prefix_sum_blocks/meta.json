@@ -1,0 +1,20 @@
+{
+  "title": "Prefix Sum Across Blocks",
+  "number": 13,
+  "standard": 2,
+  "chapter": "Shared Memory & Cooperation",
+  "summary": "Scan arrays bigger than one block: scan each block, scan the block totals, add them back.",
+  "concepts": ["hierarchical scan", "kernel boundary as barrier", "block sums", "recursion"],
+  "hints": [
+    "A block can only scan its own chunk. Do that first (it is exactly puzzle 12), and also record each chunk's total.",
+    "The total of block b is the last scanned element of that block, i.e. x[TPB-1] after the scan (the padding is 0, so it is correct even for a partial block). Thread TPB-1 writes it to block_sums[blockIdx.x] when block_sums != nullptr.",
+    "The harness scans block_sums with the SAME scan_blocks kernel (one block, nullptr). Then add_offsets only has to add scanned_sums[blockIdx.x - 1] to every element of blocks b > 0.",
+    "In add_offsets there is no barrier and no shared memory: compute i, guard with i < size, and skip block 0 (it has nothing to add). The block index is the same for all threads of a block, so `if (blockIdx.x > 0)` is not divergent."
+  ],
+  "rules": [
+    {"desc": "uses shared memory (__shared__)", "pattern": "__shared__", "require": true},
+    {"desc": "calls __syncthreads()", "pattern": "__syncthreads\\s*\\(", "require": true},
+    {"desc": "does not use atomics", "pattern": "atomic\\w*\\s*\\(", "require": false}
+  ],
+  "sanitizers": ["racecheck", "synccheck"]
+}

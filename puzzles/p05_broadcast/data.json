@@ -1,0 +1,72 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Device properties reported by the CUDA runtime",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/indexing.cu",
+   "sms": 66,
+   "l2_bytes": 50331648,
+   "max_threads_per_block": 1024,
+   "memory_bus_bits": 256,
+   "peak_gbs": 672.1,
+   "peak_gbs_how": "2 x memory clock x bus width / 8, from the values the driver reports (the theoretical peak, not a measurement)"
+  },
+  "bcast": {
+   "what": "Time to fill an 8192 x 8192 float matrix (256 MB) with out[row][col] = a[col] + b[row], against a kernel that writes the same matrix from the indices alone and reads nothing",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/indexing.cu",
+   "method": "The GPU is first woken with a busy kernel of about one second. Each value is the median of 15 samples, each sample the time of several back-to-back launches measured with CUDA events. The program is run 5 times; the value is the median of those 5, min and max show the spread. A value is marked not reliable if its 5 results differ by more than 15 percent. Compiled with nvcc -O3. 16 x 16 threads per block. The broadcast kernel is the puzzle's body with global indices. The 'write only' kernel stores (float)(col + row) and reads nothing. Each element of a and b is read 8192 times.",
+   "series": [
+    {
+     "key": "broadcast_add",
+     "label": "broadcast_add (reads a and b)",
+     "value": 0.494,
+     "min": 0.4848,
+     "max": 0.5177,
+     "reliable": true
+    },
+    {
+     "key": "write_only",
+     "label": "Write only, no reads",
+     "value": 0.4643,
+     "min": 0.4606,
+     "max": 0.4721,
+     "reliable": true
+    }
+   ]
+  },
+  "profile": {
+   "what": "Nsight Compute counters for one launch of the broadcast kernel (8192 x 8192 output)",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "ncu on learning/measure/indexing.cu",
+   "method": "ncu --metrics l1tex__t_sector_pipe_lsu_mem_global_op_ld_hit_rate.pct,smsp__inst_executed_op_global_ld.sum for the first launch of bcast. l1_hit_pct is the share of 32-byte sectors requested by global loads that the L1 cache already held.",
+   "rows": [
+    {
+     "key": "broadcast_add",
+     "l1_hit_pct": 92.9,
+     "global_ld_instructions": 4194304.0
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,155 @@
+{
+ "id": 15,
+ "slug": "interleave",
+ "title": "Interleave",
+ "difficulty": "Easy",
+ "tags": [
+  "indexing",
+  "memory-bound"
+ ],
+ "learn": [
+  "p02_zip",
+  "p06_blocks"
+ ],
+ "similar": [
+  "reverse-array",
+  "gather"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": false,
+ "hints": [
+  "Output element `2i` comes from `a[i]` and `2i + 1` from `b[i]`. Pick a thread mapping: one thread per input pair `i`, or one thread per output element.",
+  "With one thread per pair, thread `i` writes two adjacent floats: `out[2*i] = a[i]` and `out[2*i+1] = b[i]`. `out` has `2N` elements.",
+  "Writing both floats at once with a `float2` store makes each thread's store one 8-byte access; `out` from `cudaMalloc` is aligned for it."
+ ],
+ "params": [
+  {
+   "name": "a",
+   "type": "float",
+   "role": "in",
+   "size": "N",
+   "gen": {
+    "kind": "uniform",
+    "lo": -1000,
+    "hi": 1000
+   }
+  },
+  {
+   "name": "b",
+   "type": "float",
+   "role": "in",
+   "size": "N",
+   "gen": {
+    "kind": "uniform",
+    "lo": -1000,
+    "hi": 1000
+   }
+  },
+  {
+   "name": "out",
+   "type": "float",
+   "role": "out",
+   "size": "2*N"
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "exact"
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "scalars": {
+    "N": 3
+   },
+   "data": {
+    "a": [
+     1,
+     2,
+     3
+    ],
+    "b": [
+     10,
+     20,
+     30
+    ]
+   },
+   "expect": {
+    "out": [
+     1,
+     10,
+     2,
+     20,
+     3,
+     30
+    ]
+   }
+  },
+  {
+   "name": "Example 2",
+   "example": true,
+   "scalars": {
+    "N": 2
+   },
+   "data": {
+    "a": [
+     7,
+     8
+    ],
+    "b": [
+     -1,
+     -2
+    ]
+   },
+   "expect": {
+    "out": [
+     7,
+     -1,
+     8,
+     -2
+    ]
+   }
+  },
+  {
+   "name": "N = 1",
+   "scalars": {
+    "N": 1
+   }
+  },
+  {
+   "name": "N = 257 (one full block of 256 plus one element)",
+   "scalars": {
+    "N": 257
+   }
+  },
+  {
+   "name": "N = 1,000,003 (not a multiple of any block size)",
+   "scalars": {
+    "N": 1000003
+   }
+  },
+  {
+   "name": "N = 25,000,000",
+   "scalars": {
+    "N": 25000000
+   },
+   "heavy": true,
+   "bench": {
+    "bytes": "16*N",
+    "flops": "0"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck"
+ ],
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "Scatter a[i] to out[2i] and b[i] to out[2i+1]; two masked stores per program."}
+ }
+}

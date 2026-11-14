@@ -1,0 +1,208 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Software and GPU the Triton lessons were measured with",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/measure_triton.py",
+   "method": "Versions read from the Triton environment; the GPU and driver from nvidia-smi."
+  },
+  "accuracy": {
+   "what": "Largest absolute error over the seven test shapes of the reference and four wrong versions, against a float64 attention",
+   "unit": "absolute error",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/bench.py attention",
+   "method": "Each version is run on the test's own inputs and compared with softmax(Q K^T / sqrt(d)) V computed in float64 and rounded to float32. The value is the largest error over all seven shapes. The no-maximum version also produces values that are not finite; their count over all shapes is recorded separately. The last rows of the skip-row test are counted apart: with a grid of n // BLOCK_M programs, 12 query rows are never written. The GPU is first kept busy for 0.3 s, because it idles at a low clock. Each sample times enough back-to-back launches to last at least 5 ms (CUDA events, torch.cuda.synchronize), and a value is the median of 15 samples. The benchmark is run 5 times, each in a fresh Python process; the stored value is the median of those 5, min and max show the spread. A value is marked not reliable if its median is more than 15 percent above its fastest round (interference only ever makes a round slower). Compile time is outside every timed region (the kernel is launched once before the warm-up), except in first_launch.",
+   "nomax_nonfinite": 3072,
+   "skip_row_rows": 12,
+   "skip_row_max": 3.396149945153399e+38,
+   "series": [
+    {
+     "key": "ref_max",
+     "label": "Reference, online softmax",
+     "value": 1.788e-07,
+     "min": 1.788e-07,
+     "max": 1.788e-07,
+     "reliable": true
+    },
+    {
+     "key": "tf32_max",
+     "label": "tl.dot without input_precision (TF32)",
+     "value": 0.000457108,
+     "min": 0.000457108,
+     "max": 0.000457108,
+     "reliable": true
+    },
+    {
+     "key": "skip_key_max",
+     "label": "Last key block skipped",
+     "value": 0.2426345646,
+     "min": 0.2426345646,
+     "max": 0.2426345646,
+     "reliable": true
+    },
+    {
+     "key": "scaled_max",
+     "label": "Correct answer x 1.0001",
+     "value": 9.49502e-05,
+     "min": 9.49502e-05,
+     "max": 9.49502e-05,
+     "reliable": true
+    }
+   ]
+  },
+  "times": {
+   "what": "Time of attention for n = 1024 and d = 64: the online reference with 16 x 64 blocks, the legal online kernel with 16 x 16 blocks, and the refused full n x n score matrix in global memory",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/bench.py attention",
+   "method": "The GPU is first kept busy for 0.3 s, because it idles at a low clock. Each sample times enough back-to-back launches to last at least 5 ms (CUDA events, torch.cuda.synchronize), and a value is the median of 15 samples. The benchmark is run 5 times, each in a fresh Python process; the stored value is the median of those 5, min and max show the spread. A value is marked not reliable if its median is more than 15 percent above its fastest round (interference only ever makes a round slower). Compile time is outside every timed region (the kernel is launched once before the warm-up), except in first_launch.",
+   "n": 1024,
+   "d": 64,
+   "series": [
+    {
+     "key": "ref_ms",
+     "label": "Online softmax, 16 x 64 blocks (the reference)",
+     "value": 0.0483,
+     "min": 0.0481,
+     "max": 0.0484,
+     "reliable": true
+    },
+    {
+     "key": "naive_ms",
+     "label": "Online softmax, 16 x 16 blocks",
+     "value": 0.0805,
+     "min": 0.0804,
+     "max": 0.0806,
+     "reliable": true
+    },
+    {
+     "key": "full_ms",
+     "label": "Full score matrix in global memory (refused)",
+     "value": 0.0857,
+     "min": 0.0851,
+     "max": 0.086,
+     "reliable": true
+    }
+   ]
+  },
+  "online": {
+   "what": "The online-softmax update on a tiny example: q, four keys and their four V rows, blocks of two keys",
+   "computed": true,
+   "source": "learning/measure/triton/bench.py online_example",
+   "method": "Computed by this script in float32 with numpy from the same recurrence as the kernel; not measured on the GPU. The values are rounded to four decimals and are the ones the step-kernel visual shows.",
+   "q": [
+    1.0,
+    0.5
+   ],
+   "v": [
+    [
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0
+    ],
+    [
+     1.0,
+     1.0
+    ],
+    [
+     -1.0,
+     0.5
+    ]
+   ],
+   "scores": [
+    0.7071,
+    0.3536,
+    1.0607,
+    -0.7071
+   ],
+   "m1": 0.7071,
+   "l1": 1.7022,
+   "acc1": [
+    1.0,
+    0.7022
+   ],
+   "alpha": 0.7022,
+   "m2": 1.0607,
+   "l2": 2.366,
+   "acc2": [
+    1.5315,
+    1.5784
+   ],
+   "out": [
+    0.6473,
+    0.6671
+   ]
+  },
+  "checks": {
+   "what": "Wrong solutions run through python3 pz.py check --track triton --file; the lessons quote these messages",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/mistakes/t16_attention",
+   "runs": {
+    "full_matrix": {
+     "message": "\u2718 rule: No torch operation computes the answer, and the launch function allocates nothing  (line 64: torch.empty is not allowed here.)",
+     "verdict": "Rule Violated",
+     "score": 42,
+     "tier": "bronze",
+     "perf": "perf attention, n=1024, d=64: 0.0859 ms, 12.2 GB/s, 3126.7 GFLOP/s  (reference 0.0480 ms \u2192 bronze)",
+     "output": "Checking t16_attention ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel attention_kernel is a @triton.jit function\n  \u2714 rule: The kernel uses tl.program_id, tl.arange, tl.load, tl.store, tl.dot, tl.exp, tl.max and tl.sum\n  \u2714 rule: Every tl.load and tl.store in the kernel has a mask\n  \u2714 rule: Every masked tl.load passes other= (the value masked lanes get)\n  \u2714 rule: Every tl.dot passes input_precision=\"ieee\"\n  \u2718 rule: No torch operation computes the answer, and the launch function allocates nothing  (line 64: torch.empty is not allowed here.)\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  PASS n=1, d=16 (one query and one key)  (5 pts)\n  PASS n=17, d=16 (not a multiple of the blocks)  (6 pts)\n  PASS n=100, d=32 (several key blocks)  (7 pts)\n  PASS n=300, d=64 (the last key block is partial)  (7 pts)\n  PASS n=64, d=16, values in [5, 10] (every score above 100)  (8 pts)\n  PASS n=128, d=16, first 64 keys score 0, last 64 score 400 (a stale maximum overflows)  (8 pts)\n  PASS n=1024, d=64 (also timed)  (9 pts)\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n  perf attention, n=1024, d=64: 0.0859 ms, 12.2 GB/s, 3126.7 GFLOP/s  (reference 0.0480 ms \u2192 bronze)\n\nVerdict: Rule Violated\n\nScore 42/100  tests 50.0/50  memory 20/20  perf 15.0/30  (halved: rule violated)\nNot solved yet."
+    },
+    "no_max_shift": {
+     "message": "out: 1024 of 1024 values are wrong (max error inf). First: out[0][0] expected -0.301068 but got nan",
+     "verdict": "Wrong Answer",
+     "score": 17,
+     "tier": "",
+     "perf": "perf attention, n=1024, d=64: 0.0506 ms, 20.7 GB/s, 5307.9 GFLOP/s",
+     "output": "Checking t16_attention ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel attention_kernel is a @triton.jit function\n  \u2718 rule: The kernel uses tl.program_id, tl.arange, tl.load, tl.store, tl.dot, tl.exp, tl.max and tl.sum  (`tl.max` is never called.)\n  \u2714 rule: Every tl.load and tl.store in the kernel has a mask\n  \u2714 rule: Every masked tl.load passes other= (the value masked lanes get)\n  \u2714 rule: Every tl.dot passes input_precision=\"ieee\"\n  \u2714 rule: No torch operation computes the answer, and the launch function allocates nothing\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  PASS n=1, d=16 (one query and one key)  (5 pts)\n  PASS n=17, d=16 (not a multiple of the blocks)  (6 pts)\n  PASS n=100, d=32 (several key blocks)  (7 pts)\n  PASS n=300, d=64 (the last key block is partial)  (7 pts)\n  FAIL n=64, d=16, values in [5, 10] (every score above 100)  (8 pts)\n       out: 1024 of 1024 values are wrong (max error inf). First: out[0][0] expected -0.301068 but got nan\n  FAIL n=128, d=16, first 64 keys score 0, last 64 score 400 (a stale maximum overflows)  (8 pts)\n       out: 2048 of 2048 values are wrong (max error inf). First: out[0][0] expected 0.0809864 but got nan\n  PASS n=1024, d=64 (also timed)  (9 pts)\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n  perf attention, n=1024, d=64: 0.0506 ms, 20.7 GB/s, 5307.9 GFLOP/s\n\nVerdict: Wrong Answer\n\nScore 17/100  tests 34.0/50  memory 0/20  perf 0.0/30  (halved: rule violated)\nNot solved yet."
+    },
+    "skip_last_key_block": {
+     "message": "out: 16 of 16 values are wrong (max error inf). First: out[0] expected 0.613282 but got nan",
+     "verdict": "Wrong Answer",
+     "score": 0,
+     "tier": "",
+     "perf": "",
+     "output": "Checking t16_attention ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel attention_kernel is a @triton.jit function\n  \u2714 rule: The kernel uses tl.program_id, tl.arange, tl.load, tl.store, tl.dot, tl.exp, tl.max and tl.sum\n  \u2714 rule: Every tl.load and tl.store in the kernel has a mask\n  \u2714 rule: Every masked tl.load passes other= (the value masked lanes get)\n  \u2714 rule: Every tl.dot passes input_precision=\"ieee\"\n  \u2714 rule: No torch operation computes the answer, and the launch function allocates nothing\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  FAIL n=1, d=16 (one query and one key)  (5 pts)\n       out: 16 of 16 values are wrong (max error inf). First: out[0] expected 0.613282 but got nan\n  FAIL n=17, d=16 (not a multiple of the blocks)  (6 pts)\n       out: 272 of 272 values are wrong (max error inf). First: out[0][0] expected 0.04562 but got nan\n  FAIL n=100, d=32 (several key blocks)  (7 pts)\n       out: 3200 of 3200 values are wrong (max error 0.146656). First: out[0][0] expected 0.00690988 but got -0.0335394\n  FAIL n=300, d=64 (the last key block is partial)  (7 pts)\n       out: 19199 of 19200 values are wrong (max error 0.0530244). First: out[0][0] expected -0.0228157 but got -0.0377089\n  FAIL n=64, d=16, values in [5, 10] (every score above 100)  (8 pts)\n       out: 1024 of 1024 values are wrong (max error inf). First: out[0][0] expected -0.301068 but got nan\n  FAIL n=128, d=16, first 64 keys score 0, last 64 score 400 (a stale maximum overflows)  (8 pts)\n       out: 2048 of 2048 values are wrong (max error 0.242635). First: out[0][0] expected 0.0809864 but got 0.0455167\n  FAIL n=1024, d=64 (also timed)  (9 pts)\n       out: 65530 of 65536 values are wrong (max error 0.0189669). First: out[0][0] expected -0.0340321 but got -0.0280223\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n\nVerdict: Wrong Answer\n\nScore 0/100  tests 0.0/50  memory 0/20  perf 0.0/30\nNot solved yet."
+    },
+    "tf32_dot": {
+     "message": "out: 16 of 16 values are wrong (max error 0.000435114). First: out[0] expected 0.613282 but got 0.613281",
+     "verdict": "Wrong Answer",
+     "score": 0,
+     "tier": "",
+     "perf": "",
+     "output": "Checking t16_attention ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel attention_kernel is a @triton.jit function\n  \u2714 rule: The kernel uses tl.program_id, tl.arange, tl.load, tl.store, tl.dot, tl.exp, tl.max and tl.sum\n  \u2714 rule: Every tl.load and tl.store in the kernel has a mask\n  \u2714 rule: Every masked tl.load passes other= (the value masked lanes get)\n  \u2718 rule: Every tl.dot passes input_precision=\"ieee\"  (line 33: tl.dot must pass input_precision=\"ieee\"; the default TF32 path (and tf32x3) is not float32.)\n  \u2714 rule: No torch operation computes the answer, and the launch function allocates nothing\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  FAIL n=1, d=16 (one query and one key)  (5 pts)\n       out: 16 of 16 values are wrong (max error 0.000435114). First: out[0] expected 0.613282 but got 0.613281\n  FAIL n=17, d=16 (not a multiple of the blocks)  (6 pts)\n       out: 272 of 272 values are wrong (max error 0.000286371). First: out[0][0] expected 0.04562 but got 0.0456317\n  FAIL n=100, d=32 (several key blocks)  (7 pts)\n       out: 3167 of 3200 values are wrong (max error 0.000231966). First: out[0][0] expected 0.00690988 but got 0.00690239\n  FAIL n=300, d=64 (the last key block is partial)  (7 pts)\n       out: 18827 of 19200 values are wrong (max error 0.000103392). First: out[0][0] expected -0.0228157 but got -0.0228031\n  FAIL n=64, d=16, values in [5, 10] (every score above 100)  (8 pts)\n       out: 973 of 1024 values are wrong (max error 0.000457108). First: out[0][0] expected -0.301068 but got -0.301024\n  FAIL n=128, d=16, first 64 keys score 0, last 64 score 400 (a stale maximum overflows)  (8 pts)\n       out: 2048 of 2048 values are wrong (max error 6.2868e-05). First: out[0][0] expected 0.0809864 but got 0.0809643\n  FAIL n=1024, d=64 (also timed)  (9 pts)\n       out: 63492 of 65536 values are wrong (max error 5.94519e-05). First: out[0][0] expected -0.0340321 but got -0.0339971\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n\nVerdict: Wrong Answer\n\nScore 0/100  tests 0.0/50  memory 0/20  perf 0.0/30  (halved: rule violated)\nNot solved yet."
+    }
+   }
+  }
+ }
+}

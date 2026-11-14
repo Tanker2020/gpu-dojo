@@ -1,0 +1,192 @@
+{
+ "id": 26,
+ "slug": "count-equal",
+ "title": "Count Equal",
+ "difficulty": "Easy",
+ "tags": [
+  "reduction",
+  "atomics",
+  "warp-shuffle",
+  "memory-bound"
+ ],
+ "learn": [
+  "p18_reduce_sum"
+ ],
+ "similar": [
+  "reduction-sum",
+  "histogram"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "Every thread checks one element; the answer is the number of threads that found a match. All of them must add into one counter, and `count` is not zeroed for you: clear it first (`cudaMemset`) or set it from one thread.",
+  "`atomicAdd(count, 1)` from every matching thread is correct but serializes on one address when many elements match. Reduce inside the block or warp first, then do one atomic per warp or block.",
+  "Inside a warp, `__ballot_sync(0xffffffff, match)` gives a bit mask of the matches and `__popc` counts them: one atomic per warp. Use `int` for the counter (a `float` counter silently stops at 2^24 = 16,777,216)."
+ ],
+ "params": [
+  {
+   "name": "data",
+   "type": "int",
+   "role": "in",
+   "size": "N",
+   "gen": {
+    "kind": "randint",
+    "lo": 0,
+    "hi": 9
+   }
+  },
+  {
+   "name": "count",
+   "type": "int",
+   "role": "out",
+   "size": "1"
+  },
+  {
+   "name": "K",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "exact"
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "scalars": {
+    "K": 3,
+    "N": 7
+   },
+   "data": {
+    "data": [
+     3,
+     1,
+     3,
+     3,
+     0,
+     2,
+     3
+    ]
+   },
+   "expect": {
+    "count": [
+     4
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (no match)",
+   "example": true,
+   "scalars": {
+    "K": 9,
+    "N": 4
+   },
+   "data": {
+    "data": [
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   "expect": {
+    "count": [
+     0
+    ]
+   }
+  },
+  {
+   "name": "N = 1, match",
+   "scalars": {
+    "K": 5,
+    "N": 1
+   },
+   "gen": {
+    "data": {
+     "kind": "const",
+     "value": 5
+    }
+   }
+  },
+  {
+   "name": "N = 1, no match",
+   "scalars": {
+    "K": 5,
+    "N": 1
+   },
+   "gen": {
+    "data": {
+     "kind": "const",
+     "value": 6
+    }
+   }
+  },
+  {
+   "name": "Negative K",
+   "scalars": {
+    "K": -7,
+    "N": 3000
+   },
+   "gen": {
+    "data": {
+     "kind": "randint",
+     "lo": -10,
+     "hi": 10
+    }
+   }
+  },
+  {
+   "name": "N = 257, K = 3 (about 10% match)",
+   "scalars": {
+    "K": 3,
+    "N": 257
+   }
+  },
+  {
+   "name": "N = 1,000,003, K = 0",
+   "scalars": {
+    "K": 0,
+    "N": 1000003
+   }
+  },
+  {
+   "name": "All 20,000,000 elements equal K (count above 2^24)",
+   "scalars": {
+    "K": 7,
+    "N": 20000000
+   },
+   "gen": {
+    "data": {
+     "kind": "const",
+     "value": 7
+    }
+   },
+   "heavy": true
+  },
+  {
+   "name": "N = 50,000,000, K = 4",
+   "scalars": {
+    "K": 4,
+    "N": 50000000
+   },
+   "heavy": true,
+   "bench": {
+    "bytes": "4*N",
+    "flops": "N"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck"
+ ],
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "Reduction to one int; per-program sum then atomic_add, or two-pass partials."}
+ }
+}

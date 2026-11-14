@@ -1,0 +1,38 @@
+{
+ "id": 110,
+ "slug": "streaming-stats",
+ "title": "Streaming Statistics",
+ "difficulty": "Medium",
+ "kind": "design",
+ "tags": ["reduction", "online-algorithm", "numerics", "memory-management"],
+ "learn": ["p18_reduce_sum", "p22_softmax"],
+ "similar": ["buffer-pool", "reduction-sum", "out-of-core-stats"],
+ "perf": true,
+ "hints": [
+  "Do not keep the raw data. What you need from each batch is a tiny summary (count, mean, M2, min, max); everything the queries ask for can be computed by merging those summaries.",
+  "The textbook variance formula E[x^2] - E[x]^2 destroys all digits when the mean is large compared to the standard deviation (the 'Large offset' test). Use Welford's update inside a thread and Chan's formula to merge two summaries: n = na + nb, d = mean_b - mean_a, mean = mean_a + d*nb/n, M2 = M2_a + M2_b + d*d*na*nb/n. Min and max cannot be subtracted, so a sliding window needs the per-batch summaries, not a running total.",
+  "Keep a ring of `window` batch summaries on the device, plus a running total summary. A push writes its batch summary into slot (pushes mod window) and merges it into the total, all on the device and without waiting for the result; only stats_query has to bring 80 bytes back.",
+  "One staging buffer on the device, grown geometrically (double it when a bigger batch arrives), keeps the number of allocations logarithmic. Allocating per push, or growing to the exact size, is what the 'Every batch is larger than the one before' test punishes."
+ ],
+ "limits": {
+  "allocations": "8 + lg_max_batch",
+  "device_bytes_peak": "4*max_batch_bytes + 64*window + 1*MB",
+  "h2d_bytes": "pushed_bytes + 4*KB",
+  "d2h_bytes": "96*(pushes + queries) + 4*KB",
+  "memcpy_calls": "2*pushes + queries + 8"
+ },
+ "tests": [
+  {"name": "Example 1", "example": true,
+   "ops": ["stats_create(window = 2)", "push([1, 2, 3])", "query", "push([4, 5])", "push([10])", "query"]},
+  {"name": "Example 2", "example": true,
+   "ops": ["stats_create(window = 1)", "push([])", "query", "push([7])", "push([-2, 2])", "query"]},
+  {"name": "Large offset: mean 100,000, standard deviation 1"},
+  {"name": "A huge value leaves the window (min / max must come back down)"},
+  {"name": "Empty batches count as pushes"},
+  {"name": "Every batch is larger than the one before (sizes 1, 21, 41, ... 5,981)"},
+  {"name": "Window larger than the number of pushes (window = 1024)"},
+  {"name": "120 random batches, sizes 1 .. 100,000"},
+  {"name": "10,000 pushes (mostly 64..4,096 values, 0.5% of 262,144), a query every 10 pushes", "heavy": true}
+ ],
+ "timeout_s": 90
+}

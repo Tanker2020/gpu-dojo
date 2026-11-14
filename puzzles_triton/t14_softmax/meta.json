@@ -1,0 +1,82 @@
+{
+  "title": "Softmax",
+  "number": 14,
+  "chapter": "Real Kernels",
+  "summary": "A numerically stable row-wise softmax: one program per row, the row maximum before exp, and masked lanes that add nothing.",
+  "concepts": [
+    "softmax",
+    "numerical stability",
+    "overflow and NaN",
+    "tl.max and tl.sum",
+    "other=-inf"
+  ],
+  "hints": [
+    "One program per row. cols = tl.arange(0, BLOCK_SIZE) numbers the lanes and mask = cols < n_cols marks the real columns. Load with mask=mask, other=-float(\"inf\") so an empty lane cannot be the maximum.",
+    "m = tl.max(x, axis=0) is the row maximum. e = tl.exp(x - m) is at most 1 for every real column and exp(-inf - m) = 0 for an empty one. s = tl.sum(e, axis=0) is therefore at least 1.",
+    "Store e / s at out_ptr + row * n_cols + cols with the same mask. Round the row length up to a power of two with triton.next_power_of_2(cols) so the whole row fits one block."
+  ],
+  "standard": 2,
+  "scoring": {
+    "tests": 50,
+    "memory": 20,
+    "perf": 30
+  },
+  "rules": [
+    {
+      "kind": "jit_kernel",
+      "names": [
+        "softmax_rows_kernel"
+      ],
+      "desc": "The kernel softmax_rows_kernel is a @triton.jit function"
+    },
+    {
+      "kind": "requires_calls",
+      "scope": "jit",
+      "calls": [
+        "tl.program_id",
+        "tl.arange",
+        "tl.load",
+        "tl.store",
+        "tl.max",
+        "tl.exp",
+        "tl.sum"
+      ],
+      "desc": "The kernel uses tl.program_id, tl.arange, tl.load, tl.store, tl.max, tl.exp and tl.sum"
+    },
+    {
+      "kind": "masked_memory",
+      "desc": "Every tl.load and tl.store in the kernel has a mask"
+    },
+    {
+      "kind": "load_other",
+      "desc": "Every masked tl.load passes other= (the value masked lanes get)"
+    },
+    {
+      "kind": "forbid_calls",
+      "scope": "host",
+      "calls": [
+        "torch.*",
+        "@tensor_methods",
+        "@escapes"
+      ],
+      "desc": "No torch operation computes the answer"
+    },
+    {
+      "kind": "host_tensor_math",
+      "tensors": [
+        "out",
+        "in_"
+      ],
+      "desc": "The launch function does no arithmetic on the tensors"
+    },
+    {
+      "kind": "forbid_imports",
+      "allow": [
+        "triton",
+        "torch",
+        "math"
+      ],
+      "desc": "Only triton, torch and math are imported"
+    }
+  ]
+}

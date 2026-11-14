@@ -1,0 +1,479 @@
+{
+ "schema": 1,
+ "terms": {
+  "thread": {
+   "def": "One copy of a kernel running on the GPU, with its own number that tells it which data to work on.",
+   "aliases": [
+    "threads"
+   ],
+   "triton": "Triton has no per-thread code. The CUDA thread is the nearest idea to one lane of a block of elements."
+  },
+  "block": {
+   "def": "A group of threads that run on the same part of the GPU and can share memory and wait for each other.",
+   "aliases": [
+    "blocks"
+   ],
+   "triton": "The group of neighbouring elements, BLOCK_SIZE of them, that one Triton program handles at once."
+  },
+  "grid": {
+   "def": "All the blocks of one kernel launch.",
+   "aliases": [
+    "grids"
+   ],
+   "triton": "The number of programs in one launch, written as a tuple such as (4,)."
+  },
+  "kernel": {
+   "def": "A function that runs on the GPU, once for every thread.",
+   "aliases": [
+    "kernels"
+   ],
+   "triton": "A function marked @triton.jit that runs on the GPU. One copy, called a program, runs for each block of elements."
+  },
+  "host": {
+   "def": "The CPU and its ordinary memory (RAM).",
+   "aliases": []
+  },
+  "device": {
+   "def": "The GPU and its own memory.",
+   "aliases": []
+  },
+  "global memory": {
+   "def": "The large main memory of the GPU, which every thread and the host can reach, and which is slow to read.",
+   "aliases": [
+    "DRAM"
+   ]
+  },
+  "shared memory": {
+   "def": "A small, fast memory that all threads of one block can read and write.",
+   "aliases": [],
+   "triton": "A small, fast memory inside each GPU core. In CUDA you declare it yourself; in Triton you do not, and the compiler decides when to use it."
+  },
+  "register": {
+   "def": "A private variable slot inside a thread, which no other thread can see.",
+   "aliases": [
+    "registers"
+   ]
+  },
+  "warp": {
+   "def": "A group of 32 threads of a block that the GPU schedules together.",
+   "aliases": [
+    "warps"
+   ]
+  },
+  "barrier": {
+   "def": "A point in the code where each thread waits until every thread of the block has reached it.",
+   "aliases": [
+    "barriers"
+   ],
+   "triton": "A point where work waits for other work to finish. Triton code has no barrier call: operations like tl.sum wait inside themselves, and one kernel launch finishes before the next one starts."
+  },
+  "race condition": {
+   "def": "A bug where the result depends on which thread happens to run first.",
+   "aliases": [
+    "race",
+    "races"
+   ]
+  },
+  "latency": {
+   "def": "The time one operation takes from start to finish.",
+   "aliases": []
+  },
+  "throughput": {
+   "def": "How much work finishes per second.",
+   "aliases": []
+  },
+  "cache": {
+   "def": "A small, fast memory that keeps copies of recently used data so a repeat read is quick.",
+   "aliases": [
+    "caches"
+   ]
+  },
+  "L1 cache": {
+   "def": "The cache closest to the cores, one per streaming multiprocessor.",
+   "aliases": [
+    "L1"
+   ]
+  },
+  "L2 cache": {
+   "def": "The cache shared by the whole GPU, between the L1 caches and global memory.",
+   "aliases": [
+    "L2"
+   ]
+  },
+  "cache hit": {
+   "def": "A read whose data is already in the cache.",
+   "aliases": [
+    "hit",
+    "hits"
+   ]
+  },
+  "cache miss": {
+   "def": "A read whose data is not in the cache, so it must be fetched from the next level.",
+   "aliases": [
+    "miss",
+    "misses"
+   ]
+  },
+  "tile": {
+   "def": "A small piece of the data, such as a square piece of a matrix, that a block loads into shared memory and works on.",
+   "aliases": [
+    "tiles",
+    "tiling",
+    "tiled"
+   ]
+  },
+  "index": {
+   "def": "A number that picks one element of an array.",
+   "aliases": [
+    "indices"
+   ],
+   "lint": "loose"
+  },
+  "element": {
+   "def": "One value stored in an array.",
+   "aliases": [
+    "elements"
+   ],
+   "lint": "loose"
+  },
+  "streaming multiprocessor": {
+   "def": "One of the processing units of a GPU, which runs the blocks it is given.",
+   "aliases": [
+    "SM",
+    "SMs"
+   ]
+  },
+  "guard": {
+   "def": "An if statement that stops a thread from touching data outside the array.",
+   "aliases": [
+    "guards"
+   ],
+   "lint": "loose",
+   "triton": "In Triton, a mask on tl.load and tl.store that keeps the extra lanes of the last program away from memory."
+  },
+  "launch": {
+   "def": "The call that starts a kernel on the GPU with a chosen number of blocks and threads.",
+   "aliases": [],
+   "lint": "loose"
+  },
+  "compute-sanitizer": {
+   "def": "NVIDIA's tool that runs your program and reports out-of-range accesses, races and barrier mistakes.",
+   "aliases": [
+    "sanitizer"
+   ]
+  },
+  "matrix multiply": {
+   "def": "The operation C = A * B, where each entry of C is the dot product of a row of A and a column of B.",
+   "aliases": [
+    "matmul"
+   ],
+   "lint": "loose"
+  },
+  "dot product": {
+   "def": "The sum of the products of two lists of numbers, taken in pairs.",
+   "aliases": [],
+   "lint": "loose"
+  },
+  "bandwidth": {
+   "def": "How many bytes per second a memory can deliver.",
+   "aliases": []
+  },
+  "coalesced": {
+   "def": "A memory access where neighbouring threads read neighbouring addresses, so the GPU serves them together.",
+   "aliases": [
+    "coalescing"
+   ]
+  },
+  "pointer": {
+   "def": "A variable that holds the memory address of another value.",
+   "aliases": [
+    "pointers"
+   ],
+   "lint": "loose"
+  },
+  "array": {
+   "def": "A row of values of the same type, stored one after another.",
+   "aliases": [
+    "arrays"
+   ],
+   "lint": "loose"
+  },
+  "simulated": {
+   "def": "Computed by a small model on paper, not measured on the real GPU.",
+   "aliases": [
+    "simulation"
+   ],
+   "lint": "loose"
+  },
+  "memory-bound": {
+   "def": "Limited by how fast data moves to and from memory, not by how fast the arithmetic is done.",
+   "aliases": [
+    "memory bound"
+   ]
+  },
+  "halo": {
+   "def": "The extra elements around a block's own piece of data that belong to its neighbours but are needed to compute the edge outputs.",
+   "aliases": [
+    "halos"
+   ]
+  },
+  "stencil": {
+   "def": "A computation in which each output depends on a small window of neighbouring inputs.",
+   "aliases": [
+    "stencils"
+   ]
+  },
+  "global index": {
+   "def": "A thread's place among all the threads of a launch, found from its block number and its number inside the block.",
+   "aliases": [
+    "global indices"
+   ],
+   "triton": "The number of the element a lane handles: the program number times BLOCK_SIZE, plus the lane's position."
+  },
+  "out of bounds": {
+   "def": "Outside the memory that belongs to an array, for example an index past its last element.",
+   "aliases": [
+    "out-of-bounds"
+   ]
+  },
+  "broadcasting": {
+   "def": "Combining arrays of different shapes by reusing each value along the dimension where an array has only one.",
+   "aliases": [
+    "broadcast"
+   ]
+  },
+  "reduction": {
+   "def": "Combining many values into one, for example by adding them all."
+  },
+  "tree reduction": {
+   "def": "A reduction done in rounds, where in each round half as many threads each combine two values."
+  },
+  "prefix sum": {
+   "def": "A list in which each entry is the sum of all the input values up to and including its own position.",
+   "aliases": [
+    "prefix sums",
+    "scan"
+   ]
+  },
+  "convolution": {
+   "def": "A computation that slides a short list of weights (the filter) along a signal and, at each position, adds up the products of the weights with the numbers under them."
+  },
+  "filter": {
+   "def": "The short list of weights that a convolution slides along the signal.",
+   "aliases": [
+    "filters"
+   ]
+  },
+  "stride": {
+   "def": "The distance, in elements, between two positions that a loop or a round steps over.",
+   "aliases": [
+    "strides"
+   ]
+  },
+  "block-stride loop": {
+   "def": "A loop in which thread t of a block handles elements t, t + the block size, t + 2 times the block size, and so on.",
+   "aliases": [
+    "block-stride loops"
+   ]
+  },
+  "lane": {
+   "def": "The position, from 0 to 31, of a thread inside its warp.",
+   "aliases": [
+    "lanes"
+   ],
+   "triton": "One position inside a block of elements. The lanes of a program are numbered by tl.arange."
+  },
+  "shuffle": {
+   "def": "An instruction with which a thread reads a register of another thread in the same warp.",
+   "aliases": [
+    "shuffles"
+   ]
+  },
+  "mask": {
+   "def": "In a warp shuffle, a 32-bit number with one bit per lane that names the lanes that take part.",
+   "aliases": [
+    "masks"
+   ],
+   "triton": "A True or False value for each lane of a block. tl.load and tl.store skip the lanes where it is False."
+  },
+  "atomic operation": {
+   "def": "A memory update that the hardware does as one indivisible step, so that other threads cannot get in between.",
+   "aliases": [
+    "atomic",
+    "atomics"
+   ]
+  },
+  "clock cycle": {
+   "def": "One tick of the GPU's clock, in which each unit of the GPU does a fixed small step."
+  },
+  "grid-stride loop": {
+   "def": "A loop in which each thread handles elements i, i + the number of threads in the whole launch, i + twice that number, and so on.",
+   "aliases": [
+    "grid-stride loops"
+   ]
+  },
+  "stream compaction": {
+   "def": "Copying only the elements that pass a test into a dense output array.",
+   "aliases": [
+    "compaction"
+   ]
+  },
+  "ballot": {
+   "def": "A warp instruction that gives every lane the same 32-bit number, in which bit L is the yes or no vote of lane L.",
+   "aliases": [
+    "__ballot_sync"
+   ]
+  },
+  "popcount": {
+   "def": "The number of bits that are 1 in a number.",
+   "aliases": [
+    "popc"
+   ]
+  },
+  "sector": {
+   "def": "A 32-byte piece of global memory, the smallest amount that the GPU fetches.",
+   "aliases": [
+    "sectors"
+   ]
+  },
+  "bank": {
+   "def": "One of the 32 parts of shared memory, each of which can serve one 4-byte word per clock cycle.",
+   "aliases": [
+    "banks"
+   ]
+  },
+  "bank conflict": {
+   "def": "Two or more lanes of a warp using different words of the same bank, so the access is split into several passes.",
+   "aliases": [
+    "bank conflicts"
+   ]
+  },
+  "contention": {
+   "def": "Many threads waiting to update the same memory address, which the hardware does one after another.",
+   "aliases": []
+  },
+  "privatization": {
+   "def": "Giving each block its own private copy of a shared result and adding the copies together at the end.",
+   "aliases": []
+  },
+  "softmax": {
+   "def": "A function that turns a list of scores into positive numbers that add up to 1, by dividing exp of each score by the sum of those exps.",
+   "aliases": [],
+   "lint": "loose"
+  },
+  "overflow": {
+   "def": "A result too large for the number type, which becomes infinity (inf) in floating point.",
+   "aliases": [
+    "overflows"
+   ],
+   "lint": "loose"
+  },
+  "underflow": {
+   "def": "A result too close to zero for the number type, which becomes 0 or keeps fewer digits.",
+   "aliases": [
+    "underflows"
+   ]
+  },
+  "NaN": {
+   "def": "Short for not a number: the result of an undefined operation such as 0 / 0 or inf / inf.",
+   "aliases": [
+    "nan"
+   ]
+  },
+  "tensor core": {
+   "def": "A unit of the GPU that multiplies two small matrices and adds a third in one instruction.",
+   "aliases": [
+    "tensor cores"
+   ],
+   "lint": "loose"
+  },
+  "fragment": {
+   "def": "A small tile of a matrix that is spread over the registers of the 32 lanes of a warp.",
+   "aliases": [
+    "fragments"
+   ]
+  },
+  "half precision": {
+   "def": "A 16-bit floating-point number, with about three decimal digits and a largest value of 65504.",
+   "aliases": []
+  },
+  "accumulator": {
+   "def": "The variable that collects a running sum.",
+   "aliases": [
+    "accumulators"
+   ]
+  },
+  "program": {
+   "def": "One running copy of a Triton kernel, numbered by tl.program_id(0), that handles a whole block of elements at once.",
+   "aliases": [
+    "programs"
+   ],
+   "lint": "loose"
+  },
+  "offsets": {
+   "def": "The element numbers that a program handles, one per lane, which added to a pointer give the address of each element.",
+   "aliases": [
+    "offset"
+   ],
+   "lint": "loose"
+  },
+  "constexpr": {
+   "def": "A kernel parameter whose value is fixed when the kernel is compiled, such as BLOCK_SIZE, marked tl.constexpr.",
+   "aliases": [
+    "tl.constexpr"
+   ],
+   "lint": "loose"
+  },
+  "guard zone": {
+   "def": "Extra memory around a buffer that the checker fills with a known pattern and looks at again after your kernel has run.",
+   "aliases": [
+    "guard zones",
+    "canary",
+    "canaries"
+   ]
+  },
+  "Triton": {
+   "def": "A Python library and compiler for GPU kernels in which you describe what one program does with a block of values.",
+   "aliases": [],
+   "lint": "loose"
+  },
+  "TF32": {
+   "def": "A 19-bit floating-point format with a 10-bit mantissa that the GPU's tensor cores use for float32 inputs unless the code asks for full precision."
+  },
+  "mantissa": {
+   "def": "The part of a floating-point number that holds its significant digits.",
+   "aliases": [
+    "mantissa bits"
+   ]
+  },
+  "precision": {
+   "def": "The number of digits a number keeps, and so how large a rounding error it can make."
+  },
+  "autotune": {
+   "def": "A Triton decorator that runs a kernel with each configuration in a list and keeps the fastest one for a given shape.",
+   "aliases": [
+    "autotuner"
+   ]
+  },
+  "histogram": {
+   "def": "A count of how often each value occurs in a set of data.",
+   "aliases": []
+  },
+  "layer norm": {
+   "def": "A per-row normalization that subtracts the row mean, divides by the row standard deviation, and then applies a learned weight and bias.",
+   "aliases": []
+  },
+  "variance": {
+   "def": "The average of the squared differences between the values and their mean.",
+   "aliases": []
+  },
+  "attention": {
+   "def": "A function that turns query rows into weighted sums of value rows, where the weights measure how well each query matches each key.",
+   "aliases": []
+  },
+  "online softmax": {
+   "def": "A softmax computed one block at a time, with a running maximum and a running sum that are rescaled when a larger score arrives.",
+   "aliases": []
+  }
+ }
+}

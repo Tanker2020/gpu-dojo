@@ -1,0 +1,222 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Device properties reported by the CUDA runtime",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/indexing.cu",
+   "sms": 66,
+   "l2_bytes": 50331648,
+   "max_threads_per_block": 1024,
+   "memory_bus_bits": 256,
+   "peak_gbs": 672.1,
+   "peak_gbs_how": "2 x memory clock x bus width / 8, from the values the driver reports (the theoretical peak, not a measurement)"
+  },
+  "blocksize_1m": {
+   "what": "Time of puzzle 6's add_ten_blocks over 1048576 floats for six block sizes",
+   "unit": "\u00b5s",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/indexing.cu",
+   "n": 1048576,
+   "method": "The GPU is first woken with a busy kernel of about one second. Each value is the median of 15 samples, each sample the time of several back-to-back launches measured with CUDA events. The program is run 5 times; the value is the median of those 5, min and max show the spread. A value is marked not reliable if its 5 results differ by more than 15 percent. Compiled with nvcc -O3. The kernel is puzzles/p06_blocks/solution.cu, unmodified, launched with ceil(1048576 / block size) blocks. The two arrays are 4 MiB each, so the data fits in the L2 cache and the loads do not wait for global memory; each sample is 200 launches. resident_threads_per_sm comes from cudaOccupancyMaxActiveBlocksPerMultiprocessor.",
+   "series": [
+    {
+     "key": "n20_t32",
+     "label": "32 threads per block",
+     "value": 17.26,
+     "min": 16.58,
+     "max": 17.31,
+     "reliable": true,
+     "gbs": 486.1,
+     "n": 1048576,
+     "threads_per_block": 32,
+     "blocks": 32768,
+     "resident_blocks_per_sm": 24,
+     "resident_threads_per_sm": 768
+    },
+    {
+     "key": "n20_t64",
+     "label": "64 threads per block",
+     "value": 8.88,
+     "min": 8.86,
+     "max": 8.92,
+     "reliable": true,
+     "gbs": 944.3,
+     "n": 1048576,
+     "threads_per_block": 64,
+     "blocks": 16384,
+     "resident_blocks_per_sm": 24,
+     "resident_threads_per_sm": 1536
+    },
+    {
+     "key": "n20_t128",
+     "label": "128 threads per block",
+     "value": 5.06,
+     "min": 5.03,
+     "max": 5.08,
+     "reliable": true,
+     "gbs": 1656.6,
+     "n": 1048576,
+     "threads_per_block": 128,
+     "blocks": 8192,
+     "resident_blocks_per_sm": 12,
+     "resident_threads_per_sm": 1536
+    },
+    {
+     "key": "n20_t256",
+     "label": "256 threads per block",
+     "value": 4.34,
+     "min": 4.32,
+     "max": 4.38,
+     "reliable": true,
+     "gbs": 1932.1,
+     "n": 1048576,
+     "threads_per_block": 256,
+     "blocks": 4096,
+     "resident_blocks_per_sm": 6,
+     "resident_threads_per_sm": 1536
+    },
+    {
+     "key": "n20_t512",
+     "label": "512 threads per block",
+     "value": 4.37,
+     "min": 4.35,
+     "max": 4.39,
+     "reliable": true,
+     "gbs": 1919.3,
+     "n": 1048576,
+     "threads_per_block": 512,
+     "blocks": 2048,
+     "resident_blocks_per_sm": 3,
+     "resident_threads_per_sm": 1536
+    },
+    {
+     "key": "n20_t1024",
+     "label": "1024 threads per block",
+     "value": 5.59,
+     "min": 5.58,
+     "max": 5.62,
+     "reliable": true,
+     "gbs": 1500.4,
+     "n": 1048576,
+     "threads_per_block": 1024,
+     "blocks": 1024,
+     "resident_blocks_per_sm": 1,
+     "resident_threads_per_sm": 1024
+    }
+   ]
+  },
+  "blocksize_16m": {
+   "what": "Time of puzzle 6's add_ten_blocks over 16777216 floats for six block sizes",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/indexing.cu",
+   "n": 16777216,
+   "method": "The GPU is first woken with a busy kernel of about one second. Each value is the median of 15 samples, each sample the time of several back-to-back launches measured with CUDA events. The program is run 5 times; the value is the median of those 5, min and max show the spread. A value is marked not reliable if its 5 results differ by more than 15 percent. Compiled with nvcc -O3. The kernel is puzzles/p06_blocks/solution.cu, unmodified, launched with ceil(16777216 / block size) blocks. The two arrays are 64 MiB each, larger than the L2 cache (device.l2_bytes); each sample is 10 launches. resident_threads_per_sm comes from cudaOccupancyMaxActiveBlocksPerMultiprocessor.",
+   "series": [
+    {
+     "key": "n24_t32",
+     "label": "32 threads per block",
+     "value": 0.253,
+     "min": 0.2509,
+     "max": 0.2662,
+     "reliable": true,
+     "gbs": 530.5,
+     "n": 16777216,
+     "threads_per_block": 32,
+     "blocks": 524288,
+     "resident_blocks_per_sm": 24,
+     "resident_threads_per_sm": 768
+    },
+    {
+     "key": "n24_t64",
+     "label": "64 threads per block",
+     "value": 0.2289,
+     "min": 0.2278,
+     "max": 0.2297,
+     "reliable": true,
+     "gbs": 586.5,
+     "n": 16777216,
+     "threads_per_block": 64,
+     "blocks": 262144,
+     "resident_blocks_per_sm": 24,
+     "resident_threads_per_sm": 1536
+    },
+    {
+     "key": "n24_t128",
+     "label": "128 threads per block",
+     "value": 0.2283,
+     "min": 0.228,
+     "max": 0.2294,
+     "reliable": true,
+     "gbs": 587.8,
+     "n": 16777216,
+     "threads_per_block": 128,
+     "blocks": 131072,
+     "resident_blocks_per_sm": 12,
+     "resident_threads_per_sm": 1536
+    },
+    {
+     "key": "n24_t256",
+     "label": "256 threads per block",
+     "value": 0.2296,
+     "min": 0.2283,
+     "max": 0.2319,
+     "reliable": true,
+     "gbs": 584.5,
+     "n": 16777216,
+     "threads_per_block": 256,
+     "blocks": 65536,
+     "resident_blocks_per_sm": 6,
+     "resident_threads_per_sm": 1536
+    },
+    {
+     "key": "n24_t512",
+     "label": "512 threads per block",
+     "value": 0.2292,
+     "min": 0.2255,
+     "max": 0.2299,
+     "reliable": true,
+     "gbs": 585.7,
+     "n": 16777216,
+     "threads_per_block": 512,
+     "blocks": 32768,
+     "resident_blocks_per_sm": 3,
+     "resident_threads_per_sm": 1536
+    },
+    {
+     "key": "n24_t1024",
+     "label": "1024 threads per block",
+     "value": 0.2317,
+     "min": 0.2314,
+     "max": 0.2415,
+     "reliable": true,
+     "gbs": 579.2,
+     "n": 16777216,
+     "threads_per_block": 1024,
+     "blocks": 16384,
+     "resident_blocks_per_sm": 1,
+     "resident_threads_per_sm": 1024
+    }
+   ]
+  }
+ }
+}

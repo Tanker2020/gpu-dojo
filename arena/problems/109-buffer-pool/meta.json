@@ -1,0 +1,37 @@
+{
+ "id": 109,
+ "slug": "buffer-pool",
+ "title": "Buffer Pool",
+ "difficulty": "Medium",
+ "kind": "design",
+ "tags": ["memory-management", "pipeline"],
+ "learn": ["p06_blocks"],
+ "similar": ["e2e-vector-add", "many-small-gemms", "streaming-stats"],
+ "perf": true,
+ "hints": [
+  "cudaMalloc and cudaFree are slow (and cudaFree synchronizes the device). The judge allows 4 cudaMalloc calls in total: allocate ONE slab of capacity bytes in pool_create and carve blocks out of it.",
+  "Nothing about the bookkeeping needs the GPU. Keep it in ordinary host data structures: pool_alloc and pool_free should be pure host code, so they cost nanoseconds, not microseconds.",
+  "Round every request up to a multiple of 256 bytes. Track free blocks by address so that freeing a block can merge it with a free left or right neighbour; without merging, a pool that has been filled with small blocks can never serve a large request again.",
+  "std::map keyed by address plus std::set of (size, address) pairs gives best-fit allocation and neighbour merging in O(log n). A vector scanned from the front works too, but it is the O(n) trap this problem's benchmark is built to expose."
+ ],
+ "limits": {
+  "allocations": "4",
+  "device_bytes_peak": "pool_bytes + 1*MB",
+  "h2d_bytes": "64*KB",
+  "d2h_bytes": "64*KB"
+ },
+ "tests": [
+  {"name": "Example 1", "example": true,
+   "ops": ["pool_create(1024)", "alloc #0 (256 bytes) -> block", "alloc #1 (256) -> block", "alloc #2 (512) -> block", "alloc #3 (1) -> nullptr (pool is full)", "free #1", "alloc #3 (200) -> block", "..."]},
+  {"name": "Example 2", "example": true,
+   "ops": ["pool_create(256)", "alloc #0 (1 byte) -> block", "alloc #1 (1) -> nullptr", "free #0", "alloc #1 (256) -> block", "pool_destroy"]},
+  {"name": "500 tiny allocations (1..255 bytes) are all 256-byte aligned and disjoint"},
+  {"name": "Fill the pool, free in shuffled order, fill again"},
+  {"name": "Neighbouring free blocks must merge (then one block of the whole pool)"},
+  {"name": "Exhaustion returns nullptr and the pool recovers"},
+  {"name": "Two pools used at the same time"},
+  {"name": "4,000 random operations, sizes 1 B .. 100 KB, kernels writing into every block"},
+  {"name": "40,000 operations on a 128 MiB pool (about 8,000 live blocks)", "heavy": true}
+ ],
+ "timeout_s": 60
+}

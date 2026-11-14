@@ -1,0 +1,112 @@
+{
+ "id": 104,
+ "slug": "out-of-core-stats",
+ "title": "Out-of-Core Statistics",
+ "difficulty": "Medium",
+ "kind": "program",
+ "host_memory": "pinned",
+ "tags": [
+  "out-of-core",
+  "streams",
+  "histogram",
+  "reduction",
+  "host-device"
+ ],
+ "learn": [
+  "p18_reduce_sum",
+  "p21_histogram"
+ ],
+ "similar": [
+  "overlapped-transform",
+  "reduction-sum",
+  "histogram"
+ ],
+ "perf": false,
+ "hints": [
+  "The array is bigger than the device budget (128 MB), so it must flow through the GPU in chunks. What state has to survive from one chunk to the next? Only a few numbers: the running sum, min, max and 256 counters. Keep those on the device and fold each chunk into them.",
+  "Reuse one or two chunk-sized device buffers for the whole run; upload chunk c into a buffer, launch the kernel on it, and move on. With two buffers on two streams the upload of the next chunk overlaps with the reduction of the current one.",
+  "For the histogram, build a per-block copy in shared memory (256 counters) and merge it into the global counters once per block. For min and max of non-negative floats you can use atomicMin/atomicMax on the float's bit pattern (reinterpreted as unsigned int), which orders the same way as the value.",
+  "Accumulate the sum in double. Summing half a billion floats in float, or atomically adding into a single float, loses so much precision that the answer fails the 1e-5 tolerance."
+ ],
+ "limits": {
+  "allocations": "16",
+  "device_bytes_peak": "128*MB",
+  "h2d_bytes": "bytes + 1*MB",
+  "d2h_bytes": "1*MB",
+  "pinned_host_bytes": "1*MB"
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "scalars": {
+    "n": 4
+   },
+   "data": {
+    "h_data": [
+     0,
+     0.5,
+     1,
+     0.25
+    ]
+   },
+   "expect": {
+    "h_sum": [
+     1.75
+    ],
+    "h_min": [
+     0
+    ],
+    "h_max": [
+     1
+    ],
+    "h_hist": {
+     "0": 1,
+     "64": 1,
+     "128": 1,
+     "255": 1
+    }
+   }
+  },
+  {
+   "name": "Example 2",
+   "example": true,
+   "scalars": {
+    "n": 1
+   },
+   "data": {
+    "h_data": [
+     0.75
+    ]
+   },
+   "expect": {
+    "h_sum": [
+     0.75
+    ],
+    "h_min": [
+     0.75
+    ],
+    "h_max": [
+     0.75
+    ],
+    "h_hist": {
+     "192": 1
+    }
+   }
+  },
+  {
+   "name": "n = 255 (fewer values than bins)"
+  },
+  {
+   "name": "n = 1,000,003"
+  },
+  {
+   "name": "n = 33,554,435 (a chunk boundary inside the data)"
+  },
+  {
+   "name": "n = 536,870,912 (2 GiB)",
+   "heavy": true
+  }
+ ],
+ "timeout_s": 90
+}

@@ -1,0 +1,36 @@
+{
+  "title": "Filter",
+  "number": 19,
+  "standard": 2,
+  "chapter": "Warps",
+  "summary": "Stream compaction: pack the positive numbers using ballot, popcount and one atomic per block.",
+  "concepts": [
+    "stream compaction",
+    "__ballot_sync",
+    "__popc",
+    "lane mask",
+    "warp/block-aggregated atomics"
+  ],
+  "hints": [
+    "Let every thread decide `keep = (i < size) && a[i] > 0`. Do not return early: the whole warp must reach the ballot (and the whole block the barriers, if you use them).",
+    "mask = __ballot_sync(0xffffffff, keep) gives every lane a 32-bit word where bit L says whether lane L keeps its element. __popc(mask) is how many slots the warp needs, and rank = __popc(mask & ((1u << lane) - 1)) is my position among the kept lanes of my warp.",
+    "Warp-aggregated version: the lowest kept lane (__ffs(mask) - 1) does base = atomicAdd(count, __popc(mask)) and broadcasts it with __shfl_sync(0xffffffff, base, leader); write to out[base + rank]. That already cuts the atomics by up to 32x. Branch on `mask != 0`, not on `keep`, around the shuffle.",
+    "For gold, go one level up: each warp's lane 0 stores __popc(mask) in a __shared__ int[8], __syncthreads(), thread 0 turns those into exclusive offsets and does ONE atomicAdd(count, block_total) for the whole block, stores the returned base in shared memory, __syncthreads() again; then slot = block_base + warp_offset[warp] + rank."
+  ],
+  "rules": [
+    {
+      "desc": "uses __ballot_sync",
+      "pattern": "__ballot_sync\\s*\\(",
+      "require": true
+    }
+  ],
+  "scoring": {
+    "tests": 50,
+    "sanitizer": 20,
+    "perf": 30
+  },
+  "sanitizers": [
+    "racecheck",
+    "synccheck"
+  ]
+}

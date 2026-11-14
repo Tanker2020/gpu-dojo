@@ -1,0 +1,50 @@
+{
+  "id": 51,
+  "slug": "spmv-csr",
+  "title": "Sparse Matrix-Vector Multiply (CSR)",
+  "difficulty": "Medium",
+  "tags": ["sparse", "warp-shuffle", "reduction", "memory-bound", "gather-scatter"],
+  "learn": ["p14_row_sum", "p17_warp_sum"],
+  "similar": ["matrix-vector", "gather", "bfs"],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "The simplest mapping is one thread per row: y[r] is the dot product of the nonzeros row_ptr[r] .. row_ptr[r+1]-1 with the matching entries of x. It is correct. Think about what happens when one row has 50,000 nonzeros and its neighbours have 5.",
+    "Row lengths are very uneven. Use a whole warp per row: the 32 lanes walk the row's nonzeros with stride 32 (consecutive lanes read consecutive memory) and add up their partial products.",
+    "Combine the 32 lane sums with __shfl_down_sync. Lane 0 writes y[r]. A block of 256 threads handles 8 rows; compute the row from the global warp id and guard `row < M` without letting any lane skip the shuffle.",
+    "Empty rows (row_ptr[r] == row_ptr[r+1]) must produce exactly 0, and nnz can be 0."
+  ],
+  "params": [
+    {"name": "row_ptr", "type": "int", "role": "in", "size": "M+1", "gen": {"kind": "custom", "name": "csr"}},
+    {"name": "col_idx", "type": "int", "role": "in", "size": "nnz", "gen": {"kind": "custom", "name": "csr"}},
+    {"name": "values", "type": "float", "role": "in", "size": "nnz", "gen": {"kind": "custom", "name": "csr"}},
+    {"name": "x", "type": "float", "role": "in", "size": "N", "gen": {"kind": "uniform", "lo": -1, "hi": 1}},
+    {"name": "y", "type": "float", "role": "out", "size": "M"},
+    {"name": "M", "type": "int", "role": "scalar"},
+    {"name": "N", "type": "int", "role": "scalar"},
+    {"name": "nnz", "type": "int", "role": "scalar", "derived": true}
+  ],
+  "check": {"mode": "close", "atol": 1e-3, "rtol": 1e-4},
+  "tests": [
+    {"name": "Example 1", "example": true, "scalars": {"M": 3, "N": 3, "nnz": 5},
+     "data": {"row_ptr": [0, 2, 3, 5], "col_idx": [0, 2, 2, 0, 1], "values": [1, 2, 3, 4, 5], "x": [1, 2, 3]},
+     "expect": {"y": [7, 9, 14]}},
+    {"name": "Example 2 (an empty row)", "example": true, "scalars": {"M": 2, "N": 4, "nnz": 2},
+     "data": {"row_ptr": [0, 0, 2], "col_idx": [0, 3], "values": [2, 1], "x": [5, 6, 7, 8]},
+     "expect": {"y": [0, 18]}},
+    {"name": "Empty matrix (nnz = 0)", "scalars": {"M": 3, "N": 2, "nnz": 0},
+     "data": {"row_ptr": [0, 0, 0, 0], "col_idx": [], "values": [], "x": [1, 2]}},
+    {"name": "1 x 1", "scalars": {"M": 1, "N": 1}},
+    {"name": "M = 1000, N = 500", "scalars": {"M": 1000, "N": 500}},
+    {"name": "M = 3001 rows, N = 7 columns (rows as dense as the matrix allows)", "scalars": {"M": 3001, "N": 7}},
+    {"name": "M = 100,000, N = 65,536 (a few very long rows)", "scalars": {"M": 100000, "N": 65536}},
+    {"name": "M = 2,000,000, N = 1,000,000", "scalars": {"M": 2000000, "N": 1000000}, "heavy": true,
+     "bench": {"bytes": "12*nnz + 8*M", "flops": "2*nnz"}}
+  ],
+  "sanitizers": ["memcheck"],
+  "timeout_s": 40,
+  "languages": {
+    "cuda": {"status": "full"},
+    "triton": {"status": "full", "reason": "Row-wise irregular reduction: one program per row (or a warp-sized group) over row_ptr slices.", "note": "Triton programs are blocks, not warps; use one program per row with a masked loop over the row's nonzeros, or tile rows.", "perf": true}
+  }
+}

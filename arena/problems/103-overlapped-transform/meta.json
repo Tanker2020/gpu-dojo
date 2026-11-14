@@ -1,0 +1,94 @@
+{
+ "id": 103,
+ "slug": "overlapped-transform",
+ "title": "Overlapped Transform",
+ "difficulty": "Medium",
+ "kind": "program",
+ "host_memory": "pinned",
+ "tags": [
+  "streams",
+  "host-device",
+  "pipeline",
+  "memory-management"
+ ],
+ "learn": [
+  "p06_blocks"
+ ],
+ "similar": [
+  "e2e-vector-add",
+  "out-of-core-stats",
+  "prefetching-dataloader"
+ ],
+ "perf": true,
+ "hints": [
+  "Time the pieces: uploading 1 GiB takes about 45 ms, downloading it about 45 ms, and the kernel a comparable amount. Done one after the other that is the sum; done concurrently it is closer to the largest.",
+  "The GPU has separate copy engines for host-to-device and device-to-host, and it can run kernels at the same time. To use them, cut the array into chunks and give consecutive chunks to different streams, so that stream A's kernel runs while stream B uploads and stream C downloads.",
+  "cudaMemcpyAsync is only truly asynchronous for pinned host memory, which is what this problem gives you. Within one stream, operations run in order, so a chunk's upload, kernel and download chain safely on the same stream with the same device buffer.",
+  "You do not need the whole array on the device: a handful of chunk-sized device buffers (one per stream, reused for later chunks) is enough. A chunk of 16-64 MB and 3-4 streams works well here. Remember cudaStreamSynchronize (or cudaDeviceSynchronize) before returning, and destroy the streams."
+ ],
+ "limits": {
+  "allocations": "16",
+  "device_bytes_peak": "max(2*bytes, 256*MB) + 1*MB",
+  "h2d_bytes": "1.0*bytes",
+  "d2h_bytes": "1.0*bytes",
+  "pinned_host_bytes": "1*MB"
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "scalars": {
+    "n": 4,
+    "rounds": 1
+   },
+   "data": {
+    "h_in": [
+     0,
+     1,
+     2,
+     3
+    ]
+   },
+   "expect": {
+    "h_out": [
+     2654435769,
+     2727688080,
+     2800940392,
+     2874158896
+    ]
+   }
+  },
+  {
+   "name": "Example 2",
+   "example": true,
+   "scalars": {
+    "n": 1,
+    "rounds": 2
+   },
+   "data": {
+    "h_in": [
+     4294967295
+    ]
+   },
+   "expect": {
+    "h_out": [
+     755289334
+    ]
+   }
+  },
+  {
+   "name": "n = 1,000"
+  },
+  {
+   "name": "n = 12,345,679 (not a multiple of any chunk size)"
+  },
+  {
+   "name": "n = 8,388,609 (one element past 32 MB)"
+  },
+  {
+   "name": "n = 268,435,456 (1 GiB)",
+   "heavy": true
+  }
+ ],
+ "timeout_s": 90
+}

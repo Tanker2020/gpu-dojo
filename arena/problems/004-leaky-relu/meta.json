@@ -1,0 +1,183 @@
+{
+ "id": 4,
+ "slug": "leaky-relu",
+ "title": "Leaky ReLU",
+ "difficulty": "Easy",
+ "tags": [
+  "elementwise",
+  "activation",
+  "memory-bound"
+ ],
+ "learn": [
+  "p06_blocks"
+ ],
+ "similar": [
+  "relu",
+  "value-clipping"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": false,
+ "hints": [
+  "Same mapping as ReLU: one thread per element. The function now has two branches.",
+  "`alpha` is a float scalar argument of `solve`, passed to the kernel by value. Positive inputs pass through, everything else is multiplied by `alpha`.",
+  "`v > 0.0f ? v : alpha * v` compiles to a select with no divergence cost."
+ ],
+ "params": [
+  {
+   "name": "x",
+   "type": "float",
+   "role": "in",
+   "size": "N",
+   "gen": {
+    "kind": "uniform",
+    "lo": -100,
+    "hi": 100
+   }
+  },
+  {
+   "name": "out",
+   "type": "float",
+   "role": "out",
+   "size": "N"
+  },
+  {
+   "name": "alpha",
+   "type": "float",
+   "role": "scalar"
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "close",
+  "atol": 1e-06,
+  "rtol": 1e-06
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "scalars": {
+    "alpha": 0.1,
+    "N": 5
+   },
+   "data": {
+    "x": [
+     -2,
+     -0.5,
+     0,
+     1.5,
+     3
+    ]
+   },
+   "expect": {
+    "out": [
+     -0.2,
+     -0.05,
+     0,
+     1.5,
+     3
+    ]
+   }
+  },
+  {
+   "name": "Example 2",
+   "example": true,
+   "scalars": {
+    "alpha": 0.5,
+    "N": 2
+   },
+   "data": {
+    "x": [
+     -4,
+     4
+    ]
+   },
+   "expect": {
+    "out": [
+     -2,
+     4
+    ]
+   }
+  },
+  {
+   "name": "N = 1",
+   "scalars": {
+    "alpha": 0.01,
+    "N": 1
+   }
+  },
+  {
+   "name": "alpha = 0 behaves like ReLU",
+   "scalars": {
+    "alpha": 0,
+    "N": 7
+   },
+   "data": {
+    "x": [
+     -5,
+     5,
+     -0.25,
+     0.25,
+     0,
+     1000000.0,
+     -1000000.0
+    ]
+   }
+  },
+  {
+   "name": "alpha = 1 is the identity",
+   "scalars": {
+    "alpha": 1,
+    "N": 7
+   },
+   "data": {
+    "x": [
+     -5,
+     5,
+     -0.25,
+     0.25,
+     0,
+     1000000.0,
+     -1000000.0
+    ]
+   }
+  },
+  {
+   "name": "N = 257 (one full block of 256 plus one element)",
+   "scalars": {
+    "alpha": 0.01,
+    "N": 257
+   }
+  },
+  {
+   "name": "N = 1,000,003 (not a multiple of any block size)",
+   "scalars": {
+    "alpha": 0.01,
+    "N": 1000003
+   }
+  },
+  {
+   "name": "N = 25,000,000",
+   "scalars": {
+    "alpha": 0.01,
+    "N": 25000000
+   },
+   "heavy": true,
+   "bench": {
+    "bytes": "8*N",
+    "flops": "N"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck"
+ ],
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "Elementwise select with a scalar alpha; tl.where covers it."}
+ }
+}

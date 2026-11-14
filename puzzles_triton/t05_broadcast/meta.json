@@ -1,0 +1,75 @@
+{
+  "title": "Broadcast",
+  "number": 5,
+  "chapter": "Shapes inside a block",
+  "summary": "Turn a row vector and a column vector into a whole matrix block with [None, :] and [:, None], loading each vector once per program.",
+  "concepts": [
+    "broadcasting",
+    "[None, :] and [:, None]",
+    "2D block from two 1D vectors",
+    "data reuse in registers"
+  ],
+  "hints": [
+    "a is the row vector, with n_cols values; b is the column vector, with n_rows values. Load a with the column offsets into a_vals (BLOCK_X values) and b with the row offsets into b_vals (BLOCK_Y values).",
+    "a_vals[None, :] has shape (1, BLOCK_X) and b_vals[:, None] has shape (BLOCK_Y, 1). Adding them gives a (BLOCK_Y, BLOCK_X) block. BLOCK_X and BLOCK_Y must be powers of two, because tl.arange needs a power-of-two length.",
+    "The output offsets are rows[:, None] * n_cols + cols[None, :], and the mask is (rows[:, None] < n_rows) & (cols[None, :] < n_cols). The two loads need the 1D masks cols < n_cols for a and rows < n_rows for b."
+  ],
+  "standard": 2,
+  "scoring": {
+    "tests": 50,
+    "memory": 20,
+    "perf": 30
+  },
+  "rules": [
+    {
+      "kind": "jit_kernel",
+      "names": [
+        "broadcast_add_kernel"
+      ],
+      "desc": "The kernel broadcast_add_kernel is a @triton.jit function"
+    },
+    {
+      "kind": "requires_calls",
+      "scope": "jit",
+      "calls": [
+        "tl.program_id",
+        "tl.arange",
+        "tl.load",
+        "tl.store"
+      ],
+      "desc": "The kernel uses tl.program_id, tl.arange, tl.load and tl.store"
+    },
+    {
+      "kind": "masked_memory",
+      "desc": "Every tl.load and tl.store in the kernel has a mask"
+    },
+    {
+      "kind": "forbid_calls",
+      "scope": "host",
+      "calls": [
+        "torch.*",
+        "@tensor_methods",
+        "@escapes"
+      ],
+      "desc": "No torch operation computes the answer"
+    },
+    {
+      "kind": "host_tensor_math",
+      "tensors": [
+        "out",
+        "a",
+        "b"
+      ],
+      "desc": "The launch function does no arithmetic on the tensors"
+    },
+    {
+      "kind": "forbid_imports",
+      "allow": [
+        "triton",
+        "torch",
+        "math"
+      ],
+      "desc": "Only triton, torch and math are imported"
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+ "id": 16,
+ "slug": "image-flip",
+ "title": "Image Flip",
+ "difficulty": "Easy",
+ "tags": [
+  "image",
+  "indexing",
+  "2d-indexing",
+  "memory-bound"
+ ],
+ "learn": [
+  "p07_blocks_2d"
+ ],
+ "similar": [
+  "reverse-array",
+  "matrix-copy"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "Output pixel `(row, col)` is input pixel `(row, W - 1 - col)`. The rows themselves keep their order.",
+  "A pixel has `C` bytes. Flipping must move the whole pixel: byte `k` of the output pixel comes from byte `k` of the mirrored input pixel, not from byte `C - 1 - k`.",
+  "A pixel `(row, col)` starts at byte `(row * W + col) * C`. One thread per pixel (a loop over the `C` channels) is simple and keeps each warp reading contiguous bytes."
+ ],
+ "params": [
+  {
+   "name": "image",
+   "type": "uint8_t",
+   "role": "in",
+   "size": "H*W*C",
+   "shape": [
+    "H",
+    "W*C"
+   ],
+   "gen": {
+    "kind": "randint",
+    "lo": 0,
+    "hi": 255
+   }
+  },
+  {
+   "name": "out",
+   "type": "uint8_t",
+   "role": "out",
+   "size": "H*W*C",
+   "shape": [
+    "H",
+    "W*C"
+   ]
+  },
+  {
+   "name": "H",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "W",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "C",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "exact"
+ },
+ "tests": [
+  {
+   "name": "Example 1 (1 x 3, one channel)",
+   "example": true,
+   "scalars": {
+    "H": 1,
+    "W": 3,
+    "C": 1
+   },
+   "data": {
+    "image": [
+     1,
+     2,
+     3
+    ]
+   },
+   "expect": {
+    "out": [
+     3,
+     2,
+     1
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (2 x 2, three channels)",
+   "example": true,
+   "scalars": {
+    "H": 2,
+    "W": 2,
+    "C": 3
+   },
+   "data": {
+    "image": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "expect": {
+    "out": [
+     4,
+     5,
+     6,
+     1,
+     2,
+     3,
+     10,
+     11,
+     12,
+     7,
+     8,
+     9
+    ]
+   }
+  },
+  {
+   "name": "1 x 1 x 1",
+   "scalars": {
+    "H": 1,
+    "W": 1,
+    "C": 1
+   }
+  },
+  {
+   "name": "1 x 5 x 3 (single row)",
+   "scalars": {
+    "H": 1,
+    "W": 5,
+    "C": 3
+   }
+  },
+  {
+   "name": "4 x 1 x 4 (single column: unchanged)",
+   "scalars": {
+    "H": 4,
+    "W": 1,
+    "C": 4
+   }
+  },
+  {
+   "name": "17 x 31 x 1 (odd width, one channel)",
+   "scalars": {
+    "H": 17,
+    "W": 31,
+    "C": 1
+   }
+  },
+  {
+   "name": "20 x 19 x 2",
+   "scalars": {
+    "H": 20,
+    "W": 19,
+    "C": 2
+   }
+  },
+  {
+   "name": "33 x 65 x 3",
+   "scalars": {
+    "H": 33,
+    "W": 65,
+    "C": 3
+   }
+  },
+  {
+   "name": "101 x 98 x 4",
+   "scalars": {
+    "H": 101,
+    "W": 98,
+    "C": 4
+   }
+  },
+  {
+   "name": "4096 x 6144 x 3",
+   "scalars": {
+    "H": 4096,
+    "W": 6144,
+    "C": 3
+   },
+   "heavy": true,
+   "bench": {
+    "bytes": "2*H*W*C",
+    "flops": "0"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck"
+ ],
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "Per-pixel C-byte copy from the mirrored column; 2D grid."}
+ }
+}

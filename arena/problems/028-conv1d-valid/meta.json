@@ -1,0 +1,182 @@
+{
+ "id": 28,
+ "slug": "conv1d-valid",
+ "title": "1D Convolution (valid)",
+ "difficulty": "Easy",
+ "tags": [
+  "convolution",
+  "stencil",
+  "shared-memory",
+  "compute-bound"
+ ],
+ "learn": [
+  "p11_conv1d"
+ ],
+ "similar": [
+  "gaussian-blur",
+  "conv2d"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "Output `i` is the dot product of the window `input[i .. i+K)` with the kernel: `out[i] = sum_j input[i + j] * kernel[j]`. There is no kernel flip, and only positions where the whole window fits are produced, so there are `N - K + 1` outputs.",
+  "With one thread per output, every thread re-reads `K` inputs and `K` kernel taps. Neighbouring threads read overlapping windows, so most of this traffic is redundant. Stage the kernel (up to 2047 floats = 8 KB) in shared memory, and the block's slice of the input (`blockDim.x + K - 1` elements) too.",
+  "The next step is register blocking: let each thread compute 4 consecutive outputs, so one shared-memory value of the input feeds up to 4 multiply-adds. Make sure the tile of input covers `outputs_per_block + K - 1` elements."
+ ],
+ "params": [
+  {
+   "name": "input",
+   "type": "float",
+   "role": "in",
+   "size": "N",
+   "gen": {
+    "kind": "uniform",
+    "lo": -1,
+    "hi": 1
+   }
+  },
+  {
+   "name": "kernel",
+   "type": "float",
+   "role": "in",
+   "size": "K",
+   "gen": {
+    "kind": "uniform",
+    "lo": -1,
+    "hi": 1
+   }
+  },
+  {
+   "name": "out",
+   "type": "float",
+   "role": "out",
+   "size": "N-K+1"
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "K",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "close",
+  "atol": 0.001,
+  "rtol": 0.0001
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "scalars": {
+    "N": 5,
+    "K": 3
+   },
+   "data": {
+    "input": [
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "kernel": [
+     1,
+     0,
+     -1
+    ]
+   },
+   "expect": {
+    "out": [
+     -2,
+     -2,
+     -2
+    ]
+   }
+  },
+  {
+   "name": "Example 2",
+   "example": true,
+   "scalars": {
+    "N": 3,
+    "K": 3
+   },
+   "data": {
+    "input": [
+     2,
+     -1,
+     4
+    ],
+    "kernel": [
+     0.5,
+     2,
+     1
+    ]
+   },
+   "expect": {
+    "out": [
+     3.0
+    ]
+   }
+  },
+  {
+   "name": "N = 1, K = 1",
+   "scalars": {
+    "N": 1,
+    "K": 1
+   }
+  },
+  {
+   "name": "K = 1 (scaling)",
+   "scalars": {
+    "N": 1000,
+    "K": 1
+   }
+  },
+  {
+   "name": "K = N (single output)",
+   "scalars": {
+    "N": 500,
+    "K": 500
+   }
+  },
+  {
+   "name": "N = 5000, K = 2047 (largest kernel)",
+   "scalars": {
+    "N": 5000,
+    "K": 2047
+   }
+  },
+  {
+   "name": "N = 1,000,003, K = 33",
+   "scalars": {
+    "N": 1000003,
+    "K": 33
+   }
+  },
+  {
+   "name": "N = 16,000,000, K = 255",
+   "scalars": {
+    "N": 16000000,
+    "K": 255
+   },
+   "heavy": true,
+   "bench": {
+    "bytes": "8*N",
+    "flops": "2*N*K"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck",
+  "racecheck"
+ ],
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "adapted", "reason": "Same task, but the shared filter/input staging becomes a (BLOCK, K) masked load reduced with tl.sum.", "note": "Triton has no explicit shared tile: build a (BLOCK, K) halo tile per program and tl.sum over the taps, or loop over K chunks for large K."}
+ }
+}

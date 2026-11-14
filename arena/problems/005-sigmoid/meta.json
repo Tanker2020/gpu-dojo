@@ -1,0 +1,158 @@
+{
+ "id": 5,
+ "slug": "sigmoid",
+ "title": "Sigmoid",
+ "difficulty": "Easy",
+ "tags": [
+  "elementwise",
+  "activation",
+  "numerics",
+  "memory-bound"
+ ],
+ "learn": [
+  "p06_blocks"
+ ],
+ "similar": [
+  "silu",
+  "gelu"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": false,
+ "hints": [
+  "One thread per element. `sigmoid(x) = 1 / (1 + exp(-x))`; use `expf` in single precision.",
+  "Check what your formula does for large |x|. `expf(88.8f)` already overflows to infinity: `1 / (1 + inf)` is a fine 0, but `exp(x) / (1 + exp(x))` gives `inf / inf = NaN` for large positive x.",
+  "The formula `1 / (1 + expf(-x))` is safe for every finite float, because only `expf(-x)` appears and an infinite result still yields 0 or 1."
+ ],
+ "params": [
+  {
+   "name": "x",
+   "type": "float",
+   "role": "in",
+   "size": "N",
+   "gen": {
+    "kind": "uniform",
+    "lo": -100,
+    "hi": 100
+   }
+  },
+  {
+   "name": "out",
+   "type": "float",
+   "role": "out",
+   "size": "N"
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "close",
+  "atol": 1e-05,
+  "rtol": 0.0001
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "scalars": {
+    "N": 4
+   },
+   "data": {
+    "x": [
+     0,
+     2,
+     -2,
+     10
+    ]
+   },
+   "expect": {
+    "out": [
+     0.5,
+     0.8807971,
+     0.1192029,
+     0.9999546
+    ]
+   }
+  },
+  {
+   "name": "Example 2",
+   "example": true,
+   "scalars": {
+    "N": 3
+   },
+   "data": {
+    "x": [
+     -0.5,
+     0.5,
+     20
+    ]
+   },
+   "expect": {
+    "out": [
+     0.3775407,
+     0.6224593,
+     1.0
+    ]
+   }
+  },
+  {
+   "name": "N = 1",
+   "scalars": {
+    "N": 1
+   }
+  },
+  {
+   "name": "Extreme magnitudes (|x| up to 100)",
+   "scalars": {
+    "N": 11
+   },
+   "data": {
+    "x": [
+     -100,
+     -88.7,
+     -30,
+     -1e-08,
+     0,
+     1e-08,
+     30,
+     88.7,
+     100,
+     90,
+     -90
+    ]
+   }
+  },
+  {
+   "name": "N = 257 (one full block of 256 plus one element)",
+   "scalars": {
+    "N": 257
+   }
+  },
+  {
+   "name": "N = 1,000,003 (not a multiple of any block size)",
+   "scalars": {
+    "N": 1000003
+   }
+  },
+  {
+   "name": "N = 25,000,000",
+   "scalars": {
+    "N": 25000000
+   },
+   "heavy": true,
+   "bench": {
+    "bytes": "8*N",
+    "flops": "4*N"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck"
+ ],
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "Elementwise 1/(1+exp(-x)); tl.sigmoid or a stable two-branch formula."}
+ }
+}

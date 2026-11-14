@@ -1,0 +1,17 @@
+{
+  "title": "Zip",
+  "number": 2,
+  "chapter": "Threads & Indexing",
+  "summary": "Combine two input arrays element by element.",
+  "concepts": [
+    "elementwise",
+    "multiple inputs",
+    "memory-bound"
+  ],
+  "hints": [
+    "It is the same shape of problem as Puzzle 1, but each thread now reads from two arrays.",
+    "Thread i is responsible for position i in every array: it reads a[i] and b[i] and writes out[i].",
+    "out[i] = a[i] + b[i], with i = threadIdx.x."
+  ],
+  "standard": 2
+}

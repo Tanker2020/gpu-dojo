@@ -1,0 +1,35 @@
+{
+  "title": "Pooling",
+  "number": 9,
+  "chapter": "Shared Memory & Cooperation",
+  "summary": "Sliding-window sums: load a tile plus a halo from the previous block.",
+  "concepts": [
+    "stencil",
+    "halo",
+    "data reuse",
+    "__syncthreads"
+  ],
+  "hints": [
+    "Each output needs a[i-2], a[i-1] and a[i]. Neighbouring threads need overlapping inputs, so load each element once into shared memory.",
+    "Use __shared__ float tile[TPB + 2]. Thread t stores a[i] into tile[t + 2]. The two slots tile[0] and tile[1] are the halo: elements that belong to the previous block.",
+    "Let the first two threads (t < 2) do extra work: tile[t] = a[blockStart - 2 + t], or 0 if that index is negative. Then __syncthreads() outside of any if.",
+    "After the barrier: out[i] = tile[t] + tile[t + 1] + tile[t + 2]. Guard the global load and store with i < size, but not the barrier. Slots for i >= size must not be read as garbage: store 0 there."
+  ],
+  "rules": [
+    {
+      "desc": "uses shared memory (__shared__)",
+      "pattern": "__shared__",
+      "require": true
+    },
+    {
+      "desc": "calls __syncthreads()",
+      "pattern": "__syncthreads\\s*\\(",
+      "require": true
+    }
+  ],
+  "sanitizers": [
+    "racecheck",
+    "synccheck"
+  ],
+  "standard": 2
+}

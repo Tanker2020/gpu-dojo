@@ -1,0 +1,50 @@
+{
+  "id": 47,
+  "slug": "top-k",
+  "title": "Top-K Selection",
+  "difficulty": "Medium",
+  "tags": ["selection", "sorting", "histogram", "multi-kernel", "memory-bound"],
+  "learn": ["p17_warp_sum", "p21_histogram"],
+  "similar": ["argmax", "radix-sort", "top-p-sampling"],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "Sorting the whole array is wasteful when k <= 64. Think about how to find the k-th largest VALUE without ordering everything.",
+    "Radix select: view each float as an order-preserving 32-bit key and decide the key one byte at a time, from the most significant byte. Per byte, histogram the elements that still match the bytes decided so far, then walk the histogram from the top to find which bin holds the k-th largest.",
+    "After four rounds you know the threshold key T and how many copies of T you must keep. One more pass collects the elements strictly greater than T, plus the required number of elements equal to T, into a tiny candidate list of exactly k entries.",
+    "Sort the k candidates (a single block with a bitonic sort in shared memory is plenty) and write values and indices. Float to key: if the sign bit is set, flip all bits; otherwise flip only the sign bit."
+  ],
+  "params": [
+    {"name": "input", "type": "float", "role": "in", "size": "N", "gen": {"kind": "uniform", "lo": -1000, "hi": 1000}},
+    {"name": "values", "type": "float", "role": "out", "size": "k"},
+    {"name": "indices", "type": "int", "role": "out", "size": "k"},
+    {"name": "N", "type": "int", "role": "scalar"},
+    {"name": "k", "type": "int", "role": "scalar"}
+  ],
+  "check": {"values": {"mode": "exact"}, "indices": {"mode": "custom"}},
+  "tests": [
+    {"name": "Example 1", "example": true, "scalars": {"N": 6, "k": 3},
+     "data": {"input": [3, 9, 1, 7, 5, 8]}, "expect": {"values": [9, 8, 7], "indices": [1, 5, 3]}},
+    {"name": "Example 2 (ties)", "example": true, "scalars": {"N": 5, "k": 2},
+     "data": {"input": [4, 2, 4, 4, 1]}, "expect": {"values": [4, 4], "indices": [0, 2]}},
+    {"name": "N = 1, k = 1", "scalars": {"N": 1, "k": 1}},
+    {"name": "k = N = 64", "scalars": {"N": 64, "k": 64}},
+    {"name": "N = 1000, k = 64, only 7 distinct values (heavy ties)", "scalars": {"N": 1000, "k": 64},
+     "gen": {"input": {"kind": "randint", "lo": 0, "hi": 6}}},
+    {"name": "N = 70,000, k = 10, ascending input", "scalars": {"N": 70000, "k": 10},
+     "gen": {"input": {"kind": "arange", "start": -30000, "step": 1}}},
+    {"name": "N = 70,000, k = 10, descending input", "scalars": {"N": 70000, "k": 10},
+     "gen": {"input": {"kind": "arange", "start": 30000, "step": -1}}},
+    {"name": "N = 1,000,003, k = 64", "scalars": {"N": 1000003, "k": 64}},
+    {"name": "N = 1,000,003, k = 17, all values negative", "scalars": {"N": 1000003, "k": 17},
+     "gen": {"input": {"kind": "uniform", "lo": -500, "hi": -1}}},
+    {"name": "N = 32,000,000, k = 64", "scalars": {"N": 32000000, "k": 64}, "heavy": true,
+     "bench": {"bytes": "4*N", "flops": "N"}}
+  ],
+  "sanitizers": ["memcheck", "racecheck"],
+  "timeout_s": 40,
+  "languages": {
+    "cuda": {"status": "full"},
+    "triton": {"status": "adapted", "reason": "Same task, but Triton has tl.topk/tl.sort instead of the CUDA radix-select with __match_any.", "note": "Use tl.topk (k padded to a power of two) or a packed-key tl.sort per tile, then merge block results; values exact, indices any consistent set.", "perf": true}
+  }
+}

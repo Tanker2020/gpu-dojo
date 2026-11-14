@@ -1,0 +1,647 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Device properties reported by the CUDA runtime",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2c/reduce18.cu",
+   "peak_gbs": 672.1,
+   "peak_gbs_how": "2 x memory clock x bus width / 8, from the values the driver reports (the theoretical peak, not a measurement)",
+   "sms": 66
+  },
+  "variants": {
+   "what": "Time of a sum of 16777219 floats (zero-mean random numbers) with 1024 blocks of 256 threads, for four ways to combine the partial sums",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2c/reduce18.cu",
+   "method": "The GPU is first woken with a busy kernel of about one second. Each value is the median of 15 samples, each sample the time of several back-to-back launches measured with CUDA events. The program is run 5 times; the value is the median of those 5, min and max show the spread. A value is marked not reliable if its 5 results differ by more than 15 percent. Compiled with nvcc -O3. 5 launches per sample, each with the memset of out that the puzzle's benchmark includes. 'block' is puzzles/p18_reduce_sum/solution.cu, unmodified; 'elem' is naive.cu, unmodified. 'warp' and 'thread' are the reference's loop followed by one atomicAdd per warp (after the shuffle tree) or per thread (right after the loop). 'atomics' counts atomicAdd calls issued, computed from the launch (not measured); 'gbs' is 4 bytes per element divided by the time. All four results were compared with a double-precision sum.",
+   "series": [
+    {
+     "key": "block",
+     "label": "One atomic per block (the reference)",
+     "value": 0.1063,
+     "min": 0.1059,
+     "max": 0.1067,
+     "reliable": true,
+     "gbs": 631.0,
+     "atomics": 1024
+    },
+    {
+     "key": "warp",
+     "label": "One atomic per warp",
+     "value": 0.1065,
+     "min": 0.1057,
+     "max": 0.1065,
+     "reliable": true,
+     "gbs": 630.0,
+     "atomics": 8192
+    },
+    {
+     "key": "thread",
+     "label": "One atomic per thread",
+     "value": 0.4003,
+     "min": 0.3998,
+     "max": 0.4174,
+     "reliable": true,
+     "gbs": 168.0,
+     "atomics": 262144
+    },
+    {
+     "key": "elem",
+     "label": "One atomic per element (naive.cu)",
+     "value": 23.125,
+     "min": 23.0758,
+     "max": 23.68,
+     "reliable": true,
+     "gbs": 3.0,
+     "atomics": 16777219
+    }
+   ],
+   "n": 16777219,
+   "blocks": 1024
+  },
+  "grid": {
+   "what": "Time of the reference reduce_sum on 16777219 floats for different numbers of blocks of 256 threads",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2c/reduce18.cu",
+   "method": "The GPU is first woken with a busy kernel of about one second. Each value is the median of 15 samples, each sample the time of several back-to-back launches measured with CUDA events. The program is run 5 times; the value is the median of those 5, min and max show the spread. A value is marked not reliable if its 5 results differ by more than 15 percent. Compiled with nvcc -O3. The kernel is unmodified; only the number of blocks in the launch changes. The GPU has 66 streaming multiprocessors.",
+   "series": [
+    {
+     "key": "33",
+     "label": "33 blocks",
+     "value": 0.164,
+     "min": 0.1638,
+     "max": 0.1645,
+     "reliable": true,
+     "blocks": 33,
+     "gbs": 409.0
+    },
+    {
+     "key": "66",
+     "label": "66 blocks",
+     "value": 0.1161,
+     "min": 0.116,
+     "max": 0.1165,
+     "reliable": true,
+     "blocks": 66,
+     "gbs": 578.0
+    },
+    {
+     "key": "132",
+     "label": "132 blocks",
+     "value": 0.1069,
+     "min": 0.1069,
+     "max": 0.1073,
+     "reliable": true,
+     "blocks": 132,
+     "gbs": 628.0
+    },
+    {
+     "key": "264",
+     "label": "264 blocks",
+     "value": 0.1062,
+     "min": 0.1059,
+     "max": 0.1069,
+     "reliable": true,
+     "blocks": 264,
+     "gbs": 632.0
+    },
+    {
+     "key": "528",
+     "label": "528 blocks",
+     "value": 0.1069,
+     "min": 0.1065,
+     "max": 0.1071,
+     "reliable": true,
+     "blocks": 528,
+     "gbs": 628.0
+    },
+    {
+     "key": "1024",
+     "label": "1024 blocks",
+     "value": 0.1058,
+     "min": 0.1057,
+     "max": 0.1061,
+     "reliable": true,
+     "blocks": 1024,
+     "gbs": 634.0
+    },
+    {
+     "key": "2048",
+     "label": "2048 blocks",
+     "value": 0.1061,
+     "min": 0.1058,
+     "max": 0.1066,
+     "reliable": true,
+     "blocks": 2048,
+     "gbs": 633.0
+    },
+    {
+     "key": "4096",
+     "label": "4096 blocks",
+     "value": 0.1059,
+     "min": 0.1056,
+     "max": 0.1065,
+     "reliable": true,
+     "blocks": 4096,
+     "gbs": 634.0
+    },
+    {
+     "key": "65537",
+     "label": "65537 blocks (one element per thread, no loop)",
+     "value": 0.1143,
+     "min": 0.1139,
+     "max": 0.1147,
+     "reliable": true,
+     "blocks": 65537,
+     "gbs": 587.0
+    }
+   ],
+   "sms": 66
+  },
+  "repeat": {
+   "what": "The float result of 40 runs on the same input, for four variants, against the sum in double precision",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2c/reduce18.cu",
+   "method": "The program ran each variant 40 times on the same data (1024 blocks) and counted the different float results. The program was run 5 times; the 5 runs are in 'runs'.",
+   "tolerance": 83.8861,
+   "expected_sum": -257.985596,
+   "abs_sum": 8388609.986,
+   "runs": [
+    {
+     "block": {
+      "distinct": 1,
+      "min": -257.985596,
+      "max": -257.985596,
+      "worst_abs_error": 0
+     },
+     "warp": {
+      "distinct": 1,
+      "min": -257.985596,
+      "max": -257.985596,
+      "worst_abs_error": 0
+     },
+     "thread": {
+      "distinct": 1,
+      "min": -257.985596,
+      "max": -257.985596,
+      "worst_abs_error": 0
+     },
+     "elem": {
+      "distinct": 40,
+      "min": -258.105835,
+      "max": -257.879761,
+      "worst_abs_error": 0.120239
+     }
+    },
+    {
+     "block": {
+      "distinct": 1,
+      "min": -257.985596,
+      "max": -257.985596,
+      "worst_abs_error": 0
+     },
+     "warp": {
+      "distinct": 1,
+      "min": -257.985596,
+      "max": -257.985596,
+      "worst_abs_error": 0
+     },
+     "thread": {
+      "distinct": 1,
+      "min": -257.985596,
+      "max": -257.985596,
+      "worst_abs_error": 0
+     },
+     "elem": {
+      "distinct": 40,
+      "min": -258.086884,
+      "max": -257.886322,
+      "worst_abs_error": 0.101288
+     }
+    },
+    {
+     "block": {
+      "distinct": 1,
+      "min": -257.985596,
+      "max": -257.985596,
+      "worst_abs_error": 0
+     },
+     "warp": {
+      "distinct": 1,
+      "min": -257.985596,
+      "max": -257.985596,
+      "worst_abs_error": 0
+     },
+     "thread": {
+      "distinct": 1,
+      "min": -257.985596,
+      "max": -257.985596,
+      "worst_abs_error": 0
+     },
+     "elem": {
+      "distinct": 40,
+      "min": -258.093506,
+      "max": -257.892273,
+      "worst_abs_error": 0.10791
+     }
+    },
+    {
+     "block": {
+      "distinct": 1,
+      "min": -257.985596,
+      "max": -257.985596,
+      "worst_abs_error": 0
+     },
+     "warp": {
+      "distinct": 1,
+      "min": -257.985596,
+      "max": -257.985596,
+      "worst_abs_error": 0
+     },
+     "thread": {
+      "distinct": 1,
+      "min": -257.985596,
+      "max": -257.985596,
+      "worst_abs_error": 0
+     },
+     "elem": {
+      "distinct": 39,
+      "min": -258.076935,
+      "max": -257.885468,
+      "worst_abs_error": 0.100128
+     }
+    },
+    {
+     "block": {
+      "distinct": 1,
+      "min": -257.985596,
+      "max": -257.985596,
+      "worst_abs_error": 0
+     },
+     "warp": {
+      "distinct": 1,
+      "min": -257.985596,
+      "max": -257.985596,
+      "worst_abs_error": 0
+     },
+     "thread": {
+      "distinct": 1,
+      "min": -257.985596,
+      "max": -257.985596,
+      "worst_abs_error": 0
+     },
+     "elem": {
+      "distinct": 39,
+      "min": -258.110718,
+      "max": -257.894958,
+      "worst_abs_error": 0.125122
+     }
+    }
+   ],
+   "distinct_block": 1,
+   "distinct_elem": 39,
+   "worst_error_elem": 0.125122,
+   "worst_error_block": 0
+  },
+  "checks": {
+   "what": "Wrong solutions run through `python3 pz.py check --file`: how many of the puzzle's tests each passes and what the sanitizers say",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2c/mistakes/ and pz.py check",
+   "method": "Each file in learning/measure/v2c/mistakes/ is a copy of the reference solution with one likely mistake. It was checked with the puzzle's own tests and sanitizers (nvcc -O2 -lineinfo). The check ran once per file; the verdicts of a race can change between runs.",
+   "rows": [
+    {
+     "key": "no_loop",
+     "label": "No grid-stride loop: each thread adds one element",
+     "file": "learning/measure/v2c/mistakes/p18_no_loop.cu",
+     "tests_passed": 1,
+     "tests_total": 4,
+     "tests": [
+      {
+       "name": "size = 1000 (4 blocks, last one partial)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 300000 (grid capped at 1024 blocks: grid-stride loop)",
+       "pass": false,
+       "message": "out: 1 of 1 values are wrong (max error 1893.7). First: out[0] expected 14443 but got 12549.3"
+      },
+      {
+       "name": "size = 1 << 20",
+       "pass": false,
+       "message": "out: 1 of 1 values are wrong (max error 39398.5). First: out[0] expected 52959.2 but got 13560.7"
+      },
+      {
+       "name": "size = (1 << 24) + 3 (16M floats, benchmark)",
+       "pass": false,
+       "message": "out: 1 of 1 values are wrong (max error 3452.85). First: out[0] expected -3644.79 but got -191.944"
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses atomicAdd"
+      },
+      {
+       "ok": true,
+       "rule": "uses a warp shuffle (__shfl_down_sync / __shfl_xor_sync)"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 12,
+     "first_report": ""
+    },
+    {
+     "key": "no_barrier",
+     "label": "No barrier before the first warp reads the warp sums",
+     "file": "learning/measure/v2c/mistakes/p18_no_barrier.cu",
+     "tests_passed": 1,
+     "tests_total": 4,
+     "tests": [
+      {
+       "name": "size = 1000 (4 blocks, last one partial)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 300000 (grid capped at 1024 blocks: grid-stride loop)",
+       "pass": false,
+       "message": "out: 1 of 1 values are wrong (max error 3270.59). First: out[0] expected 14443 but got 11172.4"
+      },
+      {
+       "name": "size = 1 << 20",
+       "pass": false,
+       "message": "out: 1 of 1 values are wrong (max error 12104.5). First: out[0] expected 52959.2 but got 40854.8"
+      },
+      {
+       "name": "size = (1 << 24) + 3 (16M floats, benchmark)",
+       "pass": false,
+       "message": "out: 1 of 1 values are wrong (max error 7295.34). First: out[0] expected -3644.79 but got 3650.55"
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses atomicAdd"
+      },
+      {
+       "ok": true,
+       "rule": "uses a warp shuffle (__shfl_down_sync / __shfl_xor_sync)"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "8 shared-memory hazard(s): 57459 error(s), 0 warning(s)",
+      "synccheck": "clean"
+     },
+     "score": 12,
+     "first_report": "Error: Potential RAW hazard detected at __shared__ 0x4 in block (0,0,0) :"
+    },
+    {
+     "key": "drop_last",
+     "label": "The loop stops one element early",
+     "file": "learning/measure/v2c/mistakes/p18_drop_last.cu",
+     "tests_passed": 3,
+     "tests_total": 4,
+     "tests": [
+      {
+       "name": "size = 1000 (4 blocks, last one partial)",
+       "pass": false,
+       "message": "out: 1 of 1 values are wrong (max error 0.280022). First: out[0] expected 57.919 but got 58.1991"
+      },
+      {
+       "name": "size = 300000 (grid capped at 1024 blocks: grid-stride loop)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 1 << 20",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = (1 << 24) + 3 (16M floats, benchmark)",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses atomicAdd"
+      },
+      {
+       "ok": true,
+       "rule": "uses a warp shuffle (__shfl_down_sync / __shfl_xor_sync)"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 38,
+     "first_report": ""
+    },
+    {
+     "key": "unguarded_lane",
+     "label": "Lanes 8 to 31 read warp_sums[lane] past the end of the array",
+     "file": "learning/measure/v2c/mistakes/p18_unguarded_lane.cu",
+     "tests_passed": 4,
+     "tests_total": 4,
+     "tests": [
+      {
+       "name": "size = 1000 (4 blocks, last one partial)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 300000 (grid capped at 1024 blocks: grid-stride loop)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 1 << 20",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = (1 << 24) + 3 (16M floats, benchmark)",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses atomicAdd"
+      },
+      {
+       "ok": true,
+       "rule": "uses a warp shuffle (__shfl_down_sync / __shfl_xor_sync)"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 100,
+     "first_report": "",
+     "perf": [
+      {
+       "name": "16M floats",
+       "ms": 0.1087,
+       "reference_ms": 0.1074,
+       "tier": "gold"
+      }
+     ]
+    },
+    {
+     "key": "atomic_thread",
+     "label": "One atomicAdd per thread, no shuffles",
+     "file": "learning/measure/v2c/mistakes/p18_atomic_thread.cu",
+     "tests_passed": 4,
+     "tests_total": 4,
+     "tests": [
+      {
+       "name": "size = 1000 (4 blocks, last one partial)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 300000 (grid capped at 1024 blocks: grid-stride loop)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 1 << 20",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = (1 << 24) + 3 (16M floats, benchmark)",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses atomicAdd"
+      },
+      {
+       "ok": false,
+       "rule": "uses a warp shuffle (__shfl_down_sync / __shfl_xor_sync)"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 39,
+     "first_report": "",
+     "perf": [
+      {
+       "name": "16M floats",
+       "ms": 0.4179,
+       "reference_ms": 0.1074,
+       "tier": "slow"
+      }
+     ]
+    },
+    {
+     "key": "atomic_warp",
+     "label": "One atomicAdd per warp, no shared memory",
+     "file": "learning/measure/v2c/mistakes/p18_atomic_warp.cu",
+     "tests_passed": 4,
+     "tests_total": 4,
+     "tests": [
+      {
+       "name": "size = 1000 (4 blocks, last one partial)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 300000 (grid capped at 1024 blocks: grid-stride loop)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 1 << 20",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = (1 << 24) + 3 (16M floats, benchmark)",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses atomicAdd"
+      },
+      {
+       "ok": true,
+       "rule": "uses a warp shuffle (__shfl_down_sync / __shfl_xor_sync)"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 100,
+     "first_report": "",
+     "perf": [
+      {
+       "name": "16M floats",
+       "ms": 0.1091,
+       "reference_ms": 0.1074,
+       "tier": "gold"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

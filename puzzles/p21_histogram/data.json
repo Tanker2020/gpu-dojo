@@ -1,0 +1,550 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Device properties reported by the CUDA runtime",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2c/hist21.cu",
+   "peak_gbs": 672.1,
+   "peak_gbs_how": "2 x memory clock x bus width / 8, from the values the driver reports (the theoretical peak, not a measurement)"
+  },
+  "times": {
+   "what": "Time of the histogram of 67108864 bytes (64 MiB, larger than the L2 cache) with 512 blocks of 256 threads",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2c/hist21.cu",
+   "method": "The GPU is first woken with a busy kernel of about one second. Each value is the median of 15 samples, each sample the time of several back-to-back launches measured with CUDA events. The program is run 5 times; the value is the median of those 5, min and max show the spread. A value is marked not reliable if its 5 results differ by more than 15 percent. Compiled with nvcc -O3. 3 launches per sample for the naive kernel and 10 for the others, each with the memset of bins that the puzzle's benchmark includes. 'naive' is puzzles/p21_histogram/naive.cu and 'private' is solution.cu, both unmodified. 'u32' is the reference with each thread loading 4 bytes at once (written for this measurement). Skewed means 90 percent of the bytes are 77, as in the puzzle's test. The bins of every variant were compared with the exact counts on the CPU and agree. 'gbs' is 1 byte per element divided by the time.",
+   "series": [
+    {
+     "key": "naive_uniform",
+     "label": "global atomic per element, uniform bytes",
+     "value": 15.3265,
+     "min": 15.2945,
+     "max": 15.3607,
+     "reliable": true,
+     "gbs": 4.0
+    },
+    {
+     "key": "private_uniform",
+     "label": "private histogram (the reference), uniform bytes",
+     "value": 0.2671,
+     "min": 0.2665,
+     "max": 0.2882,
+     "reliable": true,
+     "gbs": 251.0
+    },
+    {
+     "key": "u32_uniform",
+     "label": "private histogram, 4 bytes loaded per thread, uniform bytes",
+     "value": 0.1198,
+     "min": 0.1196,
+     "max": 0.1199,
+     "reliable": true,
+     "gbs": 560.0
+    },
+    {
+     "key": "naive_skewed",
+     "label": "global atomic per element, 90% one value",
+     "value": 30.4665,
+     "min": 30.329,
+     "max": 30.8777,
+     "reliable": true,
+     "gbs": 2.0
+    },
+    {
+     "key": "private_skewed",
+     "label": "private histogram (the reference), 90% one value",
+     "value": 0.2668,
+     "min": 0.2657,
+     "max": 0.2677,
+     "reliable": true,
+     "gbs": 252.0
+    },
+    {
+     "key": "u32_skewed",
+     "label": "private histogram, 4 bytes loaded per thread, 90% one value",
+     "value": 0.1196,
+     "min": 0.1193,
+     "max": 0.1203,
+     "reliable": true,
+     "gbs": 561.0
+    }
+   ],
+   "n": 67108864
+  },
+  "contention": {
+   "what": "Time of the naive histogram of 67108864 bytes when the bytes take only k different values (the same bytes % k), and of the reference",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2c/hist21.cu",
+   "method": "The GPU is first woken with a busy kernel of about one second. Each value is the median of 15 samples, each sample the time of several back-to-back launches measured with CUDA events. The program is run 5 times; the value is the median of those 5, min and max show the spread. A value is marked not reliable if its 5 results differ by more than 15 percent. Compiled with nvcc -O3. Uniform random bytes reduced modulo k. 3 launches per sample for the naive kernel and 10 for the private one.",
+   "series": [
+    {
+     "key": "naive_1",
+     "label": "1 different value, global atomic per element",
+     "value": 31.18,
+     "min": 31.154,
+     "max": 31.227,
+     "reliable": true,
+     "k": 1
+    },
+    {
+     "key": "naive_2",
+     "label": "2 different values, global atomic per element",
+     "value": 31.099,
+     "min": 31.072,
+     "max": 31.138,
+     "reliable": true,
+     "k": 2
+    },
+    {
+     "key": "naive_4",
+     "label": "4 different values, global atomic per element",
+     "value": 19.228,
+     "min": 19.214,
+     "max": 19.285,
+     "reliable": true,
+     "k": 4
+    },
+    {
+     "key": "naive_16",
+     "label": "16 different values, global atomic per element",
+     "value": 12.063,
+     "min": 11.929,
+     "max": 12.41,
+     "reliable": true,
+     "k": 16
+    },
+    {
+     "key": "naive_64",
+     "label": "64 different values, global atomic per element",
+     "value": 16.779,
+     "min": 16.746,
+     "max": 17.309,
+     "reliable": true,
+     "k": 64
+    },
+    {
+     "key": "naive_256",
+     "label": "256 different values, global atomic per element",
+     "value": 15.319,
+     "min": 15.276,
+     "max": 15.389,
+     "reliable": true,
+     "k": 256
+    },
+    {
+     "key": "private_1",
+     "label": "1 different values, private histogram",
+     "value": 0.267,
+     "min": 0.267,
+     "max": 0.281,
+     "reliable": true,
+     "k": 1
+    },
+    {
+     "key": "private_2",
+     "label": "2 different values, private histogram",
+     "value": 0.267,
+     "min": 0.267,
+     "max": 0.278,
+     "reliable": true,
+     "k": 2
+    },
+    {
+     "key": "private_4",
+     "label": "4 different values, private histogram",
+     "value": 0.267,
+     "min": 0.266,
+     "max": 0.278,
+     "reliable": true,
+     "k": 4
+    },
+    {
+     "key": "private_16",
+     "label": "16 different values, private histogram",
+     "value": 0.267,
+     "min": 0.267,
+     "max": 0.267,
+     "reliable": true,
+     "k": 16
+    },
+    {
+     "key": "private_64",
+     "label": "64 different values, private histogram",
+     "value": 0.267,
+     "min": 0.266,
+     "max": 0.279,
+     "reliable": true,
+     "k": 64
+    },
+    {
+     "key": "private_256",
+     "label": "256 different values, private histogram",
+     "value": 0.267,
+     "min": 0.266,
+     "max": 0.268,
+     "reliable": true,
+     "k": 256
+    }
+   ],
+   "n": 67108864
+  },
+  "lost": {
+   "what": "Increments lost when the count is not atomic: the sum of all bins after the run, against the number of bytes",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2c/hist21.cu",
+   "n": 67108864,
+   "method": "'global': bins[x] = bins[x] + 1 in global memory. 'shared': the same on a private shared-memory copy, merged with atomicAdd. 512 blocks of 256 threads. Run 5 times; value is the median of the 5 sums, min and max show the spread. Atomic versions always counted all n.",
+   "series": [
+    {
+     "key": "global_uniform",
+     "label": "global, uniform",
+     "counted": 492731,
+     "lost_pct": 99.3,
+     "lost_pct_min": 99.2,
+     "lost_pct_max": 99.3
+    },
+    {
+     "key": "global_skewed",
+     "label": "global, skewed",
+     "counted": 372811,
+     "lost_pct": 99.4,
+     "lost_pct_min": 99.4,
+     "lost_pct_max": 99.4
+    },
+    {
+     "key": "shared_uniform",
+     "label": "shared, uniform",
+     "counted": 50188528,
+     "lost_pct": 25.2,
+     "lost_pct_min": 25.1,
+     "lost_pct_max": 25.5
+    },
+    {
+     "key": "shared_skewed",
+     "label": "shared, skewed",
+     "counted": 7269585,
+     "lost_pct": 89.2,
+     "lost_pct_min": 89.1,
+     "lost_pct_max": 89.2
+    }
+   ]
+  },
+  "profile": {
+   "what": "Nsight Compute counters for one launch of the naive and the private histogram on uniform bytes (64 MiB)",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "ncu on learning/measure/v2c/hist21.cu",
+   "method": "ncu --metrics l1tex__t_requests_pipe_lsu_mem_global_op_red (warp-wide global atomic instructions; the compiler turns an atomicAdd whose result is unused into RED), l1tex__t_sectors_pipe_lsu_mem_global_op_red, sm__sass_inst_executed_op_shared_atom (warp-wide shared-memory atomic instructions), first launch of each kernel.",
+   "rows": [
+    {
+     "key": "naive",
+     "global_requests": 2097152,
+     "global_sectors": 47446048,
+     "shared_atomics": 0
+    },
+    {
+     "key": "private",
+     "global_requests": 4096,
+     "global_sectors": 16384,
+     "shared_atomics": 2097152
+    }
+   ]
+  },
+  "bigbins": {
+   "what": "What nvcc says to a __shared__ array of 65536 unsigned ints (256 KiB), the private histogram for 65536 bins",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "nvcc on a one-line kernel",
+   "returncode": 255,
+   "message": "ptxas error   : Entry function '_Z1kPj' uses too much shared data (0x40000 bytes, 0xc000 max)"
+  },
+  "checks": {
+   "what": "Wrong solutions run through `python3 pz.py check --file`: how many of the puzzle's tests each passes and what the sanitizers say",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2c/mistakes/ and pz.py check",
+   "method": "Each file in learning/measure/v2c/mistakes/ is a copy of the reference solution with one likely mistake. It was checked with the puzzle's own tests and sanitizers (nvcc -O2 -lineinfo). The check ran once per file; the verdicts of a race can change between runs.",
+   "rows": [
+    {
+     "key": "plain_increment",
+     "label": "local[x] += 1 in the private histogram, no atomic",
+     "file": "learning/measure/v2c/mistakes/p21_plain_increment.cu",
+     "tests_passed": 0,
+     "tests_total": 6,
+     "tests": [
+      {
+       "name": "size = 100 (one block, mostly idle threads)",
+       "pass": false,
+       "message": "bins: 19 of 256 values are wrong (max error 2). First: bins[0][4] expected 3 but got 1 | total count: the bins add up to 80, expected 100"
+      },
+      {
+       "name": "size = 100000, uniform random bytes",
+       "pass": false,
+       "message": "bins: 256 of 256 values are wrong (max error 166). First: bins[0][0] expected 369 but got 260 | total count: the bins add up to 67405, expected 100000"
+      },
+      {
+       "name": "size = 100000, skewed (90% one value: heavy contention)",
+       "pass": false,
+       "message": "bins: 209 of 256 values are wrong (max error 89348). First: bins[0][0] expected 42 but got 39 | total count: the bins add up to 10212, expected 100000"
+      },
+      {
+       "name": "size = 300000 (grid capped at 512 blocks: grid-stride loop)",
+       "pass": false,
+       "message": "bins: 256 of 256 values are wrong (max error 441). First: bins[0][0] expected 1179 but got 811 | total count: the bins add up to 206862, expected 300000"
+      },
+      {
+       "name": "size = 1 << 26, uniform random (64 MB benchmark)",
+       "pass": false,
+       "message": "bins: 256 of 256 values are wrong (max error 68761). First: bins[0][0] expected 262246 but got 194616 | total count: the bins add up to 49752079, expected 67108864"
+      },
+      {
+       "name": "size = 1 << 26, skewed (64 MB benchmark)",
+       "pass": false,
+       "message": "bins: 256 of 256 values are wrong (max error 5.96604e+07). First: bins[0][0] expected 26108 but got 25251 | total count: the bins add up to 7226601, expected 67108864"
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "uses atomicAdd"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "timed out after 60s",
+      "synccheck": "timed out after 180s"
+     },
+     "score": 0,
+     "first_report": "Error: Potential WAR hazard detected at __shared__ 0x290 in block (0,0,0) :"
+    },
+    {
+     "key": "plain_global",
+     "label": "bins[x] += 1 in global memory, no atomic",
+     "file": "learning/measure/v2c/mistakes/p21_plain_global.cu",
+     "tests_passed": 0,
+     "tests_total": 6,
+     "tests": [
+      {
+       "name": "size = 100 (one block, mostly idle threads)",
+       "pass": false,
+       "message": "bins: 19 of 256 values are wrong (max error 2). First: bins[0][4] expected 3 but got 1 | total count: the bins add up to 80, expected 100"
+      },
+      {
+       "name": "size = 100000, uniform random bytes",
+       "pass": false,
+       "message": "bins: 256 of 256 values are wrong (max error 440). First: bins[0][0] expected 369 but got 2 | total count: the bins add up to 653, expected 100000"
+      },
+      {
+       "name": "size = 100000, skewed (90% one value: heavy contention)",
+       "pass": false,
+       "message": "bins: 256 of 256 values are wrong (max error 90054). First: bins[0][0] expected 42 but got 1 | total count: the bins add up to 410, expected 100000"
+      },
+      {
+       "name": "size = 300000 (grid capped at 512 blocks: grid-stride loop)",
+       "pass": false,
+       "message": "bins: 256 of 256 values are wrong (max error 1287). First: bins[0][0] expected 1179 but got 6 | total count: the bins add up to 1736, expected 300000"
+      },
+      {
+       "name": "size = 1 << 26, uniform random (64 MB benchmark)",
+       "pass": false,
+       "message": "bins: 256 of 256 values are wrong (max error 261616). First: bins[0][0] expected 262246 but got 1980 | total count: the bins add up to 511087, expected 67108864"
+      },
+      {
+       "name": "size = 1 << 26, skewed (64 MB benchmark)",
+       "pass": false,
+       "message": "bins: 256 of 256 values are wrong (max error 6.04219e+07). First: bins[0][0] expected 26108 but got 1493 | total count: the bins add up to 370733, expected 67108864"
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "uses atomicAdd"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 0,
+     "first_report": ""
+    },
+    {
+     "key": "no_zero_barrier",
+     "label": "No barrier after zeroing the private histogram",
+     "file": "learning/measure/v2c/mistakes/p21_no_zero_barrier.cu",
+     "tests_passed": 6,
+     "tests_total": 6,
+     "tests": [
+      {
+       "name": "size = 100 (one block, mostly idle threads)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 100000, uniform random bytes",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 100000, skewed (90% one value: heavy contention)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 300000 (grid capped at 512 blocks: grid-stride loop)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 1 << 26, uniform random (64 MB benchmark)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 1 << 26, skewed (64 MB benchmark)",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "uses atomicAdd"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 100,
+     "first_report": "",
+     "perf": [
+      {
+       "name": "64M random",
+       "ms": 0.2703,
+       "reference_ms": 0.2703,
+       "tier": "gold"
+      },
+      {
+       "name": "64M skewed",
+       "ms": 0.2703,
+       "reference_ms": 0.2709,
+       "tier": "gold"
+      }
+     ]
+    },
+    {
+     "key": "no_count_barrier",
+     "label": "No barrier between counting and merging",
+     "file": "learning/measure/v2c/mistakes/p21_no_count_barrier.cu",
+     "tests_passed": 0,
+     "tests_total": 6,
+     "tests": [
+      {
+       "name": "size = 100 (one block, mostly idle threads)",
+       "pass": false,
+       "message": "bins: 52 of 256 values are wrong (max error 2). First: bins[6][5] expected 1 but got 0 | total count: the bins add up to 36, expected 100"
+      },
+      {
+       "name": "size = 100000, uniform random bytes",
+       "pass": false,
+       "message": "bins: 256 of 256 values are wrong (max error 88). First: bins[0][0] expected 369 but got 334 | total count: the bins add up to 87186, expected 100000"
+      },
+      {
+       "name": "size = 100000, skewed (90% one value: heavy contention)",
+       "pass": false,
+       "message": "bins: 220 of 256 values are wrong (max error 3101). First: bins[0][0] expected 42 but got 40 | total count: the bins add up to 96341, expected 100000"
+      },
+      {
+       "name": "size = 300000 (grid capped at 512 blocks: grid-stride loop)",
+       "pass": false,
+       "message": "bins: 256 of 256 values are wrong (max error 109). First: bins[0][0] expected 1179 but got 1130 | total count: the bins add up to 282009, expected 300000"
+      },
+      {
+       "name": "size = 1 << 26, uniform random (64 MB benchmark)",
+       "pass": false,
+       "message": "bins: 256 of 256 values are wrong (max error 1850). First: bins[0][0] expected 262246 but got 260882 | total count: the bins add up to 66760075, expected 67108864"
+      },
+      {
+       "name": "size = 1 << 26, skewed (64 MB benchmark)",
+       "pass": false,
+       "message": "bins: 256 of 256 values are wrong (max error 287668). First: bins[0][0] expected 26108 but got 25938 | total count: the bins add up to 66784573, expected 67108864"
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "uses atomicAdd"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 0,
+     "first_report": ""
+    }
+   ]
+  }
+ }
+}

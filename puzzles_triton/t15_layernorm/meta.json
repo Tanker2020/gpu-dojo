@@ -1,0 +1,83 @@
+{
+  "title": "Layer norm",
+  "number": 15,
+  "chapter": "Real Kernels",
+  "summary": "A row-wise layer norm in three passes over the row: the mean, then the biased variance, then the output with a per-column weight and bias.",
+  "concepts": [
+    "layer norm",
+    "three passes over a row",
+    "biased variance",
+    "block-stride loop over a long row",
+    "masked lanes in a reduction"
+  ],
+  "hints": [
+    "One program per row. Because a row can be longer than BLOCK_SIZE, use for start in range(0, n_cols, BLOCK_SIZE) with offsets = start + cols and mask = offsets < n_cols. Load with other=0.0 and add the chunk into a BLOCK_SIZE vector; tl.sum of that vector is the row total.",
+    "The mean is tl.sum(acc, axis=0) / n_cols. The variance is the mean of (x - mean)^2, also divided by n_cols (biased). For the masked lanes, force the deviation to 0 with d = tl.where(mask, x - mean, 0.0) before squaring; otherwise an empty lane adds mean * mean to the variance.",
+    "The third pass reloads x, w and b for each chunk: y = (x - mean) / tl.sqrt(var + eps) * w + b, with eps = 1e-5 and the same mask on the store. A constant row has variance 0, so eps is what keeps the division finite."
+  ],
+  "standard": 2,
+  "scoring": {
+    "tests": 50,
+    "memory": 20,
+    "perf": 30
+  },
+  "rules": [
+    {
+      "kind": "jit_kernel",
+      "names": [
+        "layer_norm_kernel"
+      ],
+      "desc": "The kernel layer_norm_kernel is a @triton.jit function"
+    },
+    {
+      "kind": "requires_calls",
+      "scope": "jit",
+      "calls": [
+        "tl.program_id",
+        "tl.arange",
+        "tl.load",
+        "tl.store",
+        "tl.sum",
+        "tl.sqrt"
+      ],
+      "desc": "The kernel uses tl.program_id, tl.arange, tl.load, tl.store, tl.sum and tl.sqrt"
+    },
+    {
+      "kind": "masked_memory",
+      "desc": "Every tl.load and tl.store in the kernel has a mask"
+    },
+    {
+      "kind": "load_other",
+      "desc": "Every masked tl.load passes other= (the value masked lanes get)"
+    },
+    {
+      "kind": "forbid_calls",
+      "scope": "host",
+      "calls": [
+        "torch.*",
+        "@tensor_methods",
+        "@escapes"
+      ],
+      "desc": "No torch operation computes the answer"
+    },
+    {
+      "kind": "host_tensor_math",
+      "tensors": [
+        "out",
+        "x",
+        "w",
+        "b"
+      ],
+      "desc": "The launch function does no arithmetic on the tensors"
+    },
+    {
+      "kind": "forbid_imports",
+      "allow": [
+        "triton",
+        "torch",
+        "math"
+      ],
+      "desc": "Only triton, torch and math are imported"
+    }
+  ]
+}

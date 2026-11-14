@@ -1,0 +1,105 @@
+{
+ "id": 105,
+ "slug": "out-of-core-sort",
+ "title": "Out-of-Core Sort",
+ "difficulty": "Hard",
+ "kind": "program",
+ "host_memory": "pinned",
+ "tags": [
+  "out-of-core",
+  "sorting",
+  "streams",
+  "host-device"
+ ],
+ "learn": [
+  "p12_prefix_sum",
+  "p21_histogram"
+ ],
+ "similar": [
+  "out-of-core-stats",
+  "overlapped-transform",
+  "radix-sort"
+ ],
+ "perf": true,
+ "hints": [
+  "A sort cannot be done in streaming fashion with a fixed-size summary like a sum: the output depends on all the input. But you can sort pieces that fit on the device, and then you must combine the sorted pieces.",
+  "Combining K sorted runs can be done on the host (a K-way merge, a few seconds for a gigabyte on one core), or you can avoid the merge altogether: choose splitters that cut the sorted runs into pieces of equal size whose value ranges do not overlap, then each piece only needs a final sort.",
+  "To find the splitters, binary-search on the key VALUE: for a candidate v, count how many keys <= v the runs hold (std::upper_bound in every run). The smallest v whose count reaches the target rank is the splitter. When many keys equal v, take just enough of them from the runs, run by run, so that every piece has the exact size.",
+  "You need your own GPU sort (no thrust/cub). A least-significant-digit radix sort does 32/b passes; each pass is: count digits per tile, scan the counts, stable-scatter tile by tile. Keep each piece within the device budget: ping-pong buffers are two copies."
+ ],
+ "limits": {
+  "allocations": "64",
+  "device_bytes_peak": "256*MB",
+  "h2d_bytes": "2.05*bytes + 1*MB",
+  "d2h_bytes": "2.05*bytes + 1*MB",
+  "pinned_host_bytes": "bytes + 1*MB"
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "scalars": {
+    "n": 5
+   },
+   "data": {
+    "h_data": [
+     5,
+     3,
+     9,
+     3,
+     1
+    ]
+   },
+   "expect": {
+    "h_data": [
+     1,
+     3,
+     3,
+     5,
+     9
+    ]
+   }
+  },
+  {
+   "name": "Example 2",
+   "example": true,
+   "scalars": {
+    "n": 1
+   },
+   "data": {
+    "h_data": [
+     7
+    ]
+   },
+   "expect": {
+    "h_data": [
+     7
+    ]
+   }
+  },
+  {
+   "name": "n = 100,003 (one chunk)"
+  },
+  {
+   "name": "n = 20,000,001 (three chunks, ragged tail)",
+   "heavy": true
+  },
+  {
+   "name": "n = 33,554,437, keys 0..9 (heavy duplicates)",
+   "heavy": true
+  },
+  {
+   "name": "n = 40,000,000, all keys equal",
+   "heavy": true
+  },
+  {
+   "name": "n = 30,000,000, descending",
+   "heavy": true
+  },
+  {
+   "name": "n = 268,435,456 (1 GiB)",
+   "heavy": true
+  }
+ ],
+ "timeout_s": 120
+}

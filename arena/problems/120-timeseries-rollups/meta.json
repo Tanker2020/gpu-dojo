@@ -1,0 +1,97 @@
+{
+ "id": 120,
+ "slug": "timeseries-rollups",
+ "title": "Time-Series Rollups",
+ "difficulty": "Hard",
+ "kind": "design",
+ "tags": [
+  "atomics",
+  "indexing",
+  "memory-management",
+  "batching",
+  "reduction"
+ ],
+ "learn": [
+  "p21_histogram",
+  "p19_filter"
+ ],
+ "similar": [
+  "gpu-hash-map",
+  "streaming-stats",
+  "vector-index"
+ ],
+ "perf": true,
+ "hints": [
+  "A reading only has to be aggregated, not stored: keep one cell {count, sum, min, max} per (sensor, bucket) in a dense grid on the device, cell = sensor * num_buckets + time / bucket_width. Ingest is then one thread per reading with atomicAdd on count and sum and atomicMin/atomicMax on the min and max; the order of the batch does not matter.",
+  "Float min/max with integer atomics: map the float to an unsigned integer with the same order (negative: flip all bits, otherwise set the sign bit), keep the unsigned image in the cell, start min at 0xFFFFFFFF and max at 0, and let an empty cell be recognised by its count. The sum needs a double: atomicAdd(double*) exists on every GPU since sm_60.",
+  "A query over many sensors and a long time range touches sensors x buckets cells. Add a coarse level: one cell per (sensor, group of 32 buckets), updated by the SAME ingest thread (a second set of atomics). A query then reads at most 31 fine cells at each end of the range plus one coarse cell per full group, instead of the whole range.",
+  "Assign a warp to a sensor and let its lanes stride over that sensor's list of cells (fine head, coarse middle, fine tail are consecutive in memory); merge (count, sum, min, max) in registers, with __shfl_down_sync inside the warp and shared memory across the warps of the block. Upload the four query arrays as one packed array and bring the results back as one array of structs."
+ ],
+ "limits": {
+  "allocations": "8 + 2*lg",
+  "device_bytes_peak": "1.1*grid_bytes + 64*max_batch + 4*MB",
+  "h2d_bytes": "in_bytes + 4*KB",
+  "d2h_bytes": "out_bytes + 4*KB",
+  "memcpy_calls": "8*calls + 16"
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "ops": [
+    "ts_create(3 sensors, 4 buckets, width 10)   (bucket b covers times 10b .. 10b+9)",
+    "ingest([(s0,t5,2), (s1,t12,-1), (s0,t7,4), (s2,t39,0.5), (s1,t15,3)])",
+    "query(sensors 0..1, buckets 0..1) -> count=4 sum=8 min=-1 max=4",
+    "query(sensors 2..2, buckets 3..3) -> count=1 sum=0.5 min=0.5 max=0.5",
+    "query(sensors 0..2, buckets 2..3) -> count=1 sum=0.5 min=0.5 max=0.5",
+    "query(sensors 0..0, buckets 3..3) -> count=0 sum=0 min=0 max=0"
+   ]
+  },
+  {
+   "name": "Example 2",
+   "example": true,
+   "ops": [
+    "ts_create(2 sensors, 2 buckets, width 100)",
+    "ingest([(s1,t150,-3), (s1,t199,-5)])",
+    "query(sensors 0..1, buckets 0..1) -> count=2 sum=-8 min=-5 max=-3   (everything is in bucket 1)",
+    "query(sensors 1..1, buckets 1..1) -> count=2 sum=-8 min=-5 max=-3",
+    "ingest([(s1,t120,-4), (s0,t99,7)])",
+    "query(sensors 0..1, buckets 1..1) -> count=3 sum=-12 min=-5 max=-3",
+    "query(sensors 1..1, buckets 1..1) -> count=3 sum=-12 min=-5 max=-3",
+    "query(sensors 0..0, buckets 0..1) -> count=1 sum=7 min=7 max=7"
+   ]
+  },
+  {
+   "name": "Only negative values, only positive values, zeros (min and max start values)"
+  },
+  {
+   "name": "Bucket boundaries: times 0, W-1, W and the last valid time"
+  },
+  {
+   "name": "Every bucket range [lo, hi] of a 130-bucket grid, three sensor ranges"
+  },
+  {
+   "name": "Single sensor, all sensors, first and last sensor"
+  },
+  {
+   "name": "Ingest and query interleaved: later readings must show up in every level"
+  },
+  {
+   "name": "A hot cell: 150,000 readings in 3 cells, duplicates everywhere"
+  },
+  {
+   "name": "Large sums: 400,000 readings of magnitude up to 4,096 (float sums would lose bits)"
+  },
+  {
+   "name": "Empty ingest and query batches, queries before any reading"
+  },
+  {
+   "name": "Random grid: 500 sensors x 1,000 buckets, 100,000 readings, 2,000 queries of all shapes"
+  },
+  {
+   "name": "Dashboard: 2,000 sensors x 2,048 one-minute buckets, 3 million readings, 12,000 range queries",
+   "heavy": true
+  }
+ ],
+ "timeout_s": 90
+}

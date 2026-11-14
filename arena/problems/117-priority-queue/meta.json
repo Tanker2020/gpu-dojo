@@ -1,0 +1,88 @@
+{
+ "id": 117,
+ "slug": "priority-queue",
+ "title": "GPU Priority Queue",
+ "difficulty": "Medium",
+ "kind": "design",
+ "tags": [
+  "selection",
+  "sorting",
+  "memory-management",
+  "batching"
+ ],
+ "learn": [
+  "p21_histogram",
+  "p19_filter"
+ ],
+ "similar": [
+  "gpu-hash-map",
+  "vector-index",
+  "top-k"
+ ],
+ "perf": true,
+ "hints": [
+  "Encode every (score, id) pair as ONE 64-bit key whose unsigned order is the priority order: the monotone integer image of the float in the high 32 bits (flip all bits of a negative float, set the sign bit of a non-negative one) and the bitwise complement of the id in the low 32 bits (a lower id gives a bigger key). Ties disappear, and 'the k best items' becomes 'the k biggest keys'.",
+  "Do you need the whole queue sorted? A pop only needs the k biggest keys. Keep the pool UNSORTED (a push is a plain append) and, per pop, find the k-th biggest key by a radix select: MSB-first, one 8-bit digit per pass, a histogram of the digit among the keys that match the prefix found so far.",
+  "Once you know the threshold key, one compaction pass splits the pool into 'keys >= threshold' (at most 4,096 of them: sort that tiny set in one block, in shared memory) and 'the rest', which becomes the new pool. Warp-aggregated atomics (one atomicAdd per warp, ballot + popc for the positions) keep the compaction cheap.",
+  "The host never needs to read a histogram: let the last block of each radix pass choose the digit (a ticket counter + __threadfence), or run a one-thread kernel. Keep the size of the queue on the host, grow the pool geometrically, and use the idle second buffer as staging for pushes."
+ ],
+ "limits": {
+  "allocations": "16 + 4*lg",
+  "device_bytes_peak": "64*peak_size + 2*MB",
+  "h2d_bytes": "in_bytes + 4*KB",
+  "d2h_bytes": "out_bytes + 16*calls + 4*KB",
+  "memcpy_calls": "3*calls + 16"
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "ops": [
+    "pq_create()",
+    "push(scores=[3,1,4,1,5], ids=[10,11,12,13,14])",
+    "pop_top(2) -> ids=[14,12], scores=[5,4]",
+    "push(scores=[4], ids=[9])",
+    "pop_top(3) -> ids=[9,10,11], scores=[4,3,1]   (the new 4 beats the old 3; equal scores 1: id 11 before id 13)",
+    "size() -> 1"
+   ]
+  },
+  {
+   "name": "Example 2",
+   "example": true,
+   "ops": [
+    "pq_create()",
+    "push(scores=[2,2,2,2], ids=[7,3,9,5])",
+    "pop_top(2) -> ids=[3,5], scores=[2,2]   (all scores equal: the lowest ids first)",
+    "pop_top(10) -> 2 items: ids=[7,9], scores=[2,2]",
+    "pop_top(1) -> 0 items (the queue is empty)",
+    "size() -> 0"
+   ]
+  },
+  {
+   "name": "Ties everywhere: scores from {0,1,2}, ties split across several pops"
+  },
+  {
+   "name": "Extreme and negative scores: -FLT_MAX, FLT_MAX, tiny, negative, zero"
+  },
+  {
+   "name": "Empty queue, k = 0, empty pushes, pop more than the size"
+  },
+  {
+   "name": "Ids come back: popped ids are pushed again with new scores"
+  },
+  {
+   "name": "A late batch beats everything: new items better than the ones already popped"
+  },
+  {
+   "name": "Growth: from empty to 60,000 items in 12 batches, then drain in chunks of 4,096"
+  },
+  {
+   "name": "Fuzz: 250 random operations, small queue, many duplicate scores"
+  },
+  {
+   "name": "Scheduler: 400,000 items pushed in 100 batches, interleaved with pops of up to 1,500",
+   "heavy": true
+  }
+ ],
+ "timeout_s": 90
+}

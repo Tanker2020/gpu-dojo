@@ -1,0 +1,41 @@
+{
+  "title": "Tiled Matrix Multiply",
+  "number": 16,
+  "chapter": "Matrix Multiplication",
+  "summary": "Stage tiles of A and B in shared memory so each global value is loaded once per block, not once per thread.",
+  "concepts": [
+    "tiling",
+    "shared memory",
+    "two barriers",
+    "boundary tiles",
+    "data reuse"
+  ],
+  "hints": [
+    "A block of TILE x TILE threads computes a TILE x TILE patch of C. March along K in steps of TILE: in step t, the block needs the TILE x TILE tile of A at columns [t*TILE, t*TILE+TILE) and the tile of B at rows [t*TILE, ...).",
+    "Each thread loads exactly one element of the A tile and one of the B tile into __shared__ arrays (As[ty][tx], Bs[ty][tx]), then __syncthreads(), then does TILE multiply-adds from shared memory: acc += As[ty][k] * Bs[k][tx].",
+    "You need a SECOND __syncthreads() at the end of each tile iteration: otherwise a fast warp can start overwriting As/Bs for the next tile while a slow warp is still reading the current one.",
+    "On the edges, do not skip the loads with an early return (the barriers would then be unbalanced): load 0.0f for elements outside the matrices, keep every thread in the loop, and guard only the final store with row < M && col < N."
+  ],
+  "rules": [
+    {
+      "desc": "uses shared memory (__shared__)",
+      "pattern": "__shared__",
+      "require": true
+    },
+    {
+      "desc": "calls __syncthreads()",
+      "pattern": "__syncthreads\\s*\\(",
+      "require": true
+    }
+  ],
+  "sanitizers": [
+    "racecheck",
+    "synccheck"
+  ],
+  "scoring": {
+    "tests": 50,
+    "sanitizer": 20,
+    "perf": 30
+  },
+  "standard": 2
+}

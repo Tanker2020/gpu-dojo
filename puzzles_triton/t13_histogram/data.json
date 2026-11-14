@@ -1,0 +1,185 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Software and GPU the Triton lessons were measured with",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/measure_triton.py",
+   "method": "Versions read from the Triton environment; the GPU and driver from nvidia-smi."
+  },
+  "times": {
+   "what": "Time of the histogram over 67108864 bytes: one tl.atomic_add per byte (a block of 1024) against a private count per program (a block of 256), on uniform random bytes and on a skewed input where nine of ten bytes are 77",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/bench.py histogram",
+   "method": "The GPU is first kept busy for 0.3 s, because it idles at a low clock. Each sample times enough back-to-back launches to last at least 5 ms (CUDA events, torch.cuda.synchronize), and a value is the median of 15 samples. The benchmark is run 5 times, each in a fresh Python process; the stored value is the median of those 5, min and max show the spread. A value is marked not reliable if its median is more than 15 percent above its fastest round (interference only ever makes a round slower). Compile time is outside every timed region (the kernel is launched once before the warm-up), except in first_launch.",
+   "n": 67108864,
+   "skew_value": 77,
+   "skew_numerator": 9,
+   "skew_denominator": 10,
+   "series": [
+    {
+     "key": "naive_uniform",
+     "label": "One atomic per byte, block of 1024, uniform bytes",
+     "value": 15.1109,
+     "min": 15.0999,
+     "max": 15.1194,
+     "reliable": true,
+     "gbps": 4.4
+    },
+    {
+     "key": "naive_skewed",
+     "label": "One atomic per byte, block of 1024, nine of ten bytes are 77",
+     "value": 30.208,
+     "min": 30.1978,
+     "max": 30.4152,
+     "reliable": true,
+     "gbps": 2.2
+    },
+    {
+     "key": "private256_uniform",
+     "label": "Private count per program, block of 256, uniform bytes",
+     "value": 4.9788,
+     "min": 4.9715,
+     "max": 5.0022,
+     "reliable": true,
+     "gbps": 13.5
+    },
+    {
+     "key": "private256_skewed",
+     "label": "Private count per program, block of 256, nine of ten bytes are 77",
+     "value": 4.969,
+     "min": 4.8141,
+     "max": 4.9926,
+     "reliable": true,
+     "gbps": 13.5
+    }
+   ]
+  },
+  "blocks": {
+   "what": "Time of the privatized histogram over 67108864 bytes, with a block of 64, 128 and 256 bytes per program, on uniform and skewed bytes",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/bench.py histogram",
+   "method": "The GPU is first kept busy for 0.3 s, because it idles at a low clock. Each sample times enough back-to-back launches to last at least 5 ms (CUDA events, torch.cuda.synchronize), and a value is the median of 15 samples. The benchmark is run 5 times, each in a fresh Python process; the stored value is the median of those 5, min and max show the spread. A value is marked not reliable if its median is more than 15 percent above its fastest round (interference only ever makes a round slower). Compile time is outside every timed region (the kernel is launched once before the warm-up), except in first_launch.",
+   "n": 67108864,
+   "series": [
+    {
+     "key": "private64_uniform",
+     "label": "Private count, block of 64, uniform bytes",
+     "value": 9.8776,
+     "min": 9.7241,
+     "max": 9.9031,
+     "reliable": true
+    },
+    {
+     "key": "private64_skewed",
+     "label": "Private count, block of 64, skewed bytes",
+     "value": 9.8804,
+     "min": 9.8772,
+     "max": 9.903,
+     "reliable": true
+    },
+    {
+     "key": "private128_uniform",
+     "label": "Private count, block of 128, uniform bytes",
+     "value": 5.0166,
+     "min": 4.9956,
+     "max": 5.0488,
+     "reliable": true
+    },
+    {
+     "key": "private128_skewed",
+     "label": "Private count, block of 128, skewed bytes",
+     "value": 5.0142,
+     "min": 5.0125,
+     "max": 5.036,
+     "reliable": true
+    },
+    {
+     "key": "private256_uniform",
+     "label": "Private count, block of 256, uniform bytes",
+     "value": 4.9788,
+     "min": 4.9715,
+     "max": 5.0022,
+     "reliable": true
+    },
+    {
+     "key": "private256_skewed",
+     "label": "Private count, block of 256, skewed bytes",
+     "value": 4.969,
+     "min": 4.8141,
+     "max": 4.9926,
+     "reliable": true
+    }
+   ]
+  },
+  "checks": {
+   "what": "Wrong solutions run through python3 pz.py check --track triton --file; the lessons quote these messages",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/mistakes/t13_histogram",
+   "runs": {
+    "load_store_race": {
+     "message": "bins: 18 of 256 values are wrong (max error 2). First: bins[0][0] expected 2 but got 1",
+     "verdict": "Wrong Answer",
+     "score": 0,
+     "tier": "",
+     "perf": "",
+     "output": "Checking t13_histogram ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel histogram_kernel is a @triton.jit function\n  \u2718 rule: The kernel uses tl.program_id, tl.arange, tl.load and tl.atomic_add  (`tl.atomic_add` is never called.)\n  \u2714 rule: Every tl.load and tl.store in the kernel has a mask\n  \u2714 rule: Every masked tl.load passes other= (the value masked lanes get)\n  \u2718 rule: Every write to bins is a tl.atomic_add  (line 13: `tl.store` writes to bins_ptr; every write there must be tl.atomic_add.)\n  \u2714 rule: The kernel does not use tl.histogram (the puzzle is to count with your own atomics)\n  \u2714 rule: No torch operation computes the answer\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  FAIL size = 100 (one program, mostly idle lanes)  (8 pts)\n       bins: 18 of 256 values are wrong (max error 2). First: bins[0][0] expected 2 but got 1\n  FAIL size = 100000, uniform random bytes  (10 pts)\n       bins: 256 of 256 values are wrong (max error 442). First: bins[0][0] expected 387 but got 1\n  FAIL size = 100000, skewed (nine of ten bytes are 77)  (10 pts)\n       bins: 256 of 256 values are wrong (max error 90172). First: bins[0][0] expected 42 but got 1\n  FAIL size = 300001 (not a multiple of the block)  (7 pts)\n       bins: 256 of 256 values are wrong (max error 1268). First: bins[0][0] expected 1176 but got 1\n  FAIL size = 1 << 26, uniform random (also timed)  (7 pts)\n       bins: 256 of 256 values are wrong (max error 263579). First: bins[0][0] expected 261494 but got 187\n  FAIL size = 1 << 26, skewed (also timed)  (8 pts)\n       bins: 256 of 256 values are wrong (max error 6.0428e+07). First: bins[0][0] expected 26214 but got 128\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n\nVerdict: Wrong Answer\n\nScore 0/100  tests 0.0/50  memory 0/20  perf 0.0/30  (halved: rule violated)\nNot solved yet."
+    },
+    "plain_store_count": {
+     "message": "bins: 256 of 256 values are wrong (max error 442). First: bins[0][0] expected 387 but got 2",
+     "verdict": "Wrong Answer",
+     "score": 4,
+     "tier": "",
+     "perf": "",
+     "output": "Checking t13_histogram ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel histogram_kernel is a @triton.jit function\n  \u2714 rule: The kernel uses tl.program_id, tl.arange, tl.load and tl.atomic_add\n  \u2718 rule: Every tl.load and tl.store in the kernel has a mask  (line 15: tl.store has no mask.)\n  \u2714 rule: Every masked tl.load passes other= (the value masked lanes get)\n  \u2718 rule: Every write to bins is a tl.atomic_add  (line 15: `tl.store` writes to bins_ptr; every write there must be tl.atomic_add.)\n  \u2714 rule: The kernel does not use tl.histogram (the puzzle is to count with your own atomics)\n  \u2714 rule: No torch operation computes the answer\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  PASS size = 100 (one program, mostly idle lanes)  (8 pts)\n  FAIL size = 100000, uniform random bytes  (10 pts)\n       bins: 256 of 256 values are wrong (max error 442). First: bins[0][0] expected 387 but got 2\n  FAIL size = 100000, skewed (nine of ten bytes are 77)  (10 pts)\n       bins: 256 of 256 values are wrong (max error 89942). First: bins[0][0] expected 42 but got 0\n  FAIL size = 300001 (not a multiple of the block)  (7 pts)\n       bins: 256 of 256 values are wrong (max error 1268). First: bins[0][0] expected 1176 but got 2\n  FAIL size = 1 << 26, uniform random (also timed)  (7 pts)\n       bins: 256 of 256 values are wrong (max error 263753). First: bins[0][0] expected 261494 but got 0\n  FAIL size = 1 << 26, skewed (also timed)  (8 pts)\n       bins: 256 of 256 values are wrong (max error 6.04279e+07). First: bins[0][0] expected 26214 but got 1\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n\nVerdict: Wrong Answer\n\nScore 4/100  tests 8.0/50  memory 0/20  perf 0.0/30  (halved: rule violated)\nNot solved yet."
+    },
+    "torch_cheat": {
+     "message": "\u2718 rule: No torch operation computes the answer  (line 18: .copy_() is not allowed here.)",
+     "verdict": "Rule Violated",
+     "score": 46,
+     "tier": "gold",
+     "perf": "perf histogram, 67108864 bytes, uniform: 2.8938 ms, 23.2 GB/s  (reference 4.9859 ms \u2192 gold)",
+     "output": "Checking t13_histogram ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel histogram_kernel is a @triton.jit function\n  \u2714 rule: The kernel uses tl.program_id, tl.arange, tl.load and tl.atomic_add\n  \u2714 rule: Every tl.load and tl.store in the kernel has a mask\n  \u2714 rule: Every masked tl.load passes other= (the value masked lanes get)\n  \u2714 rule: Every write to bins is a tl.atomic_add\n  \u2714 rule: The kernel does not use tl.histogram (the puzzle is to count with your own atomics)\n  \u2718 rule: No torch operation computes the answer  (line 18: .copy_() is not allowed here.)\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  PASS size = 100 (one program, mostly idle lanes)  (8 pts)\n  PASS size = 100000, uniform random bytes  (10 pts)\n  PASS size = 100000, skewed (nine of ten bytes are 77)  (10 pts)\n  PASS size = 300001 (not a multiple of the block)  (7 pts)\n  PASS size = 1 << 26, uniform random (also timed)  (7 pts)\n  PASS size = 1 << 26, skewed (also timed)  (8 pts)\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n  perf histogram, 67108864 bytes, uniform: 2.8938 ms, 23.2 GB/s  (reference 4.9859 ms \u2192 gold)\n  perf histogram, 67108864 bytes, skewed: 12.3156 ms, 5.4 GB/s  (reference 4.9907 ms \u2192 bronze)\n\nVerdict: Rule Violated\n\nScore 46/100  tests 50.0/50  memory 20/20  perf 22.5/30  (halved: rule violated)\nNot solved yet."
+    },
+    "wrong_bin": {
+     "message": "bins: 116 of 256 values are wrong (max error 5). First: bins[0][1] expected 0 but got 1",
+     "verdict": "Wrong Answer",
+     "score": 0,
+     "tier": "",
+     "perf": "",
+     "output": "Checking t13_histogram ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel histogram_kernel is a @triton.jit function\n  \u2714 rule: The kernel uses tl.program_id, tl.arange, tl.load and tl.atomic_add\n  \u2714 rule: Every tl.load and tl.store in the kernel has a mask\n  \u2714 rule: Every masked tl.load passes other= (the value masked lanes get)\n  \u2714 rule: Every write to bins is a tl.atomic_add\n  \u2714 rule: The kernel does not use tl.histogram (the puzzle is to count with your own atomics)\n  \u2714 rule: No torch operation computes the answer\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  FAIL size = 100 (one program, mostly idle lanes)  (8 pts)\n       bins: 116 of 256 values are wrong (max error 5). First: bins[0][1] expected 0 but got 1\n  FAIL size = 100000, uniform random bytes  (10 pts)\n       bins: 256 of 256 values are wrong (max error 485). First: bins[0][0] expected 387 but got 796\n  FAIL size = 100000, skewed (nine of ten bytes are 77)  (10 pts)\n       bins: 256 of 256 values are wrong (max error 90164). First: bins[0][0] expected 42 but got 79\n  FAIL size = 300001 (not a multiple of the block)  (7 pts)\n       bins: 256 of 256 values are wrong (max error 1317). First: bins[0][0] expected 1176 but got 2403\n  FAIL size = 1 << 26, uniform random (also timed)  (7 pts)\n       bins: 256 of 256 values are wrong (max error 264261). First: bins[0][0] expected 261494 but got 523770\n  FAIL size = 1 << 26, skewed (also timed)  (8 pts)\n       bins: 256 of 256 values are wrong (max error 6.04283e+07). First: bins[0][0] expected 26214 but got 52390\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n\nVerdict: Wrong Answer\n\nScore 0/100  tests 0.0/50  memory 0/20  perf 0.0/30\nNot solved yet."
+    }
+   }
+  }
+ }
+}

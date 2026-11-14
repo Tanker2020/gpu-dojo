@@ -1,0 +1,88 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Device properties reported by the CUDA runtime",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/indexing.cu",
+   "sms": 66,
+   "l2_bytes": 50331648,
+   "max_threads_per_block": 1024,
+   "memory_bus_bits": 256,
+   "peak_gbs": 672.1,
+   "peak_gbs_how": "2 x memory clock x bus width / 8, from the values the driver reports (the theoretical peak, not a measurement)"
+  },
+  "zip": {
+   "what": "Time of out[i] = a[i] + b[i] over 67108864 floats, and the same kernel with extra multiply-adds on each sum before it is stored",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/indexing.cu",
+   "n": 67108864,
+   "method": "The GPU is first woken with a busy kernel of about one second. Each value is the median of 15 samples, each sample the time of several back-to-back launches measured with CUDA events. The program is run 5 times; the value is the median of those 5, min and max show the spread. A value is marked not reliable if its 5 results differ by more than 15 percent. Compiled with nvcc -O3. 256 threads per block, 5 launches per sample, arrays of 256 MB. The kernel is the puzzle's body with the global index from puzzle 6. 'GB/s' counts 12 bytes per element (two reads, one write). The extra work is N dependent multiply-adds (v = v * 1.0001f + 0.5f) per element.",
+   "series": [
+    {
+     "key": "add",
+     "label": "a + b",
+     "value": 1.3507,
+     "min": 1.3297,
+     "max": 1.3576,
+     "reliable": true,
+     "gbs": 596.2,
+     "n": 67108864
+    },
+    {
+     "key": "add_16",
+     "label": "a + b, then 16 multiply-adds",
+     "value": 1.3479,
+     "min": 1.3435,
+     "max": 1.3527,
+     "reliable": true,
+     "gbs": 597.4,
+     "n": 67108864
+    },
+    {
+     "key": "add_64",
+     "label": "a + b, then 64 multiply-adds",
+     "value": 1.3345,
+     "min": 1.3338,
+     "max": 1.3502,
+     "reliable": true,
+     "gbs": 603.4,
+     "n": 67108864
+    },
+    {
+     "key": "add_256",
+     "label": "a + b, then 256 multiply-adds",
+     "value": 1.3373,
+     "min": 1.3302,
+     "max": 1.3461,
+     "reliable": true,
+     "gbs": 602.2,
+     "n": 67108864
+    },
+    {
+     "key": "add_1024",
+     "label": "a + b, then 1024 multiply-adds",
+     "value": 3.3407,
+     "min": 3.3372,
+     "max": 3.3472,
+     "reliable": true,
+     "gbs": 241.1,
+     "n": 67108864
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,95 @@
+{
+  "title": "Histogram",
+  "number": 13,
+  "chapter": "Atomics",
+  "summary": "Count bytes 0..255 with a private count for all 256 bins per program and one tl.atomic_add per bin, after measuring the skew penalty of one atomic per byte.",
+  "concepts": [
+    "tl.atomic_add",
+    "contention",
+    "privatization",
+    "one-hot counting",
+    "data-dependent performance",
+    "masks on atomics"
+  ],
+  "hints": [
+    "Each program handles BLOCK_SIZE bytes. offsets = tl.program_id(0) * BLOCK_SIZE + tl.arange(0, BLOCK_SIZE), and mask = offsets < n stops the lanes past the end. Load the bytes with tl.load(data_ptr + offsets, mask=mask, other=0).",
+    "Compare the loaded values with all 256 bin numbers: all_bins = tl.arange(0, 256) and onehot = ((values[:, None] == all_bins[None, :]) & mask[:, None]).to(tl.int32). counts = tl.sum(onehot, axis=0) is this program's count for every bin.",
+    "Merge the 256 counts with one tl.atomic_add(bins_ptr + all_bins, counts). Every write to bins must be an atomic. One tl.atomic_add per byte is also correct, but it is the slower version the lesson measures on the skewed input."
+  ],
+  "standard": 2,
+  "scoring": {
+    "tests": 50,
+    "memory": 20,
+    "perf": 30
+  },
+  "rules": [
+    {
+      "kind": "jit_kernel",
+      "names": [
+        "histogram_kernel"
+      ],
+      "desc": "The kernel histogram_kernel is a @triton.jit function"
+    },
+    {
+      "kind": "requires_calls",
+      "scope": "jit",
+      "calls": [
+        "tl.program_id",
+        "tl.arange",
+        "tl.load",
+        "tl.atomic_add"
+      ],
+      "desc": "The kernel uses tl.program_id, tl.arange, tl.load and tl.atomic_add"
+    },
+    {
+      "kind": "masked_memory",
+      "desc": "Every tl.load and tl.store in the kernel has a mask"
+    },
+    {
+      "kind": "load_other",
+      "desc": "Every masked tl.load passes other= (the value masked lanes get)"
+    },
+    {
+      "kind": "atomic_writes_only",
+      "ptrs": [
+        "bins_ptr"
+      ],
+      "desc": "Every write to bins is a tl.atomic_add"
+    },
+    {
+      "kind": "forbid_calls",
+      "scope": "jit",
+      "calls": [
+        "tl.histogram"
+      ],
+      "desc": "The kernel does not use tl.histogram (the puzzle is to count with your own atomics)"
+    },
+    {
+      "kind": "forbid_calls",
+      "scope": "host",
+      "calls": [
+        "torch.*",
+        "@tensor_methods",
+        "@escapes"
+      ],
+      "desc": "No torch operation computes the answer"
+    },
+    {
+      "kind": "host_tensor_math",
+      "tensors": [
+        "bins",
+        "data"
+      ],
+      "desc": "The launch function does no arithmetic on the tensors"
+    },
+    {
+      "kind": "forbid_imports",
+      "allow": [
+        "triton",
+        "torch",
+        "math"
+      ],
+      "desc": "Only triton, torch and math are imported"
+    }
+  ]
+}

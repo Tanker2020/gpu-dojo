@@ -1,0 +1,296 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Device properties reported by the CUDA runtime",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2b/naive_mm.cu",
+   "peak_gbs": 672.1,
+   "peak_gbs_how": "2 x memory clock x bus width / 8, from the values the driver reports (the theoretical peak, not a measurement)"
+  },
+  "times": {
+   "what": "Time of the puzzle's matmul_naive (reference solution, 16 x 16 threads per block) on square matrices",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2b/naive_mm.cu",
+   "method": "The GPU is first woken with a busy kernel of about one second. Each value is the median of 15 samples, each sample the time of several back-to-back launches measured with CUDA events. The program is run 5 times; the value is the median of those 5, min and max show the spread. A value is marked not reliable if its 5 results differ by more than 15 percent. Compiled with nvcc -O3. 50 launches per sample at 256 and 512, 10 at 1024 and 3 at 2048. The kernel is puzzles/p15_matmul_naive/solution.cu, unmodified. 'gflops' is 2 x N^3 divided by the time.",
+   "series": [
+    {
+     "key": "256",
+     "label": "256 x 256 x 256",
+     "value": 0.0151,
+     "min": 0.0151,
+     "max": 0.0158,
+     "reliable": true,
+     "n": 256,
+     "gflops": 2222.0,
+     "dram_bytes_if_every_load_missed": 134217728
+    },
+    {
+     "key": "512",
+     "label": "512 x 512 x 512",
+     "value": 0.1055,
+     "min": 0.1051,
+     "max": 0.1098,
+     "reliable": true,
+     "n": 512,
+     "gflops": 2544.0,
+     "dram_bytes_if_every_load_missed": 1073741824
+    },
+    {
+     "key": "1024",
+     "label": "1024 x 1024 x 1024",
+     "value": 0.7913,
+     "min": 0.791,
+     "max": 0.7949,
+     "reliable": true,
+     "n": 1024,
+     "gflops": 2714.0,
+     "dram_bytes_if_every_load_missed": 8589934592
+    },
+    {
+     "key": "2048",
+     "label": "2048 x 2048 x 2048",
+     "value": 6.3132,
+     "min": 6.3037,
+     "max": 6.3226,
+     "reliable": true,
+     "n": 2048,
+     "gflops": 2721.0,
+     "dram_bytes_if_every_load_missed": 68719476736
+    }
+   ]
+  },
+  "xrow": {
+   "what": "Time of the naive kernel at 1024 x 1024 x 1024 with x as the column (the puzzle's convention) and with x as the row (the launch is swapped so the result is the same)",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2b/naive_mm.cu",
+   "method": "The GPU is first woken with a busy kernel of about one second. Each value is the median of 15 samples, each sample the time of several back-to-back launches measured with CUDA events. The program is run 5 times; the value is the median of those 5, min and max show the spread. A value is marked not reliable if its 5 results differ by more than 15 percent. Compiled with nvcc -O3. 10 launches per sample. The two results were compared on every element and are identical.",
+   "series": [
+    {
+     "key": "x_col",
+     "label": "x is the column (the convention)",
+     "value": 0.7913,
+     "min": 0.791,
+     "max": 0.7949,
+     "reliable": true
+    },
+    {
+     "key": "x_row",
+     "label": "x is the row",
+     "value": 3.379,
+     "min": 3.3747,
+     "max": 3.3913,
+     "reliable": true
+    }
+   ]
+  },
+  "traffic": {
+   "what": "Time to read every load of the 1024 x 1024 x 1024 naive kernel from global memory at the peak memory bandwidth, against the time the kernel took",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "computed from device.peak_gbs and times.series.1024",
+   "computed": true,
+   "bytes": 8589934592,
+   "ms_at_peak": 12.78
+  },
+  "profile": {
+   "what": "Nsight Compute counters for one launch of matmul_naive (1024 x 1024 x 1024)",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "ncu on learning/measure/v2b/naive_mm.cu",
+   "method": "ncu --metrics l1tex__t_sector_pipe_lsu_mem_global_op_ld_hit_rate.pct,smsp__inst_executed_op_global_ld.sum for the first launch of matmul_naive, run by the program in profiling mode. global_ld_instructions counts warp-level load instructions that read global memory. l1_hit_pct is the share of 32-byte sectors requested by global loads that the L1 cache already held.",
+   "rows": [
+    {
+     "key": "naive_1024",
+     "l1_hit_pct": 87.65,
+     "global_ld_instructions": 67108864.0,
+     "n": 1024
+    }
+   ]
+  },
+  "checks": {
+   "what": "Wrong solutions run through `python3 pz.py check --file`: how many of the puzzle's tests each passes and what the sanitizers say",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2b/mistakes/ and pz.py check",
+   "method": "Each file in learning/measure/v2b/mistakes/ is a copy of a likely mistake. It was checked with the puzzle's own tests and sanitizers (nvcc -O2 -lineinfo). The check ran once per file; the verdicts of a race can change between runs.",
+   "rows": [
+    {
+     "key": "swap_roles",
+     "label": "x is the row, y is the column",
+     "file": "learning/measure/v2b/mistakes/p15_swap_roles.cu",
+     "tests_passed": 2,
+     "tests_total": 4,
+     "tests": [
+      {
+       "name": "2 x 2 x 2 (a single, mostly empty block)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "M=17, N=33, K=9 (not multiples of 16)",
+       "pass": false,
+       "message": "C: 17 of 561 values are wrong (max error 2.33491). First: C[0][32] expected 0.253094 but got -2.87352e-16 (the harness's fill pattern for uninitialized memory: never written?)"
+      },
+      {
+       "name": "M=40, N=24, K=50 (non-square, K larger than both)",
+       "pass": false,
+       "message": "C: 192 of 960 values are wrong (max error 6.17721). First: C[32][0] expected -3.27977 but got -2.87352e-16 (the harness's fill pattern for uninitialized memory: never written?)"
+      },
+      {
+       "name": "256 x 256 x 256",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [],
+     "sanitizer": {
+      "memcheck": "clean"
+     },
+     "score": 28,
+     "first_report": ""
+    },
+    {
+     "key": "no_guard",
+     "label": "No guard",
+     "file": "learning/measure/v2b/mistakes/p15_no_guard.cu",
+     "tests_passed": 1,
+     "tests_total": 4,
+     "tests": [
+      {
+       "name": "2 x 2 x 2 (a single, mostly empty block)",
+       "pass": false,
+       "message": "C: 2 of 4 values are wrong (max error 0.793146). First: C[1][0] expected -0.84882 but got -0.0556744 | C bounds: Out-of-bounds write! Something wrote after the end of `C` (about 1 element(s) past the end). On a real program this silently corrupts other data. Guard your index with a bounds check."
+      },
+      {
+       "name": "M=17, N=33, K=9 (not multiples of 16)",
+       "pass": false,
+       "message": "C: 225 of 561 values are wrong (max error 2.9898). First: C[1][0] expected 0.112122 but got -0.111575 | C bounds: Out-of-bounds write! Something wrote after the end of `C` (about 1 element(s) past the end). On a real program this silently corrupts other data. Guard your index with a bounds check."
+      },
+      {
+       "name": "M=40, N=24, K=50 (non-square, K larger than both)",
+       "pass": false,
+       "message": "C: 128 of 960 values are wrong (max error 8.73203). First: C[17][0] expected 1.84397 but got -1.86533 | C bounds: Out-of-bounds write! Something wrote after the end of `C` (about 1 element(s) past the end). On a real program this silently corrupts other data. Guard your index with a bounds check."
+      },
+      {
+       "name": "256 x 256 x 256",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [],
+     "sanitizer": {
+      "memcheck": "202 error(s)"
+     },
+     "score": 14,
+     "first_report": "Invalid __global__ read of size 4 bytes"
+    },
+    {
+     "key": "wrong_stride_b",
+     "label": "B is indexed with k * M + col",
+     "file": "learning/measure/v2b/mistakes/p15_wrong_stride_b.cu",
+     "tests_passed": 2,
+     "tests_total": 4,
+     "tests": [
+      {
+       "name": "2 x 2 x 2 (a single, mostly empty block)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "M=17, N=33, K=9 (not multiples of 16)",
+       "pass": false,
+       "message": "C: 561 of 561 values are wrong (max error 5.79784). First: C[0][0] expected -0.464913 but got 0.791148"
+      },
+      {
+       "name": "M=40, N=24, K=50 (non-square, K larger than both)",
+       "pass": false,
+       "message": "C: 959 of 960 values are wrong (max error 10.9878). First: C[0][0] expected 0.439266 but got -1.05528"
+      },
+      {
+       "name": "256 x 256 x 256",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [],
+     "sanitizer": {
+      "memcheck": "714 error(s)"
+     },
+     "score": 28,
+     "first_report": "Invalid __global__ read of size 4 bytes"
+    },
+    {
+     "key": "wrong_stride_a",
+     "label": "A is indexed with row * N + k",
+     "file": "learning/measure/v2b/mistakes/p15_wrong_stride_a.cu",
+     "tests_passed": 2,
+     "tests_total": 4,
+     "tests": [
+      {
+       "name": "2 x 2 x 2 (a single, mostly empty block)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "M=17, N=33, K=9 (not multiples of 16)",
+       "pass": false,
+       "message": "C: 527 of 561 values are wrong (max error 3.04898). First: C[1][0] expected 0.112122 but got 0.217701"
+      },
+      {
+       "name": "M=40, N=24, K=50 (non-square, K larger than both)",
+       "pass": false,
+       "message": "C: 936 of 960 values are wrong (max error 12.3973). First: C[1][0] expected 0.763755 but got 2.33779"
+      },
+      {
+       "name": "256 x 256 x 256",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [],
+     "sanitizer": {
+      "memcheck": "109 error(s)"
+     },
+     "score": 28,
+     "first_report": "Invalid __global__ read of size 4 bytes"
+    }
+   ]
+  }
+ }
+}

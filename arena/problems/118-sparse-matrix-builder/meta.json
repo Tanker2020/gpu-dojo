@@ -1,0 +1,101 @@
+{
+ "id": 118,
+ "slug": "sparse-matrix-builder",
+ "title": "Sparse Matrix Builder",
+ "difficulty": "Hard",
+ "kind": "design",
+ "tags": [
+  "sparse",
+  "sorting",
+  "scan",
+  "memory-management",
+  "batching"
+ ],
+ "learn": [
+  "p21_histogram",
+  "p19_filter"
+ ],
+ "similar": [
+  "spmv-csr",
+  "gpu-hash-map",
+  "streaming-stats"
+ ],
+ "perf": true,
+ "hints": [
+  "Do not touch the matrix while entries arrive: smb_add only APPENDS (key = row * cols + col, value) to a device buffer, which is O(batch) and needs no sorting. All the structure is built in smb_finalize, once for all the batches since the last call. A key fits in 64 bits, and in at most 40 bits for the sizes allowed here.",
+  "finalize = sort by key, merge equal keys, build row_ptr. Sort with an LSD radix sort on (key, value) pairs, 8 bits per pass and only as many passes as the keys have bits. A stable pass needs, per block, the rank of each element among the equal digits before it: __match_any_sync gives the rank inside a warp, a small per-warp count table gives the offset of the warp, and a digit-major histogram scanned across blocks gives the block's global offset.",
+  "Merging equal keys is a segmented reduction: flag the first entry of every run (key != previous key), exclusive-scan the flags to number the runs, and let one thread per run sum its entries (accumulate in double, store a float). The position of a value is then its run number, so the output is the canonical sorted COO list. Keep a zero sum: an added position stays in the matrix.",
+  "row_ptr[r] is the number of entries with key < r * cols: one binary search per row on the sorted keys. You do not need a col_idx array on the device: the column of entry e in row r is keys[e] - r * cols. Keep two big buffers that ping-pong through the sort, one block of temporaries, and grow all of them geometrically (copy the old entries device-to-device), so the allocation count stays logarithmic."
+ ],
+ "limits": {
+  "allocations": "12 + 4*lg",
+  "device_bytes_peak": "96*total_entries + 24*rows_cols + 4*MB",
+  "h2d_bytes": "in_bytes + 4*KB",
+  "d2h_bytes": "out_bytes + 16*calls + 4*KB",
+  "memcpy_calls": "5*calls + 2*lg + 16"
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "ops": [
+    "smb_create(rows=3, cols=4)",
+    "add(rows=[0,1,0,2,0], cols=[1,0,1,3,2], vals=[2,5,3,-1,4])   (position (0,1) gets 2 + 3)",
+    "finalize()",
+    "nnz() -> 4",
+    "spmv(x=[1,2,3,4]) -> [22,5,-4]",
+    "get_csr() -> row_ptr=[0,2,3,4], col_idx=[1,2,0,3], vals=[5,4,5,-1]",
+    "add(rows=[1,2], cols=[0,0], vals=[-5,7])   (position (1,0) now sums to 0 but stays)",
+    "finalize()",
+    "nnz() -> 5",
+    "spmv(x=[1,0,0,1]) -> [0,0,6]",
+    "get_csr() -> row_ptr=[0,2,3,5], col_idx=[1,2,0,0,3], vals=[5,4,0,7,-1]"
+   ]
+  },
+  {
+   "name": "Example 2",
+   "example": true,
+   "ops": [
+    "smb_create(rows=2, cols=3)",
+    "finalize()   (nothing added yet)",
+    "nnz() -> 0",
+    "spmv(x=[1,2,3]) -> [0,0]",
+    "get_csr() -> row_ptr=[0,0,0], col_idx=[], vals=[]",
+    "add(rows=[1,1], cols=[2,2], vals=[4,-4])",
+    "finalize()",
+    "nnz() -> 1",
+    "spmv(x=[1,2,3]) -> [0,0]",
+    "get_csr() -> row_ptr=[0,0,1], col_idx=[2], vals=[0]"
+   ]
+  },
+  {
+   "name": "Duplicates in one batch and across batches; entries that cancel to zero stay"
+  },
+  {
+   "name": "A hot entry: 100,000 adds of the same (row, col)"
+  },
+  {
+   "name": "Add, finalize, multiply, add more: later batches update old entries and create new ones"
+  },
+  {
+   "name": "Single row, single column, 1 x 1, empty rows and columns, first and last cell"
+  },
+  {
+   "name": "Many tiny batches: 120 adds of 1 to 20 entries, then one finalize"
+  },
+  {
+   "name": "Keys with 36 bits: 50,000 x 700,000 matrix, entries at the corners and everywhere"
+  },
+  {
+   "name": "Finalize twice, finalize with nothing new, spmv twice"
+  },
+  {
+   "name": "Random 3,000 x 2,000 matrix: 60,000 entries in 5 batches"
+  },
+  {
+   "name": "Assembly: 4.8 million entries in 48 batches of 100,000 with finalizes and products in between",
+   "heavy": true
+  }
+ ],
+ "timeout_s": 90
+}

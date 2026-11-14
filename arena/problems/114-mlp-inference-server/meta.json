@@ -1,0 +1,37 @@
+{
+ "id": 114,
+ "slug": "mlp-inference-server",
+ "title": "MLP Inference Server",
+ "difficulty": "Medium",
+ "kind": "design",
+ "tags": ["llm", "matmul", "host-device", "memory-management", "batching"],
+ "learn": ["p15_matmul_naive", "p16_matmul_tiled"],
+ "similar": ["many-small-gemms", "buffer-pool", "linear-relu"],
+ "perf": true,
+ "hints": [
+  "The weights are the big, constant part of the state: upload them ONCE in server_load, keep them on the device, and never touch them again. A request moves only its input batch up and its result down.",
+  "Batch sizes vary from request to request. Allocating activation buffers per request is slow and the judge limits the number of cudaMalloc calls to a logarithm of the largest batch: keep two ping-pong activation buffers, and when a bigger batch arrives replace them by buffers at least twice as large (geometric growth).",
+  "Each layer is y = relu(W x + b): do the matrix product, the bias and the ReLU in ONE kernel (the last layer has no ReLU). Fewer kernels means fewer launches and less memory traffic; do not synchronize between layers, only before returning the output.",
+  "Small batches are weight-bandwidth bound: let a warp walk one weight row with consecutive lanes on consecutive weights (coalesced), and let it process several batch rows at once so the weight row is read once per tile of rows, not once per row."
+ ],
+ "limits": {
+  "allocations": "6*servers + 2*lg + 4",
+  "device_bytes_peak": "weights_peak + 8*act_bytes + 1*MB",
+  "h2d_bytes": "weights_up + in_bytes + 4*KB",
+  "d2h_bytes": "out_bytes + 4*KB",
+  "memcpy_calls": "2*requests + 4*servers + 8"
+ },
+ "tests": [
+  {"name": "Example 1", "example": true,
+   "ops": ["server_load(dims = [2,2,1], weights = [1,-1, 2,0, 0,-1,  1,1, 0.5])   (W0 = [[1,-1],[2,0]], b0 = [0,-1], W1 = [[1,1]], b1 = [0.5])", "infer(batch = [[1,2],[3,1]]) -> [[1.5],[7.5]]", "server_unload"]},
+  {"name": "Example 2", "example": true,
+   "ops": ["server_load(dims = [1,1], weights = [2,-1])   (a single linear layer: y = 2x - 1, no ReLU)", "infer(batch = [[3],[-3]]) -> [[5],[-7]]", "infer(batch = [[0.5]]) -> [[0]]"]},
+  {"name": "Odd shapes 7 -> 13 -> 5 -> 3 (negative outputs, no ReLU after the last layer)"},
+  {"name": "Dims 5 -> 40 -> 40 -> 40 -> 2 (four layers), batch sizes around the tile size"},
+  {"name": "Batch sizes 1, 2, 3, ... 130, one request each (buffer growth policy)"},
+  {"name": "Two servers loaded at the same time, different networks, interleaved requests"},
+  {"name": "Empty batches, a large batch of 4,096 on a wide network (rows sampled), and reloading"},
+  {"name": "500 requests, batch sizes 1 .. 1,024 (mostly small), network 512 -> 512 -> 512 -> 10", "heavy": true}
+ ],
+ "timeout_s": 90
+}

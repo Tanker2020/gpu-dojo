@@ -1,0 +1,84 @@
+{
+  "title": "Dot on a tile",
+  "number": 10,
+  "chapter": "Matrix multiplication",
+  "summary": "One program multiplies a small matrix with tl.dot, and input_precision=\"ieee\" turns TF32 off.",
+  "concepts": [
+    "tl.dot",
+    "one program per tile",
+    "TF32",
+    "input_precision",
+    "float32 accuracy"
+  ],
+  "hints": [
+    "rows = tl.program_id(0) * BLOCK_M + tl.arange(0, BLOCK_M) is a column of row numbers, cols = tl.arange(0, BLOCK_N) is a row of column numbers, and ks = tl.arange(0, BLOCK_K) numbers the multiplication axis. a_ptr + rows[:, None] * K + ks[None, :] addresses A; b_ptr + ks[:, None] * N + cols[None, :] addresses B.",
+    "tl.dot(a, b) takes two 2D blocks and returns their product plus the sum over K. tl.dot needs M and N at least 1 and K at least 8, and tl.arange needs a power-of-two length, so triton.next_power_of_2 turns each matrix side into its block side.",
+    "tl.dot on float32 inputs uses TF32 by default, which keeps 10 mantissa bits. Pass input_precision=\"ieee\" to use full float32. The tests compare tightly: a TF32 answer fails them."
+  ],
+  "standard": 2,
+  "scoring": {
+    "tests": 70,
+    "memory": 30
+  },
+  "rules": [
+    {
+      "kind": "jit_kernel",
+      "names": [
+        "tile_dot_kernel"
+      ],
+      "desc": "The kernel tile_dot_kernel is a @triton.jit function"
+    },
+    {
+      "kind": "requires_calls",
+      "scope": "jit",
+      "calls": [
+        "tl.program_id",
+        "tl.arange",
+        "tl.load",
+        "tl.store",
+        "tl.dot"
+      ],
+      "desc": "The kernel uses tl.program_id, tl.arange, tl.load, tl.store and tl.dot"
+    },
+    {
+      "kind": "masked_memory",
+      "desc": "Every tl.load and tl.store in the kernel has a mask"
+    },
+    {
+      "kind": "load_other",
+      "desc": "Every masked tl.load passes other= (the value masked lanes get)"
+    },
+    {
+      "kind": "forbid_calls",
+      "scope": "host",
+      "calls": [
+        "torch.*",
+        "@tensor_methods",
+        "@escapes"
+      ],
+      "desc": "No torch operation computes the answer"
+    },
+    {
+      "kind": "host_tensor_math",
+      "tensors": [
+        "out",
+        "a",
+        "b"
+      ],
+      "desc": "The launch function does no arithmetic on the tensors"
+    },
+    {
+      "kind": "forbid_imports",
+      "allow": [
+        "triton",
+        "torch",
+        "math"
+      ],
+      "desc": "Only triton, torch and math are imported"
+    },
+    {
+      "kind": "dot_ieee",
+      "desc": "Every tl.dot passes input_precision=\"ieee\""
+    }
+  ]
+}

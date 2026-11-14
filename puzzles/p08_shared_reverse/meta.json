@@ -1,0 +1,35 @@
+{
+  "title": "Shared Reverse",
+  "number": 8,
+  "chapter": "Shared Memory & Cooperation",
+  "summary": "Let the threads of a block trade data through shared memory, safely.",
+  "concepts": [
+    "__shared__",
+    "__syncthreads",
+    "memory hierarchy",
+    "racecheck"
+  ],
+  "hints": [
+    "A thread cannot read another thread's register. Shared memory is the place where block-mates can exchange values.",
+    "Declare __shared__ float tile[TPB]; have every thread store one element of its block's chunk into tile[threadIdx.x].",
+    "Put __syncthreads() between the store and the load. Every thread must reach it, so do not hide it inside an if.",
+    "After the barrier, thread t writes out[base + t] = tile[TPB - 1 - t]. The size is a multiple of TPB, but still guard the global accesses (not the barrier) for good habits."
+  ],
+  "rules": [
+    {
+      "desc": "uses shared memory (__shared__)",
+      "pattern": "__shared__",
+      "require": true
+    },
+    {
+      "desc": "calls __syncthreads()",
+      "pattern": "__syncthreads\\s*\\(",
+      "require": true
+    }
+  ],
+  "sanitizers": [
+    "racecheck",
+    "synccheck"
+  ],
+  "standard": 2
+}

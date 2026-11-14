@@ -1,0 +1,94 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Device properties reported by the CUDA runtime",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/indexing.cu",
+   "sms": 66,
+   "l2_bytes": 50331648,
+   "max_threads_per_block": 1024,
+   "memory_bus_bits": 256,
+   "peak_gbs": 672.1,
+   "peak_gbs_how": "2 x memory clock x bus width / 8, from the values the driver reports (the theoretical peak, not a measurement)"
+  },
+  "pool": {
+   "what": "Time of the sliding-window sum out[i] = a[i-2] + a[i-1] + a[i] over 67108864 floats: the puzzle's shared-memory tile version against a version that reads its three inputs from global memory",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/pool.cu",
+   "n": 67108864,
+   "method": "The GPU is first woken with a busy kernel of about one second. Each value is the median of 15 samples, each sample the time of several back-to-back launches measured with CUDA events. The program is run 5 times; the value is the median of those 5, min and max show the spread. A value is marked not reliable if its 5 results differ by more than 15 percent. Compiled with nvcc -O3. The tile version is puzzles/p09_pooling/solution.cu, unmodified, compiled with TPB = 8 (the puzzle's value) and TPB = 256. The global version has no __shared__ and no barrier. Both kinds are timed with the same threads per block, and the global version once more with 256. The outputs of the two versions were compared on every element and agree.",
+   "series": [
+    {
+     "key": "tile_8",
+     "label": "Shared tile, 8 threads per block",
+     "value": 4.3631,
+     "min": 4.3202,
+     "max": 4.5179,
+     "reliable": true
+    },
+    {
+     "key": "global_8",
+     "label": "Global memory only, 8 threads per block",
+     "value": 4.0577,
+     "min": 4.0178,
+     "max": 4.2276,
+     "reliable": true
+    },
+    {
+     "key": "tile_256",
+     "label": "Shared tile, 256 threads per block",
+     "value": 0.9249,
+     "min": 0.8781,
+     "max": 1.0574,
+     "reliable": true
+    },
+    {
+     "key": "global_256",
+     "label": "Global memory only, 256 threads per block",
+     "value": 0.9226,
+     "min": 0.8778,
+     "max": 1.0492,
+     "reliable": true
+    }
+   ]
+  },
+  "profile": {
+   "what": "Nsight Compute counters for one launch of each version (256 threads per block, 2^26 floats)",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "ncu on learning/measure/pool.cu",
+   "method": "ncu --metrics l1tex__t_sector_pipe_lsu_mem_global_op_ld_hit_rate.pct,smsp__inst_executed_op_global_ld.sum for the first launch of each kernel. global_ld_instructions counts warp-level load instructions that read global memory. l1_hit_pct is the share of 32-byte sectors requested by global loads that the L1 cache already held.",
+   "rows": [
+    {
+     "key": "global",
+     "l1_hit_pct": 70.61,
+     "global_ld_instructions": 6291456.0
+    },
+    {
+     "key": "tile",
+     "l1_hit_pct": 0.04,
+     "global_ld_instructions": 2359295.0
+    }
+   ]
+  }
+ }
+}

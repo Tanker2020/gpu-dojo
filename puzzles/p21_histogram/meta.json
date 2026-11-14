@@ -1,0 +1,20 @@
+{
+  "title": "Histogram",
+  "number": 21,
+  "standard": 2,
+  "chapter": "Memory Performance",
+  "summary": "Count byte values with atomics, then make it fast with a private shared-memory histogram per block.",
+  "concepts": ["atomics", "contention", "privatization", "shared-memory atomics", "data-dependent performance"],
+  "hints": [
+    "Correctness first: for each element, atomicAdd(&bins[data[i]], 1u). Use a grid-stride loop, because the grid is capped at 512 blocks.",
+    "That makes every thread fight over 256 global counters. Give each block its own histogram in `__shared__ unsigned int local[256]`: zero it, __syncthreads(), count into it with atomicAdd on shared memory, __syncthreads().",
+    "Zeroing: the block has exactly 256 threads and there are 256 bins, so thread t can clear local[t]. Do the grid-stride loop only after the first barrier.",
+    "Merge: thread t does atomicAdd(&bins[t], local[t]) once (skip it if local[t] == 0). That is 256 global atomics per block instead of one per element."
+  ],
+  "rules": [
+    {"desc": "uses shared memory (__shared__)", "pattern": "__shared__", "require": true},
+    {"desc": "uses atomicAdd", "pattern": "atomicAdd\\s*\\(", "require": true}
+  ],
+  "sanitizers": ["racecheck", "synccheck"],
+  "scoring": {"tests": 50, "sanitizer": 20, "perf": 30}
+}

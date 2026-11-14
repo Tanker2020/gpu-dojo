@@ -1,0 +1,21 @@
+{
+  "title": "Zip",
+  "number": 2,
+  "chapter": "Programs and blocks",
+  "summary": "Combine two arrays, and write the launch yourself.",
+  "concepts": ["pointers and offsets", "launch grid", "memory-bound"],
+  "hints": [
+    "It is the same shape of problem as T01, with a second input pointer. The offsets are the same for a, b and out.",
+    "Kernel: load a and b at the same offsets, add them, store at the same offsets in out.",
+    "Launch: with BLOCK_SIZE elements per program you need n // BLOCK_SIZE programs. Write kernel[(n // BLOCK_SIZE,)](out, a, b, BLOCK_SIZE=BLOCK_SIZE)."
+  ],
+  "standard": 2,
+  "scoring": {"tests": 50, "memory": 20, "perf": 30},
+  "rules": [
+    {"kind": "jit_kernel", "desc": "The kernel is a @triton.jit function"},
+    {"kind": "requires_calls", "scope": "jit", "calls": ["tl.program_id", "tl.arange", "tl.load", "tl.store"], "desc": "The kernel uses tl.program_id, tl.arange, tl.load and tl.store"},
+    {"kind": "forbid_calls", "scope": "host", "calls": ["torch.*", "@tensor_methods", "@escapes"], "desc": "No torch operation computes the answer"},
+    {"kind": "host_tensor_math", "tensors": ["out", "a", "b"], "desc": "The launch function does no arithmetic on the tensors"},
+    {"kind": "forbid_imports", "allow": ["triton", "torch", "math"], "desc": "Only triton, torch and math are imported"}
+  ]
+}

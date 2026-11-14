@@ -1,0 +1,150 @@
+{
+ "id": 9,
+ "slug": "reverse-array",
+ "title": "Reverse Array",
+ "difficulty": "Easy",
+ "tags": [
+  "indexing",
+  "memory-bound"
+ ],
+ "learn": [
+  "p03_guards",
+  "p06_blocks"
+ ],
+ "similar": [
+  "interleave",
+  "image-flip"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "Element `i` swaps with element `N-1-i`. Only half of the elements need a thread: thread `i < N/2` performs one swap.",
+  "If every one of the `N` threads performed the swap, each pair would be swapped twice and the array would end up unchanged. Make sure each pair is handled by exactly one thread (`i < N-1-i`).",
+  "The array is modified in place, so read both values into registers before writing either. For odd `N` the middle element stays where it is. For `N = 1` there are no pairs at all: launching a grid with zero blocks is a CUDA error, so return early."
+ ],
+ "params": [
+  {
+   "name": "data",
+   "type": "float",
+   "role": "inout",
+   "size": "N",
+   "gen": {
+    "kind": "uniform",
+    "lo": -1000,
+    "hi": 1000
+   }
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "exact"
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "scalars": {
+    "N": 5
+   },
+   "data": {
+    "data": [
+     1,
+     2,
+     3,
+     4,
+     5
+    ]
+   },
+   "expect": {
+    "data": [
+     5,
+     4,
+     3,
+     2,
+     1
+    ]
+   }
+  },
+  {
+   "name": "Example 2",
+   "example": true,
+   "scalars": {
+    "N": 4
+   },
+   "data": {
+    "data": [
+     10,
+     20,
+     30,
+     40
+    ]
+   },
+   "expect": {
+    "data": [
+     40,
+     30,
+     20,
+     10
+    ]
+   }
+  },
+  {
+   "name": "N = 1",
+   "scalars": {
+    "N": 1
+   }
+  },
+  {
+   "name": "N = 2",
+   "scalars": {
+    "N": 2
+   }
+  },
+  {
+   "name": "N = 3 (odd, middle element stays)",
+   "scalars": {
+    "N": 3
+   }
+  },
+  {
+   "name": "N = 257",
+   "scalars": {
+    "N": 257
+   }
+  },
+  {
+   "name": "N = 1,000,000 (even)",
+   "scalars": {
+    "N": 1000000
+   }
+  },
+  {
+   "name": "N = 1,000,003 (odd)",
+   "scalars": {
+    "N": 1000003
+   }
+  },
+  {
+   "name": "N = 25,000,000",
+   "scalars": {
+    "N": 25000000
+   },
+   "heavy": true,
+   "bench": {
+    "bytes": "8*N",
+    "flops": "0"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck"
+ ],
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "In-place pair swap: program i reads data[i] and data[N-1-i] and writes both.", "note": "Triton can do the in-place swap directly; no scratch buffer is needed."}
+ }
+}

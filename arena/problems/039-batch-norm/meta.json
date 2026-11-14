@@ -1,0 +1,295 @@
+{
+ "id": 39,
+ "slug": "batch-norm",
+ "title": "Batch Normalization (training)",
+ "difficulty": "Medium",
+ "tags": [
+  "normalization",
+  "reduction",
+  "numerics",
+  "shared-memory",
+  "coalescing",
+  "multi-kernel",
+  "memory-bound"
+ ],
+ "learn": [
+  "p14_row_sum",
+  "p18_reduce_sum"
+ ],
+ "similar": [
+  "layer-norm",
+  "rms-norm",
+  "group-norm"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "Statistics are per COLUMN: `mean_c` and `var_c` (biased) are taken over the N rows of column `c`; then `out[n][c] = gamma[c] * (x[n][c] - mean_c) / sqrt(var_c + eps) + beta[c]`. The matrix is row-major, so a column is strided in memory: adjacent threads should own adjacent COLUMNS so that their loads in one row are coalesced.",
+  "One thread per column (looping over all N rows) is correct but uses only C threads: with C = 128 and N = 262,144 the GPU is almost idle. You need to split the ROWS across many blocks as well: a 2D grid where `blockIdx.x` picks 32 columns, `blockIdx.y` picks a chunk of rows, and `threadIdx.y` strides over rows inside the chunk.",
+  "That makes the column statistics a multi-block reduction: each block writes a per-column partial sum for its row chunk into a scratch array `[R][C]`, and the next kernel adds the R partials of each column. Do the mean first, then a second pass for the sum of `(x - mean)^2` (centered, so a mean of 4000 with a standard deviation of 1 does not cancel away the variance), then the elementwise normalization.",
+  "Fusing the partial-combine steps into the start of the next kernel (each block recomputes the means of its 32 columns from the R partials) keeps it to three kernels with the same 2D grid."
+ ],
+ "params": [
+  {
+   "name": "input",
+   "type": "float",
+   "role": "in",
+   "size": "N*C",
+   "shape": [
+    "N",
+    "C"
+   ],
+   "gen": {
+    "kind": "normal",
+    "mean": 0,
+    "std": 2
+   }
+  },
+  {
+   "name": "gamma",
+   "type": "float",
+   "role": "in",
+   "size": "C",
+   "gen": {
+    "kind": "uniform",
+    "lo": 0.5,
+    "hi": 1.5
+   }
+  },
+  {
+   "name": "beta",
+   "type": "float",
+   "role": "in",
+   "size": "C",
+   "gen": {
+    "kind": "uniform",
+    "lo": -1,
+    "hi": 1
+   }
+  },
+  {
+   "name": "output",
+   "type": "float",
+   "role": "out",
+   "size": "N*C",
+   "shape": [
+    "N",
+    "C"
+   ]
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "C",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "eps",
+   "type": "float",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "close",
+  "atol": 0.01,
+  "rtol": 0.001
+ },
+ "tests": [
+  {
+   "name": "Example 1 (2 rows, 2 columns)",
+   "example": true,
+   "scalars": {
+    "N": 2,
+    "C": 2,
+    "eps": 1e-05
+   },
+   "data": {
+    "input": [
+     1,
+     10,
+     3,
+     20
+    ],
+    "gamma": [
+     1,
+     1
+    ],
+    "beta": [
+     0,
+     0
+    ]
+   },
+   "expect": {
+    "output": [
+     -0.999995,
+     -0.9999998,
+     0.999995,
+     0.9999998
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (3 x 3, gamma and beta)",
+   "example": true,
+   "scalars": {
+    "N": 3,
+    "C": 3,
+    "eps": 1e-05
+   },
+   "data": {
+    "input": [
+     1,
+     0,
+     5,
+     3,
+     4,
+     -1,
+     2,
+     -4,
+     2
+    ],
+    "gamma": [
+     1,
+     2,
+     0.5
+    ],
+    "beta": [
+     0,
+     0,
+     1
+    ]
+   },
+   "expect": {
+    "output": [
+     -1.224736,
+     0.0,
+     1.612372,
+     1.224736,
+     2.449489,
+     0.3876281,
+     0.0,
+     -2.449489,
+     1.0
+    ]
+   }
+  },
+  {
+   "name": "N = 1, C = 1 (variance 0: the output is beta)",
+   "scalars": {
+    "N": 1,
+    "C": 1,
+    "eps": 1e-05
+   }
+  },
+  {
+   "name": "N = 1, C = 1000 (every column has variance 0)",
+   "scalars": {
+    "N": 1,
+    "C": 1000,
+    "eps": 1e-05
+   }
+  },
+  {
+   "name": "N = 100,001, C = 1 (one very long column)",
+   "scalars": {
+    "N": 100001,
+    "C": 1,
+    "eps": 1e-05
+   }
+  },
+  {
+   "name": "N = 33, C = 65",
+   "scalars": {
+    "N": 33,
+    "C": 65,
+    "eps": 1e-05
+   }
+  },
+  {
+   "name": "N = 64, C = 20,000 (very wide, few rows)",
+   "scalars": {
+    "N": 64,
+    "C": 20000,
+    "eps": 1e-05
+   }
+  },
+  {
+   "name": "N = 5000, C = 100, per-column mean 1000 and standard deviation 1 (E[x^2] - mean^2 cancels)",
+   "scalars": {
+    "N": 5000,
+    "C": 100,
+    "eps": 1e-05
+   },
+   "gen": {
+    "input": {
+     "kind": "normal",
+     "mean": 1000,
+     "std": 1
+    }
+   }
+  },
+  {
+   "name": "N = 3000, C = 96, tiny spread (std 0.03) with eps = 1e-3 (eps dominates the variance)",
+   "scalars": {
+    "N": 3000,
+    "C": 96,
+    "eps": 0.001
+   },
+   "gen": {
+    "input": {
+     "kind": "normal",
+     "mean": 0,
+     "std": 0.03
+    }
+   }
+  },
+  {
+   "name": "N = 1000, C = 64, constant columns (variance exactly 0: the output is beta)",
+   "scalars": {
+    "N": 1000,
+    "C": 64,
+    "eps": 1e-05
+   },
+   "gen": {
+    "input": {
+     "kind": "const",
+     "value": 3.5
+    }
+   }
+  },
+  {
+   "name": "N = 7001, C = 257 (C is not a multiple of 32)",
+   "scalars": {
+    "N": 7001,
+    "C": 257,
+    "eps": 1e-05
+   }
+  },
+  {
+   "name": "N = 262,144, C = 128",
+   "scalars": {
+    "N": 262144,
+    "C": 128,
+    "eps": 1e-05
+   },
+   "heavy": true,
+   "bench": {
+    "bytes": "16*N*C",
+    "flops": "6*N*C"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck",
+  "racecheck"
+ ],
+ "timeout_s": 40,
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "Column-wise mean/variance over N rows, then normalize; tl.sum along axis 0 of a (BLOCK_N, C) tile.", "note": "The reduction runs down columns; a 2D block with tl.sum(axis=0) and per-column partials is the Triton shape."}
+ }
+}

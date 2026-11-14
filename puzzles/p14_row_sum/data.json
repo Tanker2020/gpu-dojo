@@ -1,0 +1,320 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Device properties reported by the CUDA runtime",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2b/rowsum.cu",
+   "sms": 66,
+   "peak_gbs": 672.1,
+   "peak_gbs_how": "2 x memory clock x bus width / 8, from the values the driver reports (the theoretical peak, not a measurement)"
+  },
+  "rowsum": {
+   "what": "Time of the puzzle's row_sum (one block of 256 threads per row) on three shapes, and of a version in which each thread sums one contiguous piece of the row",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2b/rowsum.cu",
+   "method": "The GPU is first woken with a busy kernel of about one second. Each value is the median of 15 samples, each sample the time of several back-to-back launches measured with CUDA events. The program is run 5 times; the value is the median of those 5, min and max show the spread. A value is marked not reliable if its 5 results differ by more than 15 percent. Compiled with nvcc -O3. 100 launches per sample for the 8 MB shape and 10 for the others. The block-stride kernel is puzzles/p14_row_sum/solution.cu, unmodified. In the other kernel thread t sums columns t * (cols / 256) up to the next piece, so neighbouring threads read addresses far apart. Both kernels were compared with a sum on the CPU and agree. 'gbs' is the bytes of the matrix divided by the time; the 8 MB shape fits in the L2 cache, so its figure can exceed the memory bandwidth.",
+   "series": [
+    {
+     "key": "s512x4096_block_stride",
+     "label": "512 rows of 4096 (the puzzle's largest test), block-stride loop",
+     "value": 0.0045,
+     "min": 0.0045,
+     "max": 0.0047,
+     "reliable": true,
+     "gbs": 1864.0,
+     "rows": 512,
+     "cols": 4096,
+     "bytes": 8388608
+    },
+    {
+     "key": "s512x4096_chunks",
+     "label": "512 rows of 4096 (the puzzle's largest test), each thread one piece of the row",
+     "value": 0.0084,
+     "min": 0.0084,
+     "max": 0.0088,
+     "reliable": true,
+     "gbs": 999.0,
+     "rows": 512,
+     "cols": 4096,
+     "bytes": 8388608
+    },
+    {
+     "key": "s4096x4096_block_stride",
+     "label": "4096 rows of 4096, block-stride loop",
+     "value": 0.1059,
+     "min": 0.1059,
+     "max": 0.1062,
+     "reliable": true,
+     "gbs": 634.0,
+     "rows": 4096,
+     "cols": 4096,
+     "bytes": 67108864
+    },
+    {
+     "key": "s4096x4096_chunks",
+     "label": "4096 rows of 4096, each thread one piece of the row",
+     "value": 0.107,
+     "min": 0.1067,
+     "max": 0.1074,
+     "reliable": true,
+     "gbs": 627.0,
+     "rows": 4096,
+     "cols": 4096,
+     "bytes": 67108864
+    },
+    {
+     "key": "s4x16M_block_stride",
+     "label": "4 rows of 16777216, block-stride loop",
+     "value": 1.5066,
+     "min": 1.5063,
+     "max": 1.5073,
+     "reliable": true,
+     "gbs": 178.0,
+     "rows": 4,
+     "cols": 16777216,
+     "bytes": 268435456
+    },
+    {
+     "key": "s4x16M_chunks",
+     "label": "4 rows of 16777216, each thread one piece of the row",
+     "value": 6.317,
+     "min": 6.3158,
+     "max": 6.345,
+     "reliable": true,
+     "gbs": 42.0,
+     "rows": 4,
+     "cols": 16777216,
+     "bytes": 268435456
+    }
+   ]
+  },
+  "checks": {
+   "what": "Wrong solutions run through `python3 pz.py check --file`: how many of the puzzle's tests each passes and what the sanitizers say",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2b/mistakes/ and pz.py check",
+   "method": "Each file in learning/measure/v2b/mistakes/ is a copy of a likely mistake. It was checked with the puzzle's own tests and sanitizers (nvcc -O2 -lineinfo). The check ran once per file; the verdicts of a race can change between runs.",
+   "rows": [
+    {
+     "key": "one_column_per_thread",
+     "label": "Each thread reads only column t",
+     "file": "learning/measure/v2b/mistakes/p14_one_column_per_thread.cu",
+     "tests_passed": 1,
+     "tests_total": 4,
+     "tests": [
+      {
+       "name": "4 x 6 (rows shorter than the block)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "3 x 1000 (each thread handles several columns)",
+       "pass": false,
+       "message": "out: 3 of 3 values are wrong (max error 3409). First: out[0][0] expected 4546 but got 1150"
+      },
+      {
+       "name": "10 x 300 (not a multiple of TPB)",
+       "pass": false,
+       "message": "out: 10 of 10 values are wrong (max error 207). First: out[0][0] expected 1388 but got 1186"
+      },
+      {
+       "name": "512 x 4096",
+       "pass": false,
+       "message": "out: 512 of 512 values are wrong (max error 17767). First: out[0][0] expected 18432 but got 1149"
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "calls __syncthreads()"
+      },
+      {
+       "ok": true,
+       "rule": "does not use atomics"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 18,
+     "first_report": ""
+    },
+    {
+     "key": "loop_step_one",
+     "label": "The loop step is 1, not 256",
+     "file": "learning/measure/v2b/mistakes/p14_loop_step_one.cu",
+     "tests_passed": 0,
+     "tests_total": 4,
+     "tests": [
+      {
+       "name": "4 x 6 (rows shorter than the block)",
+       "pass": false,
+       "message": "out: 4 of 4 values are wrong (max error 127). First: out[0][0] expected 45 but got 172"
+      },
+      {
+       "name": "3 x 1000 (each thread handles several columns)",
+       "pass": false,
+       "message": "out: 3 of 3 values are wrong (max error 1.01804e+06). First: out[0][0] expected 4546 but got 1.01787e+06"
+      },
+      {
+       "name": "10 x 300 (not a multiple of TPB)",
+       "pass": false,
+       "message": "out: 10 of 10 values are wrong (max error 204213). First: out[0][0] expected 1388 but got 201530"
+      },
+      {
+       "name": "512 x 4096",
+       "pass": false,
+       "message": "out: 512 of 512 values are wrong (max error 4.69094e+06). First: out[0][0] expected 18432 but got 4.57675e+06"
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "calls __syncthreads()"
+      },
+      {
+       "ok": true,
+       "rule": "does not use atomics"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 0,
+     "first_report": ""
+    },
+    {
+     "key": "reads_past_row",
+     "label": "The loop runs 256 columns too far",
+     "file": "learning/measure/v2b/mistakes/p14_reads_past_row.cu",
+     "tests_passed": 0,
+     "tests_total": 4,
+     "tests": [
+      {
+       "name": "4 x 6 (rows shorter than the block)",
+       "pass": false,
+       "message": "out: 3 of 4 values are wrong (max error 82). First: out[0][0] expected 45 but got 127"
+      },
+      {
+       "name": "3 x 1000 (each thread handles several columns)",
+       "pass": false,
+       "message": "out: 2 of 3 values are wrong (max error 1218). First: out[0][0] expected 4546 but got 5764"
+      },
+      {
+       "name": "10 x 300 (not a multiple of TPB)",
+       "pass": false,
+       "message": "out: 9 of 10 values are wrong (max error 1208). First: out[0][0] expected 1388 but got 2545"
+      },
+      {
+       "name": "512 x 4096",
+       "pass": false,
+       "message": "out: 511 of 512 values are wrong (max error 1292). First: out[0][0] expected 18432 but got 19580"
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "calls __syncthreads()"
+      },
+      {
+       "ok": true,
+       "rule": "does not use atomics"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "928 error(s)",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 0,
+     "first_report": "Invalid __global__ read of size 4 bytes"
+    },
+    {
+     "key": "wrong_order",
+     "label": "Reads down a column instead of along the row",
+     "file": "learning/measure/v2b/mistakes/p14_wrong_order.cu",
+     "tests_passed": 0,
+     "tests_total": 4,
+     "tests": [
+      {
+       "name": "4 x 6 (rows shorter than the block)",
+       "pass": false,
+       "message": "out: 4 of 4 values are wrong (max error 21). First: out[0][0] expected 45 but got 24"
+      },
+      {
+       "name": "3 x 1000 (each thread handles several columns)",
+       "pass": false,
+       "message": "out: 3 of 3 values are wrong (max error 17). First: out[0][0] expected 4546 but got 4551"
+      },
+      {
+       "name": "10 x 300 (not a multiple of TPB)",
+       "pass": false,
+       "message": "out: 10 of 10 values are wrong (max error 99). First: out[0][0] expected 1388 but got 1324"
+      },
+      {
+       "name": "512 x 4096",
+       "pass": false,
+       "message": "out: 512 of 512 values are wrong (max error 993). First: out[0][0] expected 18432 but got 18368"
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "calls __syncthreads()"
+      },
+      {
+       "ok": true,
+       "rule": "does not use atomics"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 0,
+     "first_report": ""
+    }
+   ]
+  }
+ }
+}

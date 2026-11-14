@@ -1,0 +1,38 @@
+{
+ "id": 113,
+ "slug": "particle-engine",
+ "title": "Particle Engine",
+ "difficulty": "Medium",
+ "kind": "design",
+ "tags": ["simulation", "memory-management", "host-device", "memory-bound"],
+ "learn": ["p06_blocks", "p03_guards"],
+ "similar": ["e2e-vector-add", "overlapped-transform", "n-body-forces"],
+ "perf": true,
+ "hints": [
+  "The state (positions and velocities) must live on the device: upload it in sim_set_state, never again; download only positions, and only in sim_get_positions. The judge limits host-to-device traffic to 24 bytes per particle per set_state call and device-to-host traffic to 12 bytes per particle per get_positions call.",
+  "A sim_step with steps = 100 can launch 100 kernels, one per sub-step. Every launch reads and writes the whole state (24 bytes per particle in each direction), so 100 sub-steps move 100 times the data.",
+  "Particles do not interact. So a single thread can keep its particle's 6 numbers in registers and run all `steps` sub-steps itself, writing the result once. One launch per sim_step, one pass over the memory.",
+  "Keep the arithmetic in exactly the order given in the description (velocity first, then position with the NEW velocity). Positions are compared with a small tolerance, but explicit Euler (position first) is off by far more than that."
+ ],
+ "limits": {
+  "allocations": "6*sims",
+  "device_bytes_peak": "56*sum_n + 1*MB",
+  "h2d_bytes": "up_bytes + 4*KB",
+  "d2h_bytes": "down_bytes + 4*KB",
+  "memcpy_calls": "4*calls + 16"
+ },
+ "tests": [
+  {"name": "Example 1", "example": true,
+   "ops": ["sim_create(n = 2, g = (0, -8, 0), drag = 0.5, spring = 0)", "set_state(pos = [0,10,0, 1,0,-1], vel = [1,0,0, 0,2,0])", "step(dt = 0.25, steps = 2)", "get_positions()"]},
+  {"name": "Example 2", "example": true,
+   "ops": ["sim_create(n = 1, g = (0, 0, 0), drag = 0, spring = 1)", "get_positions()  -> [0,0,0]", "step(dt = 0.5, steps = 3)", "get_positions()  -> [0,0,0]", "set_state(pos = [2,0,0], vel = [0,0,0])", "step(dt = 0.5, steps = 1)", "get_positions()  -> [1.5,0,0]", "get_positions()  -> [1.5,0,0]"]},
+  {"name": "Particle counts 1, 31, 257, 1,000 (not multiples of the block size)"},
+  {"name": "Odd and even step counts, steps = 0, and repeated reads"},
+  {"name": "Replacing the state in the middle of a simulation"},
+  {"name": "Two simulations alive at the same time (different sizes and parameters)"},
+  {"name": "Many small steps: 300 calls of sim_step with 1 step each"},
+  {"name": "n = 1,000,003 particles, 50 steps"},
+  {"name": "n = 4,194,317 particles, 8 rounds of 100 steps, positions read after every round", "heavy": true}
+ ],
+ "timeout_s": 90
+}

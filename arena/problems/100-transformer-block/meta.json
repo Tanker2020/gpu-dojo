@@ -1,0 +1,1477 @@
+{
+ "id": 100,
+ "slug": "transformer-block",
+ "title": "Transformer Block",
+ "difficulty": "Hard",
+ "tags": [
+  "attention",
+  "matmul",
+  "normalization",
+  "activation",
+  "softmax",
+  "multi-kernel",
+  "llm",
+  "pipeline",
+  "tiling"
+ ],
+ "learn": [
+  "p16_matmul_tiled",
+  "p22_softmax"
+ ],
+ "similar": [
+  "multi-head-attention",
+  "causal-attention",
+  "layer-norm",
+  "gelu",
+  "flash-attention",
+  "linear-relu"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "Write the data flow as a list of seven or eight operations and the shape of every intermediate before you write any CUDA: LayerNorm, three projections, causal attention per head, output projection plus residual, LayerNorm, expand + GELU, contract plus residual. The residual adds take the input of the sub-block (x, then x2), not the normalized value. Weights are stored (input, output): q = h1 * Wq means q[i][o] = sum_c h1[i][c] * Wq[c * D + o].",
+  "Each piece exists elsewhere in this bank: a row LayerNorm (one warp per row is enough for D <= 512), a tiled matrix multiplication, a causal attention with the 1/sqrt(dh) scale (heads are column blocks of q, k, v: head hd uses columns hd*dh .. hd*dh+dh-1), and a GELU. The first version can use one simple kernel per operation. It will be correct and slow; the time goes to the matrix products (use a register-blocked SGEMM) and to the S x S score matrices (do not materialize them).",
+  "Fuse what is free: the residual add and the GELU can be done in the epilogue of the matrix product that precedes them, so they cost no extra pass over memory. The three Q/K/V projections can share one launch (different weight pointers per blockIdx.z). Attention runs one block per (64 queries, head) with the online softmax, longest blocks first because of the causal mask.",
+  "Every stage is checked by the output: a missing residual, a missing LayerNorm, no causal mask, no 1/sqrt(dh), a ReLU in place of the GELU, or a transposed weight each give a different (wrong) result, and the tolerance is tight enough to distinguish the tanh GELU from the erf GELU. Work out the order of operations on the two examples before you debug with large inputs."
+ ],
+ "params": [
+  {
+   "name": "x",
+   "type": "float",
+   "role": "in",
+   "size": "S*D",
+   "shape": [
+    "S",
+    "D"
+   ],
+   "gen": {
+    "kind": "custom",
+    "name": "block_std"
+   }
+  },
+  {
+   "name": "ln1_g",
+   "type": "float",
+   "role": "in",
+   "size": "D",
+   "gen": {
+    "kind": "custom",
+    "name": "block_std"
+   }
+  },
+  {
+   "name": "ln1_b",
+   "type": "float",
+   "role": "in",
+   "size": "D",
+   "gen": {
+    "kind": "custom",
+    "name": "block_std"
+   }
+  },
+  {
+   "name": "Wq",
+   "type": "float",
+   "role": "in",
+   "size": "D*D",
+   "gen": {
+    "kind": "custom",
+    "name": "block_std"
+   },
+   "shape": [
+    "D",
+    "D"
+   ]
+  },
+  {
+   "name": "Wk",
+   "type": "float",
+   "role": "in",
+   "size": "D*D",
+   "gen": {
+    "kind": "custom",
+    "name": "block_std"
+   },
+   "shape": [
+    "D",
+    "D"
+   ]
+  },
+  {
+   "name": "Wv",
+   "type": "float",
+   "role": "in",
+   "size": "D*D",
+   "gen": {
+    "kind": "custom",
+    "name": "block_std"
+   },
+   "shape": [
+    "D",
+    "D"
+   ]
+  },
+  {
+   "name": "Wo",
+   "type": "float",
+   "role": "in",
+   "size": "D*D",
+   "gen": {
+    "kind": "custom",
+    "name": "block_std"
+   },
+   "shape": [
+    "D",
+    "D"
+   ]
+  },
+  {
+   "name": "ln2_g",
+   "type": "float",
+   "role": "in",
+   "size": "D",
+   "gen": {
+    "kind": "custom",
+    "name": "block_std"
+   }
+  },
+  {
+   "name": "ln2_b",
+   "type": "float",
+   "role": "in",
+   "size": "D",
+   "gen": {
+    "kind": "custom",
+    "name": "block_std"
+   }
+  },
+  {
+   "name": "W1",
+   "type": "float",
+   "role": "in",
+   "size": "D*F",
+   "gen": {
+    "kind": "custom",
+    "name": "block_std"
+   },
+   "shape": [
+    "D",
+    "F"
+   ]
+  },
+  {
+   "name": "W2",
+   "type": "float",
+   "role": "in",
+   "size": "F*D",
+   "gen": {
+    "kind": "custom",
+    "name": "block_std"
+   },
+   "shape": [
+    "F",
+    "D"
+   ]
+  },
+  {
+   "name": "out",
+   "type": "float",
+   "role": "out",
+   "size": "S*D",
+   "shape": [
+    "S",
+    "D"
+   ]
+  },
+  {
+   "name": "S",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "D",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "H",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "F",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "close",
+  "atol": 0.0001,
+  "rtol": 0.0001
+ },
+ "tests": [
+  {
+   "name": "Example 1 (S = 2, D = 2, H = 1, F = 2)",
+   "example": true,
+   "scalars": {
+    "S": 2,
+    "D": 2,
+    "H": 1,
+    "F": 2
+   },
+   "data": {
+    "x": [
+     1,
+     2,
+     0,
+     -1
+    ],
+    "ln1_g": [
+     1,
+     1
+    ],
+    "ln1_b": [
+     0,
+     0
+    ],
+    "Wq": [
+     1,
+     0,
+     0,
+     0.5
+    ],
+    "Wk": [
+     0,
+     1,
+     1,
+     0
+    ],
+    "Wv": [
+     1,
+     2,
+     3,
+     -1
+    ],
+    "Wo": [
+     1,
+     0.5,
+     -1,
+     1
+    ],
+    "ln2_g": [
+     1,
+     2
+    ],
+    "ln2_b": [
+     0.5,
+     0
+    ],
+    "W1": [
+     1,
+     -1,
+     2,
+     0.5
+    ],
+    "W2": [
+     1,
+     0,
+     0.5,
+     -1
+    ]
+   },
+   "expect": {
+    "out": [
+     5.97727351952407,
+     0.015124307060436454,
+     3.90679582166877,
+     -2.556684615048053
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (S = 3, D = 4, H = 2, F = 3: two heads of width 2, a causal mask on three tokens)",
+   "example": true,
+   "scalars": {
+    "S": 3,
+    "D": 4,
+    "H": 2,
+    "F": 3
+   },
+   "data": {
+    "x": [
+     -0.75,
+     -1.5,
+     0.5,
+     -1.75,
+     0.25,
+     -0.5,
+     -1.75,
+     0.0,
+     -1.75,
+     -0.25,
+     -1.75,
+     -1.75
+    ],
+    "ln1_g": [
+     1,
+     0.5,
+     1.5,
+     1
+    ],
+    "ln1_b": [
+     0,
+     0.25,
+     -0.25,
+     0
+    ],
+    "Wq": [
+     -0.25,
+     0.75,
+     -0.75,
+     -0.5,
+     0.25,
+     1.0,
+     0.25,
+     -0.25,
+     1.0,
+     -1.0,
+     0.75,
+     -0.5,
+     -0.75,
+     -0.75,
+     -0.5,
+     0.75
+    ],
+    "Wk": [
+     -0.75,
+     0.25,
+     0.25,
+     -0.25,
+     0.0,
+     -0.75,
+     -1.0,
+     -0.5,
+     0.25,
+     -0.25,
+     -0.25,
+     0.25,
+     0.0,
+     -0.5,
+     0.5,
+     0.5
+    ],
+    "Wv": [
+     -0.5,
+     0.25,
+     0.0,
+     0.75,
+     0.5,
+     -0.5,
+     1.0,
+     -0.75,
+     -0.25,
+     0.5,
+     -0.75,
+     0.0,
+     -1.0,
+     0.25,
+     0.5,
+     0.25
+    ],
+    "Wo": [
+     0.75,
+     -0.25,
+     0.5,
+     0.25,
+     0.25,
+     0.0,
+     0.75,
+     1.0,
+     0.0,
+     0.25,
+     -1.0,
+     0.5,
+     0.25,
+     1.0,
+     0.75,
+     -0.5
+    ],
+    "ln2_g": [
+     1,
+     1,
+     0.5,
+     2
+    ],
+    "ln2_b": [
+     0.25,
+     0,
+     0,
+     -0.5
+    ],
+    "W1": [
+     -0.25,
+     0.25,
+     -1.0,
+     0.0,
+     -0.75,
+     -0.75,
+     -1.0,
+     0.5,
+     -0.75,
+     -0.5,
+     -0.25,
+     0.75
+    ],
+    "W2": [
+     -0.75,
+     0.0,
+     0.0,
+     0.75,
+     0.75,
+     0.75,
+     -0.5,
+     -0.25,
+     -0.25,
+     0.75,
+     1.0,
+     -0.75
+    ]
+   },
+   "expect": {
+    "out": [
+     0.8464945480428507,
+     -1.1133561677014105,
+     2.635664076207655,
+     -2.1116483907647465,
+     -0.16803227757445005,
+     -0.05272662448226029,
+     -1.238735316867997,
+     -1.6486808155927646,
+     -2.544489084871162,
+     -0.43614052182163615,
+     -3.0527155471274696,
+     -1.1222226632545795
+    ]
+   }
+  },
+  {
+   "name": "S = 1, D = 8, H = 1, F = 4 (one token: attention is the identity on v)",
+   "scalars": {
+    "S": 1,
+    "D": 8,
+    "H": 1,
+    "F": 4
+   },
+   "gen": {
+    "x": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wq": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wk": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wv": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wo": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W1": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W2": {
+     "kind": "custom",
+     "name": "block_std"
+    }
+   }
+  },
+  {
+   "name": "S = 1, D = 64, H = 1, F = 16",
+   "scalars": {
+    "S": 1,
+    "D": 64,
+    "H": 1,
+    "F": 16
+   },
+   "gen": {
+    "x": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wq": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wk": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wv": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wo": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W1": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W2": {
+     "kind": "custom",
+     "name": "block_std"
+    }
+   }
+  },
+  {
+   "name": "S = 7, D = 16, H = 2, F = 24",
+   "scalars": {
+    "S": 7,
+    "D": 16,
+    "H": 2,
+    "F": 24
+   },
+   "gen": {
+    "x": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wq": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wk": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wv": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wo": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W1": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W2": {
+     "kind": "custom",
+     "name": "block_std"
+    }
+   }
+  },
+  {
+   "name": "S = 37, D = 48, H = 3, F = 50 (dh = 16, F not a multiple of anything)",
+   "scalars": {
+    "S": 37,
+    "D": 48,
+    "H": 3,
+    "F": 50
+   },
+   "gen": {
+    "x": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wq": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wk": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wv": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wo": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W1": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W2": {
+     "kind": "custom",
+     "name": "block_std"
+    }
+   }
+  },
+  {
+   "name": "S = 65, D = 64, H = 1, F = 130 (one query past a 64-token tile)",
+   "scalars": {
+    "S": 65,
+    "D": 64,
+    "H": 1,
+    "F": 130
+   },
+   "gen": {
+    "x": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wq": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wk": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wv": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wo": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W1": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W2": {
+     "kind": "custom",
+     "name": "block_std"
+    }
+   }
+  },
+  {
+   "name": "S = 130, D = 128, H = 2, F = 96 (F < D, dh = 64)",
+   "scalars": {
+    "S": 130,
+    "D": 128,
+    "H": 2,
+    "F": 96
+   },
+   "gen": {
+    "x": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wq": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wk": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wv": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wo": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W1": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W2": {
+     "kind": "custom",
+     "name": "block_std"
+    }
+   }
+  },
+  {
+   "name": "S = 70, D = 96, H = 6, F = 200",
+   "scalars": {
+    "S": 70,
+    "D": 96,
+    "H": 6,
+    "F": 200
+   },
+   "gen": {
+    "x": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wq": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wk": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wv": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wo": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W1": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W2": {
+     "kind": "custom",
+     "name": "block_std"
+    }
+   }
+  },
+  {
+   "name": "S = 100, D = 40, H = 8, F = 33 (dh = 5)",
+   "scalars": {
+    "S": 100,
+    "D": 40,
+    "H": 8,
+    "F": 33
+   },
+   "gen": {
+    "x": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wq": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wk": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wv": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wo": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W1": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W2": {
+     "kind": "custom",
+     "name": "block_std"
+    }
+   }
+  },
+  {
+   "name": "S = 33, D = 64, H = 4, F = 64, x with mean 90 and standard deviation 0.5 (LayerNorm needs a two-pass variance)",
+   "scalars": {
+    "S": 33,
+    "D": 64,
+    "H": 4,
+    "F": 64
+   },
+   "gen": {
+    "x": {
+     "kind": "custom",
+     "name": "block_bigmean"
+    },
+    "ln1_g": {
+     "kind": "custom",
+     "name": "block_bigmean"
+    },
+    "ln1_b": {
+     "kind": "custom",
+     "name": "block_bigmean"
+    },
+    "Wq": {
+     "kind": "custom",
+     "name": "block_bigmean"
+    },
+    "Wk": {
+     "kind": "custom",
+     "name": "block_bigmean"
+    },
+    "Wv": {
+     "kind": "custom",
+     "name": "block_bigmean"
+    },
+    "Wo": {
+     "kind": "custom",
+     "name": "block_bigmean"
+    },
+    "ln2_g": {
+     "kind": "custom",
+     "name": "block_bigmean"
+    },
+    "ln2_b": {
+     "kind": "custom",
+     "name": "block_bigmean"
+    },
+    "W1": {
+     "kind": "custom",
+     "name": "block_bigmean"
+    },
+    "W2": {
+     "kind": "custom",
+     "name": "block_bigmean"
+    }
+   }
+  },
+  {
+   "name": "S = 45, D = 48, H = 3, F = 70, x with standard deviation 0.02: the LayerNorm variance is comparable to eps",
+   "scalars": {
+    "S": 45,
+    "D": 48,
+    "H": 3,
+    "F": 70
+   },
+   "gen": {
+    "x": {
+     "kind": "custom",
+     "name": "block_lowvar"
+    },
+    "ln1_g": {
+     "kind": "custom",
+     "name": "block_lowvar"
+    },
+    "ln1_b": {
+     "kind": "custom",
+     "name": "block_lowvar"
+    },
+    "Wq": {
+     "kind": "custom",
+     "name": "block_lowvar"
+    },
+    "Wk": {
+     "kind": "custom",
+     "name": "block_lowvar"
+    },
+    "Wv": {
+     "kind": "custom",
+     "name": "block_lowvar"
+    },
+    "Wo": {
+     "kind": "custom",
+     "name": "block_lowvar"
+    },
+    "ln2_g": {
+     "kind": "custom",
+     "name": "block_lowvar"
+    },
+    "ln2_b": {
+     "kind": "custom",
+     "name": "block_lowvar"
+    },
+    "W1": {
+     "kind": "custom",
+     "name": "block_lowvar"
+    },
+    "W2": {
+     "kind": "custom",
+     "name": "block_lowvar"
+    }
+   }
+  },
+  {
+   "name": "S = 50, D = 64, H = 2, F = 80, attention scores of size 100 to 200 (exp overflows without the softmax maximum)",
+   "scalars": {
+    "S": 50,
+    "D": 64,
+    "H": 2,
+    "F": 80
+   },
+   "gen": {
+    "x": {
+     "kind": "custom",
+     "name": "block_sharp"
+    },
+    "ln1_g": {
+     "kind": "custom",
+     "name": "block_sharp"
+    },
+    "ln1_b": {
+     "kind": "custom",
+     "name": "block_sharp"
+    },
+    "Wq": {
+     "kind": "custom",
+     "name": "block_sharp"
+    },
+    "Wk": {
+     "kind": "custom",
+     "name": "block_sharp"
+    },
+    "Wv": {
+     "kind": "custom",
+     "name": "block_sharp"
+    },
+    "Wo": {
+     "kind": "custom",
+     "name": "block_sharp"
+    },
+    "ln2_g": {
+     "kind": "custom",
+     "name": "block_sharp"
+    },
+    "ln2_b": {
+     "kind": "custom",
+     "name": "block_sharp"
+    },
+    "W1": {
+     "kind": "custom",
+     "name": "block_sharp"
+    },
+    "W2": {
+     "kind": "custom",
+     "name": "block_sharp"
+    }
+   }
+  },
+  {
+   "name": "S = 40, D = 32, H = 4, F = 48, Wq = Wk = 0: attention averages the visible values uniformly",
+   "scalars": {
+    "S": 40,
+    "D": 32,
+    "H": 4,
+    "F": 48
+   },
+   "gen": {
+    "x": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wq": {
+     "kind": "const",
+     "value": 0
+    },
+    "Wk": {
+     "kind": "const",
+     "value": 0
+    },
+    "Wv": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wo": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W1": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W2": {
+     "kind": "custom",
+     "name": "block_std"
+    }
+   }
+  },
+  {
+   "name": "S = 128, D = 64, H = 1, F = 64 (two full tiles of queries, causal)",
+   "scalars": {
+    "S": 128,
+    "D": 64,
+    "H": 1,
+    "F": 64
+   },
+   "gen": {
+    "x": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wq": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wk": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wv": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wo": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W1": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W2": {
+     "kind": "custom",
+     "name": "block_std"
+    }
+   }
+  },
+  {
+   "name": "S = 256, D = 128, H = 4, F = 512",
+   "scalars": {
+    "S": 256,
+    "D": 128,
+    "H": 4,
+    "F": 512
+   },
+   "gen": {
+    "x": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wq": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wk": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wv": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wo": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W1": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W2": {
+     "kind": "custom",
+     "name": "block_std"
+    }
+   },
+   "heavy": true
+  },
+  {
+   "name": "S = 513, D = 192, H = 3, F = 300",
+   "scalars": {
+    "S": 513,
+    "D": 192,
+    "H": 3,
+    "F": 300
+   },
+   "gen": {
+    "x": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wq": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wk": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wv": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wo": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W1": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W2": {
+     "kind": "custom",
+     "name": "block_std"
+    }
+   },
+   "heavy": true
+  },
+  {
+   "name": "S = 2,048, D = 512, H = 8, F = 2,048",
+   "scalars": {
+    "S": 2048,
+    "D": 512,
+    "H": 8,
+    "F": 2048
+   },
+   "gen": {
+    "x": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wq": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wk": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wv": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wo": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W1": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W2": {
+     "kind": "custom",
+     "name": "block_std"
+    }
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "4*S*(10*D + 2*F) + 4*(4*D*D + 2*D*F)",
+    "flops": "2*S*(4*D*D + 2*D*F) + 2*S*S*D"
+   }
+  },
+  {
+   "name": "S = 4,096, D = 256, H = 4, F = 1,024",
+   "scalars": {
+    "S": 4096,
+    "D": 256,
+    "H": 4,
+    "F": 1024
+   },
+   "gen": {
+    "x": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wq": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wk": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wv": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wo": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W1": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W2": {
+     "kind": "custom",
+     "name": "block_std"
+    }
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "4*S*(10*D + 2*F) + 4*(4*D*D + 2*D*F)",
+    "flops": "2*S*(4*D*D + 2*D*F) + 2*S*S*D"
+   }
+  },
+  {
+   "name": "S = 1,024, D = 512, H = 8, F = 1,024",
+   "scalars": {
+    "S": 1024,
+    "D": 512,
+    "H": 8,
+    "F": 1024
+   },
+   "gen": {
+    "x": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln1_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wq": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wk": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wv": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "Wo": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_g": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "ln2_b": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W1": {
+     "kind": "custom",
+     "name": "block_std"
+    },
+    "W2": {
+     "kind": "custom",
+     "name": "block_std"
+    }
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "4*S*(10*D + 2*F) + 4*(4*D*D + 2*D*F)",
+    "flops": "2*S*(4*D*D + 2*D*F) + 2*S*S*D"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck",
+  "racecheck"
+ ],
+ "timeout_s": 90,
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "Composition of LayerNorm, four GEMMs, causal MHA, GELU MLP, two residuals; all primitives exist.", "note": "Write it as a sequence of Triton kernels (LN, QKV tl.dot, flash attention, Wo, LN, W1+GELU, W2) with tl.dot input_precision='ieee'."}
+ }
+}

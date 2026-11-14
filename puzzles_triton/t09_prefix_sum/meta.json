@@ -1,0 +1,88 @@
+{
+  "title": "Prefix sum",
+  "number": 9,
+  "chapter": "Reductions and scans",
+  "summary": "Scan an array longer than one block with tl.cumsum: scan each block, scan the block totals, then add each block's offset.",
+  "concepts": [
+    "tl.cumsum",
+    "inclusive scan",
+    "block totals",
+    "kernel boundary as barrier",
+    "hierarchical scan"
+  ],
+  "hints": [
+    "tl.cumsum(x, axis=0) scans one block. A program cannot see another program's values, so the first pass also writes the block total to sums[pid]. sums is an n_blocks-element scratch array.",
+    "Run the same scan kernel once more with a grid of one program over sums: pass scanned as the output, sums as the input and as sums, n_blocks as n, and 1 as n_blocks, with WRITE_SUMS=False.",
+    "The third pass adds the total of everything before a block: program pid loads scanned_sums[pid - 1] with mask=pid > 0, so program 0 adds 0.0. Scalar loads and stores with a scalar mask are allowed. Keep n at most BLOCK_SIZE squared, or the totals no longer fit one block."
+  ],
+  "standard": 2,
+  "scoring": {
+    "tests": 50,
+    "memory": 20,
+    "perf": 30
+  },
+  "rules": [
+    {
+      "kind": "jit_kernel",
+      "names": [
+        "scan_blocks_kernel",
+        "add_offsets_kernel"
+      ],
+      "desc": "The kernels scan_blocks_kernel and add_offsets_kernel are @triton.jit functions"
+    },
+    {
+      "kind": "requires_calls",
+      "scope": "jit",
+      "calls": [
+        "tl.program_id",
+        "tl.arange",
+        "tl.load",
+        "tl.store",
+        "tl.cumsum",
+        "tl.sum"
+      ],
+      "desc": "The kernels use tl.program_id, tl.arange, tl.load, tl.store, tl.cumsum and tl.sum"
+    },
+    {
+      "kind": "masked_memory",
+      "desc": "Every tl.load and tl.store in the kernels has a mask"
+    },
+    {
+      "kind": "load_other",
+      "desc": "Every masked tl.load passes other= (the value masked lanes get)"
+    },
+    {
+      "kind": "forbid_calls",
+      "scope": "host",
+      "calls": [
+        "torch.*",
+        "@tensor_methods",
+        "@escapes"
+      ],
+      "except": [
+        "torch.empty",
+        "torch.empty_like",
+        "torch.zeros",
+        "torch.zeros_like"
+      ],
+      "desc": "No torch operation computes the scan; torch.empty may allocate scratch"
+    },
+    {
+      "kind": "host_tensor_math",
+      "tensors": [
+        "out",
+        "a"
+      ],
+      "desc": "The launch function does no arithmetic on the tensors"
+    },
+    {
+      "kind": "forbid_imports",
+      "allow": [
+        "triton",
+        "torch",
+        "math"
+      ],
+      "desc": "Only triton, torch and math are imported"
+    }
+  ]
+}

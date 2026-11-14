@@ -1,0 +1,285 @@
+{
+ "id": 77,
+ "slug": "causal-attention",
+ "title": "Causal Attention",
+ "difficulty": "Hard",
+ "tags": [
+  "attention",
+  "softmax",
+  "matmul",
+  "online-algorithm",
+  "shared-memory",
+  "numerics",
+  "llm"
+ ],
+ "learn": [
+  "p16_matmul_tiled",
+  "p22_softmax"
+ ],
+ "similar": [
+  "softmax-attention",
+  "sliding-window-attention",
+  "flash-attention"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "Causal means row i of the output may only use keys 0..i: the key at the query's own position is included, every later key is excluded. Start from plain attention and make the excluded scores contribute exactly nothing: set them to -infinity before the softmax (a score of 0 would still receive weight exp(0 - max)).",
+  "The scores can be large (the tests include magnitudes around 100 and a test where the *future* keys have the largest scores), so subtract the row maximum, taken over the allowed keys only.",
+  "Half of the S x S score matrix is masked away, so computing it and throwing it away wastes half the work (plus the memory traffic of the materialized matrix). Fuse: keep running (max, sum, output) per query row and stream K and V in tiles, as in softmax attention.",
+  "A block that owns query rows q0..q0+BM-1 never needs a key at or after q0+BM: stop its key loop there. Only the tile(s) that straddle the diagonal need the per-element comparison j <= i. Blocks at the bottom of the matrix do the most work, so launch them first (map blockIdx to rows in reverse)."
+ ],
+ "params": [
+  {
+   "name": "Q",
+   "type": "float",
+   "role": "in",
+   "size": "S*d",
+   "shape": [
+    "S",
+    "d"
+   ],
+   "gen": {
+    "kind": "normal",
+    "mean": 0,
+    "std": 1
+   }
+  },
+  {
+   "name": "K",
+   "type": "float",
+   "role": "in",
+   "size": "S*d",
+   "shape": [
+    "S",
+    "d"
+   ],
+   "gen": {
+    "kind": "normal",
+    "mean": 0,
+    "std": 1
+   }
+  },
+  {
+   "name": "V",
+   "type": "float",
+   "role": "in",
+   "size": "S*d",
+   "shape": [
+    "S",
+    "d"
+   ],
+   "gen": {
+    "kind": "normal",
+    "mean": 0,
+    "std": 1
+   }
+  },
+  {
+   "name": "output",
+   "type": "float",
+   "role": "out",
+   "size": "S*d",
+   "shape": [
+    "S",
+    "d"
+   ]
+  },
+  {
+   "name": "S",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "d",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "close",
+  "atol": 0.0001,
+  "rtol": 0.001
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "scalars": {
+    "S": 3,
+    "d": 2
+   },
+   "data": {
+    "Q": [
+     1,
+     0,
+     0,
+     1,
+     1,
+     1
+    ],
+    "K": [
+     1,
+     0,
+     0,
+     1,
+     1,
+     1
+    ],
+    "V": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ]
+   },
+   "expect": {
+    "output": [
+     1.0,
+     2.0,
+     2.339523,
+     3.339523,
+     3.51047,
+     4.51047
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (equal scores average the visible values)",
+   "example": true,
+   "scalars": {
+    "S": 2,
+    "d": 1
+   },
+   "data": {
+    "Q": [
+     0,
+     0
+    ],
+    "K": [
+     3,
+     -3
+    ],
+    "V": [
+     10,
+     20
+    ]
+   },
+   "expect": {
+    "output": [
+     10,
+     15
+    ]
+   }
+  },
+  {
+   "name": "S = d = 1",
+   "scalars": {
+    "S": 1,
+    "d": 1
+   }
+  },
+  {
+   "name": "S = 17, d = 5 (one key past a 16-key tile)",
+   "scalars": {
+    "S": 17,
+    "d": 5
+   }
+  },
+  {
+   "name": "S = 33, d = 17 (nothing is a multiple of a tile size)",
+   "scalars": {
+    "S": 33,
+    "d": 17
+   }
+  },
+  {
+   "name": "S = 130, d = 128",
+   "scalars": {
+    "S": 130,
+    "d": 128
+   }
+  },
+  {
+   "name": "S = 300, d = 16, keys grow with the position (future keys would dominate if visible)",
+   "scalars": {
+    "S": 300,
+    "d": 16
+   },
+   "gen": {
+    "Q": {
+     "kind": "const",
+     "value": 1
+    },
+    "K": {
+     "kind": "arange",
+     "start": 0,
+     "step": 0.002
+    }
+   }
+  },
+  {
+   "name": "S = 257, d = 64, huge scores (|s| ~ 100: needs the max trick)",
+   "scalars": {
+    "S": 257,
+    "d": 64
+   },
+   "gen": {
+    "Q": {
+     "kind": "normal",
+     "mean": 0,
+     "std": 6
+    },
+    "K": {
+     "kind": "normal",
+     "mean": 0,
+     "std": 6
+    }
+   }
+  },
+  {
+   "name": "S = 1000, d = 32 (many tiles)",
+   "scalars": {
+    "S": 1000,
+    "d": 32
+   }
+  },
+  {
+   "name": "S = 8192, d = 64",
+   "scalars": {
+    "S": 8192,
+    "d": 64
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "16*S*d",
+    "flops": "2*S*S*d"
+   }
+  },
+  {
+   "name": "S = 4097, d = 128",
+   "scalars": {
+    "S": 4097,
+    "d": 128
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "16*S*d",
+    "flops": "2*S*S*d"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck",
+  "racecheck"
+ ],
+ "timeout_s": 60,
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "Flash-style causal attention with an online softmax and a triangular mask.", "note": "tl.dot + online softmax; mask j<=i and never materialize S x S."}
+ }
+}

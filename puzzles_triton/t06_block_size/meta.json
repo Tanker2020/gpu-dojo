@@ -1,0 +1,75 @@
+{
+  "title": "Block size",
+  "number": 6,
+  "chapter": "Shapes inside a block",
+  "summary": "Choose BLOCK_SIZE from measured evidence: too small leaves lanes idle, too large spills values out of registers.",
+  "concepts": [
+    "BLOCK_SIZE",
+    "elements per program",
+    "lane utilisation",
+    "register spill",
+    "measured curve"
+  ],
+  "hints": [
+    "The chart shows all fourteen measured block sizes. Find the flat part of the curve, where a small change of BLOCK_SIZE does not change the time.",
+    "One program handles BLOCK_SIZE neighbouring elements. The grid is triton.cdiv(n, BLOCK_SIZE), and the mask offsets < n keeps the last program inside the array.",
+    "Try BLOCK_SIZE 1024 first, then compare it with 16 and 65536 in the chart. The value must be a power of 2, because tl.arange needs one; leave num_warps at its default of 4 warps."
+  ],
+  "standard": 2,
+  "scoring": {
+    "tests": 50,
+    "memory": 20,
+    "perf": 30
+  },
+  "rules": [
+    {
+      "kind": "jit_kernel",
+      "names": [
+        "scale_shift_kernel"
+      ],
+      "desc": "The kernel scale_shift_kernel is a @triton.jit function"
+    },
+    {
+      "kind": "requires_calls",
+      "scope": "jit",
+      "calls": [
+        "tl.program_id",
+        "tl.arange",
+        "tl.load",
+        "tl.store"
+      ],
+      "desc": "The kernel uses tl.program_id, tl.arange, tl.load and tl.store"
+    },
+    {
+      "kind": "masked_memory",
+      "desc": "Every tl.load and tl.store in the kernel has a mask"
+    },
+    {
+      "kind": "forbid_calls",
+      "scope": "host",
+      "calls": [
+        "torch.*",
+        "@tensor_methods",
+        "@escapes"
+      ],
+      "desc": "No torch operation computes the answer"
+    },
+    {
+      "kind": "host_tensor_math",
+      "tensors": [
+        "out",
+        "a"
+      ],
+      "desc": "The launch function does no arithmetic on the tensors"
+    },
+    {
+      "kind": "forbid_imports",
+      "allow": [
+        "triton",
+        "torch",
+        "math"
+      ],
+      "desc": "Only triton, torch and math are imported"
+    }
+  ]
+}

@@ -1,0 +1,461 @@
+{
+ "id": 95,
+ "slug": "attention-backward",
+ "title": "Attention Backward",
+ "difficulty": "Hard",
+ "tags": [
+  "attention",
+  "matmul",
+  "softmax",
+  "online-algorithm",
+  "multi-kernel",
+  "numerics",
+  "shared-memory",
+  "tiling"
+ ],
+ "learn": [
+  "p16_matmul_tiled",
+  "p22_softmax"
+ ],
+ "similar": [
+  "softmax-attention",
+  "flash-attention",
+  "layernorm-backward",
+  "causal-attention"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "Forward is S = scale * Q K^T, P = softmax(S) row by row, O = P V. Walk the chain rule backwards. dV = P^T dO and dP = dO V^T are plain matrix products. The softmax Jacobian-vector product for one row is dS = P * (dP - D) where D = sum_j P_j dP_j is one number per row (not per element). Then dQ = scale * dS K and dK = scale * dS^T Q. Write it for a 2 x 3 case on paper and check the shapes of every product before you code.",
+  "The direct plan stores P (M x N) and dS (M x N) in global memory and runs five matrix products and two row kernels. It works and the numbers are right, but the memory traffic grows with M * N and the scratch space does too. Also remember that the row-sum D can be computed as sum_j P_j dP_j without ever knowing O: you are not given the forward output.",
+  "To avoid the M x N matrices, recompute: P only exists for one 64 x 64 tile at a time, rebuilt from Q, K and a saved per-row log-sum-exp L_i (P_ij = exp(scale q_i.k_j - L_i)). A first pass over the keys (online softmax) produces L_i and D_i for every query row; after that, one kernel per query tile can produce dQ and one kernel per key tile can produce dK and dV, with no atomics: each output row is owned by exactly one block.",
+  "Numerics: subtract the row maximum before exponentiating (scores can reach hundreds, and exp(100) overflows a float), and keep the max, the sum and the sum of P * dP in the same running-rescale form: when the max changes, both sums get multiplied by exp(old max - new max). Padding rows or keys of a partial tile must contribute exactly 0 to every sum (P = 0), not exp of something."
+ ],
+ "params": [
+  {
+   "name": "Q",
+   "type": "float",
+   "role": "in",
+   "size": "M*d",
+   "shape": [
+    "M",
+    "d"
+   ],
+   "gen": {
+    "kind": "normal",
+    "mean": 0,
+    "std": 1
+   }
+  },
+  {
+   "name": "K",
+   "type": "float",
+   "role": "in",
+   "size": "N*d",
+   "shape": [
+    "N",
+    "d"
+   ],
+   "gen": {
+    "kind": "normal",
+    "mean": 0,
+    "std": 1
+   }
+  },
+  {
+   "name": "V",
+   "type": "float",
+   "role": "in",
+   "size": "N*dv",
+   "shape": [
+    "N",
+    "dv"
+   ],
+   "gen": {
+    "kind": "normal",
+    "mean": 0,
+    "std": 1
+   }
+  },
+  {
+   "name": "dO",
+   "type": "float",
+   "role": "in",
+   "size": "M*dv",
+   "shape": [
+    "M",
+    "dv"
+   ],
+   "gen": {
+    "kind": "normal",
+    "mean": 0,
+    "std": 1
+   }
+  },
+  {
+   "name": "dQ",
+   "type": "float",
+   "role": "out",
+   "size": "M*d",
+   "shape": [
+    "M",
+    "d"
+   ]
+  },
+  {
+   "name": "dK",
+   "type": "float",
+   "role": "out",
+   "size": "N*d",
+   "shape": [
+    "N",
+    "d"
+   ]
+  },
+  {
+   "name": "dV",
+   "type": "float",
+   "role": "out",
+   "size": "N*dv",
+   "shape": [
+    "N",
+    "dv"
+   ]
+  },
+  {
+   "name": "M",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "d",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "dv",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "close",
+  "atol": 0.001,
+  "rtol": 0.001
+ },
+ "tests": [
+  {
+   "name": "Example 1 (M = 2, N = 3, d = 2, dv = 1)",
+   "example": true,
+   "scalars": {
+    "M": 2,
+    "N": 3,
+    "d": 2,
+    "dv": 1
+   },
+   "data": {
+    "Q": [
+     1,
+     0,
+     0,
+     1
+    ],
+    "K": [
+     1,
+     0,
+     0,
+     1,
+     1,
+     1
+    ],
+    "V": [
+     1,
+     2,
+     4
+    ],
+    "dO": [
+     1,
+     -2
+    ]
+   },
+   "expect": {
+    "dQ": [
+     0.05609497250100809,
+     0.3973961348742011,
+     -0.3428782714955741,
+     -0.4487597800080651
+    ],
+    "dK": [
+     -0.3973961348742012,
+     0.44875978000806555,
+     -0.05609497250100819,
+     0.34287827149557454,
+     0.4534911073752093,
+     -0.7916380515036396
+    ],
+    "dV": [
+     0.005560463398929516,
+     -0.6044483707191437,
+     -0.4011120926797859
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (M = 1, N = 2, d = 1, dv = 2; scores 100 and 102 overflow a float exp)",
+   "example": true,
+   "scalars": {
+    "M": 1,
+    "N": 2,
+    "d": 1,
+    "dv": 2
+   },
+   "data": {
+    "Q": [
+     50
+    ],
+    "K": [
+     2,
+     2.04
+    ],
+    "V": [
+     1,
+     0,
+     0,
+     1
+    ],
+    "dO": [
+     1,
+     2
+    ]
+   },
+   "expect": {
+    "dQ": [
+     0.004199743416140739
+    ],
+    "dK": [
+     -5.249679270175324,
+     5.249679270175336
+    ],
+    "dV": [
+     0.11920292202211755,
+     0.2384058440442351,
+     0.8807970779778823,
+     1.7615941559557646
+    ]
+   }
+  },
+  {
+   "name": "M = N = d = dv = 1 (softmax of one score: dQ = dK = 0, dV = dO)",
+   "scalars": {
+    "M": 1,
+    "N": 1,
+    "d": 1,
+    "dv": 1
+   }
+  },
+  {
+   "name": "M = 1, N = 70, d = 8, dv = 5 (a single query)",
+   "scalars": {
+    "M": 1,
+    "N": 70,
+    "d": 8,
+    "dv": 5
+   }
+  },
+  {
+   "name": "M = 70, N = 1, d = 8, dv = 5 (a single key: P = 1, dS = 0, dV is a column sum of dO)",
+   "scalars": {
+    "M": 70,
+    "N": 1,
+    "d": 8,
+    "dv": 5
+   }
+  },
+  {
+   "name": "M = 37, N = 91, d = 13, dv = 29 (non-square, d != dv, nothing divides anything)",
+   "scalars": {
+    "M": 37,
+    "N": 91,
+    "d": 13,
+    "dv": 29
+   }
+  },
+  {
+   "name": "M = 65, N = 64, d = 64, dv = 64 (one query past a tile)",
+   "scalars": {
+    "M": 65,
+    "N": 64,
+    "d": 64,
+    "dv": 64
+   }
+  },
+  {
+   "name": "M = 64, N = 129, d = 64, dv = 16 (one key past two tiles)",
+   "scalars": {
+    "M": 64,
+    "N": 129,
+    "d": 64,
+    "dv": 16
+   }
+  },
+  {
+   "name": "M = N = 128, d = dv = 32 (square)",
+   "scalars": {
+    "M": 128,
+    "N": 128,
+    "d": 32,
+    "dv": 32
+   }
+  },
+  {
+   "name": "M = 50, N = 130, d = 64, dv = 24, scores of size ~100 (needs the max trick)",
+   "scalars": {
+    "M": 50,
+    "N": 130,
+    "d": 64,
+    "dv": 24
+   },
+   "gen": {
+    "Q": {
+     "kind": "normal",
+     "mean": 0,
+     "std": 5
+    },
+    "K": {
+     "kind": "normal",
+     "mean": 0,
+     "std": 5
+    }
+   }
+  },
+  {
+   "name": "M = 33, N = 100, d = 16, dv = 7, Q and K with standard deviation 8 (one key dominates each row)",
+   "scalars": {
+    "M": 33,
+    "N": 100,
+    "d": 16,
+    "dv": 7
+   },
+   "gen": {
+    "Q": {
+     "kind": "normal",
+     "mean": 0,
+     "std": 8
+    },
+    "K": {
+     "kind": "normal",
+     "mean": 0,
+     "std": 8
+    }
+   }
+  },
+  {
+   "name": "M = 40, N = 70, d = 12, dv = 9, Q = 0: every row of P is uniform",
+   "scalars": {
+    "M": 40,
+    "N": 70,
+    "d": 12,
+    "dv": 9
+   },
+   "gen": {
+    "Q": {
+     "kind": "const",
+     "value": 0
+    }
+   }
+  },
+  {
+   "name": "M = 45, N = 77, d = 20, dv = 10, all keys equal: P is uniform but dK is not zero",
+   "scalars": {
+    "M": 45,
+    "N": 77,
+    "d": 20,
+    "dv": 10
+   },
+   "gen": {
+    "K": {
+     "kind": "const",
+     "value": 0.5
+    }
+   }
+  },
+  {
+   "name": "M = 300, N = 500, d = 48, dv = 40",
+   "scalars": {
+    "M": 300,
+    "N": 500,
+    "d": 48,
+    "dv": 40
+   }
+  },
+  {
+   "name": "M = 640, N = 1,100, d = 64, dv = 60",
+   "scalars": {
+    "M": 640,
+    "N": 1100,
+    "d": 64,
+    "dv": 60
+   },
+   "heavy": true
+  },
+  {
+   "name": "M = N = 4,096, d = dv = 64",
+   "scalars": {
+    "M": 4096,
+    "N": 4096,
+    "d": 64,
+    "dv": 64
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "4*(2*M*d+2*N*d+2*N*dv+2*M*dv)",
+    "flops": "2*M*N*(3*d+2*dv)"
+   }
+  },
+  {
+   "name": "M = 2,048, N = 8,192, d = 64, dv = 32",
+   "scalars": {
+    "M": 2048,
+    "N": 8192,
+    "d": 64,
+    "dv": 32
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "4*(2*M*d+2*N*d+2*N*dv+2*M*dv)",
+    "flops": "2*M*N*(3*d+2*dv)"
+   }
+  },
+  {
+   "name": "M = 8,192, N = 1,024, d = 32, dv = 64",
+   "scalars": {
+    "M": 8192,
+    "N": 1024,
+    "d": 32,
+    "dv": 64
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "4*(2*M*d+2*N*d+2*N*dv+2*M*dv)",
+    "flops": "2*M*N*(3*d+2*dv)"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck",
+  "racecheck"
+ ],
+ "timeout_s": 90,
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "FlashAttention-2 backward: recompute P/dS tile by tile, accumulate dQ/dK/dV with tl.dot and atomics.", "note": "Use tl.dot tiles and online softmax; dQ/dK/dV can be accumulated with atomics or separate programs per output tile."}
+ }
+}

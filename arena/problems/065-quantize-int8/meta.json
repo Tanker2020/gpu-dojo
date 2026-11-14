@@ -1,0 +1,50 @@
+{
+  "id": 65,
+  "slug": "quantize-int8",
+  "title": "Per-Row INT8 Quantization",
+  "difficulty": "Medium",
+  "tags": ["quantization", "reduction", "warp-shuffle", "memory-bound", "numerics", "llm"],
+  "learn": ["p14_row_sum", "p17_warp_sum"],
+  "similar": ["dequantize-int4", "row-argmax", "rms-norm"],
+  "perf": true,
+  "hints": [
+    "Each row is independent and needs two things in order: the row's absolute maximum (a reduction over N values), then every value divided by the scale derived from it. That is two passes over the row; the second pass re-reads data that is still in the cache.",
+    "One thread per row is correct but terrible: a warp's 32 threads read addresses N floats apart. Give a whole block (or warp) to a row, let the threads stride over it (consecutive threads read consecutive floats), combine their maxima with warp shuffles plus a small shared array, and broadcast the scale to the block.",
+    "Round with `rintf` (round half to even, the default IEEE mode), not `roundf` (half away from zero) and not a truncating cast. An all-zero row has scale 0: write zeros and do not divide by it.",
+    "Stores of single bytes are the weak spot of the second pass. When N is a multiple of 4, load a `float4`, quantize its four values and store them as ONE 32-bit word."
+  ],
+  "params": [
+    {"name": "X", "type": "float", "role": "in", "size": "M*N", "shape": ["M", "N"], "gen": {"kind": "custom", "name": "quant_rows"}},
+    {"name": "Q", "type": "int8_t", "role": "out", "size": "M*N", "shape": ["M", "N"]},
+    {"name": "scale", "type": "float", "role": "out", "size": "M"},
+    {"name": "M", "type": "int", "role": "scalar"},
+    {"name": "N", "type": "int", "role": "scalar"}
+  ],
+  "check": {"scale": {"mode": "close", "atol": 0.0, "rtol": 1e-6}, "Q": {"mode": "custom"}},
+  "tests": [
+    {"name": "Example 1 (absmax 127: scale 1, ties go to the even integer)", "example": true, "scalars": {"M": 1, "N": 4},
+     "data": {"X": [0.5, 1.5, 2.5, -127]}, "expect": {"Q": [0, 2, 2, -127], "scale": [1]}},
+    {"name": "Example 2 (scale 2; -63.5 rounds to -64; a row of zeros)", "example": true, "scalars": {"M": 2, "N": 3},
+     "data": {"X": [254, -127, 63.5, 0, 0, 0]}, "expect": {"Q": [127, -64, 32, 0, 0, 0], "scale": [2, 0]}},
+    {"name": "1 x 1", "scalars": {"M": 1, "N": 1}, "gen": {"X": {"kind": "uniform", "lo": -5, "hi": 5}}},
+    {"name": "6 x 7 (every row kind: zeros, outlier, negative, tiny, huge, normal)", "scalars": {"M": 6, "N": 7}},
+    {"name": "33 x 65", "scalars": {"M": 33, "N": 65}},
+    {"name": "1 x 100,001 (one long row, N not a multiple of 4)", "scalars": {"M": 1, "N": 100001}},
+    {"name": "100,001 x 1 (every row has a single element: Q = +-127)", "scalars": {"M": 100001, "N": 1}},
+    {"name": "64 x 513 values that are exact ties (x/scale = k + 0.5): half to even, not half away", "scalars": {"M": 64, "N": 513},
+     "gen": {"X": {"kind": "choice", "values": [127, -127, 0.5, 1.5, 2.5, 3.5, -0.5, -1.5, -2.5, -3.5, 10.5, -10.5, 63.5, -63.5, 0]}}},
+    {"name": "300 x 1000 (all row kinds, N a multiple of 4)", "scalars": {"M": 300, "N": 1000}},
+    {"name": "400 x 1002 (N = 2 mod 4: rows start 8-byte but not 16-byte aligned, so float4 loads would fault)", "scalars": {"M": 400, "N": 1002}},
+    {"name": "1000 x 777 (all row kinds, N odd)", "scalars": {"M": 1000, "N": 777}},
+    {"name": "16384 x 4096", "scalars": {"M": 16384, "N": 4096}, "heavy": true,
+     "bench": {"bytes": "5*M*N + 4*M", "flops": "3*M*N"}},
+    {"name": "2048 x 32768", "scalars": {"M": 2048, "N": 32768}, "heavy": true,
+     "bench": {"bytes": "5*M*N + 4*M", "flops": "3*M*N"}}
+  ],
+  "sanitizers": ["memcheck", "racecheck"],
+  "timeout_s": 60,
+  "languages": {
+    "cuda": {"status": "full"},
+    "triton": {"status": "full", "reason": "Row absmax, scale, rint, clamp, int8 store; one program per row or row tile.", "note": "tl.max over the row, then tl.extra.cuda.libdevice.rint or round-half-to-even; store int8.", "perf": true}
+  }
+}

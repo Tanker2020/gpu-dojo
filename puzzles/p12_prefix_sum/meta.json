@@ -1,0 +1,20 @@
+{
+  "title": "Prefix Sum",
+  "number": 12,
+  "standard": 2,
+  "chapter": "Shared Memory & Cooperation",
+  "summary": "Inclusive scan within one block: Hillis-Steele, and the classic in-place race.",
+  "concepts": ["scan", "Hillis-Steele", "read-sync-write-sync", "race condition"],
+  "hints": [
+    "Output i is a[0] + ... + a[i]. Every thread needs the partial sums of other threads, so keep the working array in shared memory.",
+    "Hillis-Steele: for offset = 1, 2, 4, ... < TPB, each thread t with t >= offset adds x[t - offset] to its own x[t]. After the round with offset k, x[t] holds the sum of the last 2k elements ending at t.",
+    "The trap: thread t writes x[t] while thread t+offset still has to READ the old x[t]. Read into a register first, __syncthreads(), then write, then __syncthreads() again.",
+    "Both barriers sit outside of the `if (t >= offset)`. Load x[t] = (t < size) ? a[t] : 0 before the loop (and sync), and finally write out[t] for t < size."
+  ],
+  "rules": [
+    {"desc": "uses shared memory (__shared__)", "pattern": "__shared__", "require": true},
+    {"desc": "calls __syncthreads()", "pattern": "__syncthreads\\s*\\(", "require": true},
+    {"desc": "does not use atomics", "pattern": "atomic\\w*\\s*\\(", "require": false}
+  ],
+  "sanitizers": ["racecheck", "synccheck"]
+}

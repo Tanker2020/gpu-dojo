@@ -1,0 +1,387 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Device properties reported by the CUDA runtime",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2c/transpose20.cu",
+   "peak_gbs": 672.1,
+   "peak_gbs_how": "2 x memory clock x bus width / 8, from the values the driver reports (the theoretical peak, not a measurement)"
+  },
+  "times": {
+   "what": "Time to move a 4096 x 4096 float matrix (read once, written once)",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2c/transpose20.cu",
+   "method": "The GPU is first woken with a busy kernel of about one second. Each value is the median of 15 samples, each sample the time of several back-to-back launches measured with CUDA events. The program is run 5 times; the value is the median of those 5, min and max show the spread. A value is marked not reliable if its 5 results differ by more than 15 percent. Compiled with nvcc -O3. 20 launches per sample. 'naive' is puzzles/p20_transpose/naive.cu and 'padded' is solution.cu, both unmodified; 'copy' and 'unpadded' are written in the program. Every output was compared with the expected matrix on every element. 'gbs' is 8 bytes per element (one read, one write) divided by the time.",
+   "series": [
+    {
+     "key": "copy",
+     "label": "Plain copy, same launch (the speed limit)",
+     "value": 0.2324,
+     "min": 0.2322,
+     "max": 0.2333,
+     "reliable": true,
+     "gbs": 578.0
+    },
+    {
+     "key": "naive",
+     "label": "Naive: coalesced read, strided write",
+     "value": 0.684,
+     "min": 0.6836,
+     "max": 0.7146,
+     "reliable": true,
+     "gbs": 196.0
+    },
+    {
+     "key": "unpadded",
+     "label": "Tiled, tile[32][32]",
+     "value": 0.2465,
+     "min": 0.2454,
+     "max": 0.2468,
+     "reliable": true,
+     "gbs": 544.0
+    },
+    {
+     "key": "padded",
+     "label": "Tiled, tile[32][33] (the reference)",
+     "value": 0.246,
+     "min": 0.2457,
+     "max": 0.2464,
+     "reliable": true,
+     "gbs": 546.0
+    }
+   ],
+   "n": 4096
+  },
+  "profile": {
+   "what": "Nsight Compute counters for one launch of each kernel on the matrix of the timing",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "ncu on learning/measure/v2c/transpose20.cu",
+   "method": "ncu --metrics l1tex__t_requests_pipe_lsu_mem_global_op_st/ld, l1tex__t_sectors_pipe_lsu_mem_global_op_st/ld (32-byte sectors requested per warp-wide instruction), l1tex__data_pipe_lsu_wavefronts_mem_shared_op_ld and sm__sass_inst_executed_op_shared_ld (a shared-memory load that cannot be served in one pass needs several wavefronts), first launch of each kernel. The wavefront count includes a few percent of other shared-memory traffic, so a conflict-free load shows slightly above 1.",
+   "rows": [
+    {
+     "key": "copy",
+     "store_requests": 524288,
+     "store_sectors": 2097152,
+     "load_requests": 524288,
+     "load_sectors": 2097152,
+     "shared_load_instructions": 0,
+     "shared_load_wavefronts": 0,
+     "store_sectors_per_request": 4.0,
+     "load_sectors_per_request": 4.0
+    },
+    {
+     "key": "naive",
+     "store_requests": 524288,
+     "store_sectors": 16777216,
+     "load_requests": 524288,
+     "load_sectors": 2097152,
+     "shared_load_instructions": 0,
+     "shared_load_wavefronts": 0,
+     "store_sectors_per_request": 32.0,
+     "load_sectors_per_request": 4.0
+    },
+    {
+     "key": "unpadded",
+     "store_requests": 524288,
+     "store_sectors": 2097152,
+     "load_requests": 524288,
+     "load_sectors": 2097152,
+     "shared_load_instructions": 524288,
+     "shared_load_wavefronts": 16881680,
+     "store_sectors_per_request": 4.0,
+     "load_sectors_per_request": 4.0,
+     "wavefronts_per_shared_load": 32.2
+    },
+    {
+     "key": "padded",
+     "store_requests": 524288,
+     "store_sectors": 2097152,
+     "load_requests": 524288,
+     "load_sectors": 2097152,
+     "shared_load_instructions": 524288,
+     "shared_load_wavefronts": 525414,
+     "store_sectors_per_request": 4.0,
+     "load_sectors_per_request": 4.0,
+     "wavefronts_per_shared_load": 1.0
+    }
+   ]
+  },
+  "chains": {
+   "what": "Clock cycles for one warp-wide shared-memory load when the 32 lanes read a column of tile[32][32] or of tile[32][33]",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2c/transpose20.cu",
+   "unit": "cycles",
+   "method": "'latency': one warp runs 16384 loads in a row, each address depending on the previous load, and reads clock64() before and after (median of 30 launches, divided by the loads). 'throughput': 8 warps (256 threads, one block) issue independent column loads; cycles = clock64 time of the block divided by the loads per warp times 8 warps. The program was run 5 times; the value is the median of those 5.",
+   "series": [
+    {
+     "key": "latency_32",
+     "label": "Latency, tile[32][32]",
+     "value": 96.7,
+     "min": 96.7,
+     "max": 96.7,
+     "reliable": true
+    },
+    {
+     "key": "latency_33",
+     "label": "Latency, tile[32][33]",
+     "value": 34.8,
+     "min": 34.8,
+     "max": 34.8,
+     "reliable": true
+    },
+    {
+     "key": "throughput_32",
+     "label": "Cycles per load, 8 warps, tile[32][32]",
+     "value": 32.0,
+     "min": 32.0,
+     "max": 32.0,
+     "reliable": true
+    },
+    {
+     "key": "throughput_33",
+     "label": "Cycles per load, 8 warps, tile[32][33]",
+     "value": 3.4,
+     "min": 3.4,
+     "max": 3.4,
+     "reliable": true
+    }
+   ]
+  },
+  "checks": {
+   "what": "Wrong solutions run through `python3 pz.py check --file`: how many of the puzzle's tests each passes and what the sanitizers say",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2c/mistakes/ and pz.py check",
+   "method": "Each file in learning/measure/v2c/mistakes/ is a copy of the reference solution with one likely mistake. It was checked with the puzzle's own tests and sanitizers (nvcc -O2 -lineinfo). The check ran once per file; the verdicts of a race can change between runs.",
+   "rows": [
+    {
+     "key": "no_swap",
+     "label": "The block indices are not swapped for the output tile",
+     "file": "learning/measure/v2c/mistakes/p20_no_swap.cu",
+     "tests_passed": 1,
+     "tests_total": 5,
+     "tests": [
+      {
+       "name": "5 x 7 (smaller than one tile)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "33 x 65 (partial tiles in both directions)",
+       "pass": false,
+       "message": "out: 1089 of 2145 values are wrong (max error 2145). First: out[0][32] expected 2081 but got 33"
+      },
+      {
+       "name": "170 x 130 (non-square, not a multiple of 32)",
+       "pass": false,
+       "message": "out: 17940 of 22100 values are wrong (max error 22100). First: out[0][32] expected 4161 but got 33"
+      },
+      {
+       "name": "1000 x 777 (large, non-square)",
+       "pass": false,
+       "message": "out: 752136 of 777000 values are wrong (max error 777000). First: out[0][32] expected 24865 but got 33"
+      },
+      {
+       "name": "4096 x 4096 (benchmark)",
+       "pass": false,
+       "message": "out: 16646144 of 16777216 values are wrong (max error 1.66421e+07). First: out[0][32] expected 131073 but got 33"
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 10,
+     "first_report": ""
+    },
+    {
+     "key": "no_transposed_read",
+     "label": "The tile is read in the orientation it was written",
+     "file": "learning/measure/v2c/mistakes/p20_no_transposed_read.cu",
+     "tests_passed": 0,
+     "tests_total": 5,
+     "tests": [
+      {
+       "name": "5 x 7 (smaller than one tile)",
+       "pass": false,
+       "message": "out: 30 of 35 values are wrong (max error 35). First: out[0][1] expected 8 but got 2"
+      },
+      {
+       "name": "33 x 65 (partial tiles in both directions)",
+       "pass": false,
+       "message": "out: 2077 of 2145 values are wrong (max error 2144). First: out[0][1] expected 66 but got 2"
+      },
+      {
+       "name": "170 x 130 (non-square, not a multiple of 32)",
+       "pass": false,
+       "message": "out: 21408 of 22100 values are wrong (max error 22100). First: out[0][1] expected 131 but got 2"
+      },
+      {
+       "name": "1000 x 777 (large, non-square)",
+       "pass": false,
+       "message": "out: 752713 of 777000 values are wrong (max error 777000). First: out[0][1] expected 778 but got 2"
+      },
+      {
+       "name": "4096 x 4096 (benchmark)",
+       "pass": false,
+       "message": "out: 16252928 of 16777216 values are wrong (max error 126945). First: out[0][1] expected 4097 but got 2"
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 0,
+     "first_report": ""
+    },
+    {
+     "key": "no_barrier",
+     "label": "No barrier between filling the tile and reading it",
+     "file": "learning/measure/v2c/mistakes/p20_no_barrier.cu",
+     "tests_passed": 0,
+     "tests_total": 5,
+     "tests": [
+      {
+       "name": "5 x 7 (smaller than one tile)",
+       "pass": false,
+       "message": "out: 10 of 35 values are wrong (max error 35). First: out[5][0] expected 6 but got 0"
+      },
+      {
+       "name": "33 x 65 (partial tiles in both directions)",
+       "pass": false,
+       "message": "out: 199 of 2145 values are wrong (max error 2144). First: out[0][15] expected 976 but got 0"
+      },
+      {
+       "name": "170 x 130 (non-square, not a multiple of 32)",
+       "pass": false,
+       "message": "out: 1870 of 22100 values are wrong (max error 22080). First: out[0][26] expected 3381 but got 1691"
+      },
+      {
+       "name": "1000 x 777 (large, non-square)",
+       "pass": false,
+       "message": "out: 151598 of 777000 values are wrong (max error 776998). First: out[0][17] expected 13210 but got 2211"
+      },
+      {
+       "name": "4096 x 4096 (benchmark)",
+       "pass": false,
+       "message": "out: 4793000 of 16777216 values are wrong (max error 5.63149e+06). First: out[0][20] expected 81921 but got 15541"
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "8 shared-memory hazard(s): 84977 error(s), 9092 warning(s)",
+      "synccheck": "clean"
+     },
+     "score": 0,
+     "first_report": "Error: Potential RAW hazard detected at __shared__ 0x14 in block (0,0,0) :"
+    },
+    {
+     "key": "no_padding",
+     "label": "tile[32][32] without padding",
+     "file": "learning/measure/v2c/mistakes/p20_no_padding.cu",
+     "tests_passed": 5,
+     "tests_total": 5,
+     "tests": [
+      {
+       "name": "5 x 7 (smaller than one tile)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "33 x 65 (partial tiles in both directions)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "170 x 130 (non-square, not a multiple of 32)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "1000 x 777 (large, non-square)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "4096 x 4096 (benchmark)",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 100,
+     "first_report": "",
+     "perf": [
+      {
+       "name": "4096x4096",
+       "ms": 0.2341,
+       "reference_ms": 0.2355,
+       "tier": "gold"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

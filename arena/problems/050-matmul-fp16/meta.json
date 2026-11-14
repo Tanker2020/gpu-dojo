@@ -1,0 +1,286 @@
+{
+ "id": 50,
+ "slug": "matmul-fp16",
+ "title": "FP16 Matrix Multiply (Tensor Cores)",
+ "difficulty": "Medium",
+ "tags": [
+  "matmul",
+  "tensor-cores",
+  "tiling",
+  "shared-memory",
+  "compute-bound"
+ ],
+ "learn": [
+  "p16_matmul_tiled",
+  "p23_wmma_gemm"
+ ],
+ "similar": [
+  "gemm",
+  "batched-matmul",
+  "linear-relu"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "Half inputs with float accumulation is exactly what the tensor cores compute: `D = A*B + C` on 16 x 16 x 16 tiles, A and B in half, C and D in float (the WMMA API in `<mma.h>`, see the WMMA puzzle). Accumulate in a FLOAT fragment; a half accumulator loses precision as the sum grows and the large-K test rejects it.",
+  "One warp, one 16 x 16 output tile, loading fragments straight from global memory is correct but slow: every warp re-reads its A row-panel and B column-panel from memory. Stage tiles in shared memory (a block of 128 x 128 outputs, K in steps of 32) and let each warp own several fragments (for example 64 x 32 outputs = 4 x 2 accumulator fragments) so one loaded A fragment is used by several MMAs.",
+  "M, N and K are arbitrary. Zero-fill out-of-range elements while copying the tiles into shared memory (zeros do not change the dot products), and when writing C go through shared memory: `store_matrix_sync` the float fragment to a per-warp staging area, then convert to half and store each element with a bounds check.",
+  "Shared tiles need padding (for example +8 halves per row) to avoid bank conflicts in `load_matrix_sync`, and `load_matrix_sync` pointers must be 32-byte aligned. Copy tiles with 16-byte vector loads (8 halves) when the row length is a multiple of 8, and with guarded scalar loads otherwise."
+ ],
+ "params": [
+  {
+   "name": "A",
+   "type": "half",
+   "role": "in",
+   "size": "M*K",
+   "shape": [
+    "M",
+    "K"
+   ],
+   "gen": {
+    "kind": "uniform",
+    "lo": -1,
+    "hi": 1
+   }
+  },
+  {
+   "name": "B",
+   "type": "half",
+   "role": "in",
+   "size": "K*N",
+   "shape": [
+    "K",
+    "N"
+   ],
+   "gen": {
+    "kind": "uniform",
+    "lo": -1,
+    "hi": 1
+   }
+  },
+  {
+   "name": "C",
+   "type": "half",
+   "role": "out",
+   "size": "M*N",
+   "shape": [
+    "M",
+    "N"
+   ]
+  },
+  {
+   "name": "M",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "K",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "C": {
+   "mode": "close",
+   "atol": 0.001,
+   "rtol": 0.002
+  }
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "scalars": {
+    "M": 2,
+    "N": 2,
+    "K": 2
+   },
+   "data": {
+    "A": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "B": [
+     5,
+     6,
+     7,
+     8
+    ]
+   },
+   "expect": {
+    "C": [
+     19,
+     22,
+     43,
+     50
+    ]
+   }
+  },
+  {
+   "name": "Example 2",
+   "example": true,
+   "scalars": {
+    "M": 1,
+    "N": 3,
+    "K": 2
+   },
+   "data": {
+    "A": [
+     0.5,
+     -2
+    ],
+    "B": [
+     2,
+     4,
+     6,
+     1,
+     1,
+     1
+    ]
+   },
+   "expect": {
+    "C": [
+     -1,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "name": "M = N = K = 1",
+   "scalars": {
+    "M": 1,
+    "N": 1,
+    "K": 1
+   }
+  },
+  {
+   "name": "K = 1: outer product",
+   "scalars": {
+    "M": 19,
+    "N": 23,
+    "K": 1
+   }
+  },
+  {
+   "name": "17 x 19 x 23 (smaller than one tensor-core tile in places)",
+   "scalars": {
+    "M": 17,
+    "N": 19,
+    "K": 23
+   }
+  },
+  {
+   "name": "M = 1: a vector times a matrix",
+   "scalars": {
+    "M": 1,
+    "N": 100,
+    "K": 70
+   }
+  },
+  {
+   "name": "16 x 16 x 16 (exactly one tile)",
+   "scalars": {
+    "M": 16,
+    "N": 16,
+    "K": 16
+   }
+  },
+  {
+   "name": "100 x 70 x 100 (rows not a multiple of 8: no vector loads)",
+   "scalars": {
+    "M": 100,
+    "N": 70,
+    "K": 100
+   }
+  },
+  {
+   "name": "130 x 129 x 257",
+   "scalars": {
+    "M": 130,
+    "N": 129,
+    "K": 257
+   }
+  },
+  {
+   "name": "128 x 256 x 64 (aligned, multiples of the block tile)",
+   "scalars": {
+    "M": 128,
+    "N": 256,
+    "K": 64
+   }
+  },
+  {
+   "name": "257 x 136 x 200 (N multiple of 8, K not)",
+   "scalars": {
+    "M": 257,
+    "N": 136,
+    "K": 200
+   }
+  },
+  {
+   "name": "64 x 64 x 8192, entries in [0, 1): sums reach 2000 (a half accumulator is visibly wrong)",
+   "scalars": {
+    "M": 64,
+    "N": 64,
+    "K": 8192
+   },
+   "gen": {
+    "A": {
+     "kind": "uniform",
+     "lo": 0,
+     "hi": 1
+    },
+    "B": {
+     "kind": "uniform",
+     "lo": 0,
+     "hi": 1
+    }
+   }
+  },
+  {
+   "name": "2048 x 2048 x 2048",
+   "scalars": {
+    "M": 2048,
+    "N": 2048,
+    "K": 2048
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "2*(M*K+K*N+M*N)",
+    "flops": "2*M*N*K"
+   }
+  },
+  {
+   "name": "4096 x 2048 x 1000 (K not a multiple of 16)",
+   "scalars": {
+    "M": 4096,
+    "N": 2048,
+    "K": 1000
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "2*(M*K+K*N+M*N)",
+    "flops": "2*M*N*K"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck",
+  "racecheck"
+ ],
+ "timeout_s": 60,
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "adapted", "reason": "Same task, but tl.dot on fp16 inputs emits tensor-core MMA with an fp32 accumulator; WMMA fragments are not exposed.", "note": "Use tl.dot(a, b) with fp16 blocks and a fp32 accumulator, then cast to fp16; the compiler chooses the MMA path."}
+ }
+}

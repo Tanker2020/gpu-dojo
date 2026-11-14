@@ -1,0 +1,17 @@
+{
+  "title": "Guards",
+  "number": 3,
+  "chapter": "Threads & Indexing",
+  "summary": "Launch more threads than data, and keep the extras from corrupting memory.",
+  "concepts": [
+    "bounds check",
+    "out-of-bounds",
+    "compute-sanitizer"
+  ],
+  "hints": [
+    "This launch has more threads than elements. What should the extra threads do?",
+    "Compute i = threadIdx.x, then only touch memory when i is a valid index.",
+    "Wrap the load and the store in: if (i < size) { ... }"
+  ],
+  "standard": 2
+}

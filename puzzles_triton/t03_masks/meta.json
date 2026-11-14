@@ -1,0 +1,22 @@
+{
+  "title": "Masks",
+  "number": 3,
+  "chapter": "Programs and blocks",
+  "summary": "When the array is not a whole number of blocks, a mask keeps the extra lanes away from memory.",
+  "concepts": ["mask", "triton.cdiv", "out-of-bounds", "other="],
+  "hints": [
+    "The last program covers offsets past the end of the array. Which comparison tells you an offset is valid?",
+    "mask = offsets < n. Pass it to both tl.load and tl.store as mask=mask.",
+    "The grid must round up: triton.cdiv(n, BLOCK_SIZE) programs, not n // BLOCK_SIZE."
+  ],
+  "standard": 2,
+  "scoring": {"tests": 50, "memory": 20, "perf": 30},
+  "rules": [
+    {"kind": "jit_kernel", "desc": "The kernel is a @triton.jit function"},
+    {"kind": "requires_calls", "scope": "jit", "calls": ["tl.program_id", "tl.arange", "tl.load", "tl.store"], "desc": "The kernel uses tl.program_id, tl.arange, tl.load and tl.store"},
+    {"kind": "masked_memory", "desc": "Every tl.load and tl.store in the kernel has a mask"},
+    {"kind": "forbid_calls", "scope": "host", "calls": ["torch.*", "@tensor_methods", "@escapes"], "desc": "No torch operation computes the answer"},
+    {"kind": "host_tensor_math", "tensors": ["out", "a"], "desc": "The launch function does no arithmetic on the tensors"},
+    {"kind": "forbid_imports", "allow": ["triton", "torch", "math"], "desc": "Only triton, torch and math are imported"}
+  ]
+}

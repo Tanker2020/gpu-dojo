@@ -1,0 +1,696 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Software and GPU the Triton lessons were measured with",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/measure_triton.py",
+   "method": "Versions read from the Triton environment; the GPU and driver from nvidia-smi."
+  },
+  "accuracy": {
+   "what": "Largest absolute error over the seven test shapes of the reference, the no-maximum version and the correct answer scaled by 1.0001, against a float64 softmax",
+   "unit": "absolute error",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/bench.py softmax",
+   "method": "Each version is run on the test's own inputs and compared with the float64 softmax rounded to float32. The value is the largest error over all seven shapes. The no-maximum version also produces values that are not finite; their count over all shapes is recorded separately. The GPU is first kept busy for 0.3 s, because it idles at a low clock. Each sample times enough back-to-back launches to last at least 5 ms (CUDA events, torch.cuda.synchronize), and a value is the median of 15 samples. The benchmark is run 5 times, each in a fresh Python process; the stored value is the median of those 5, min and max show the spread. A value is marked not reliable if its median is more than 15 percent above its fastest round (interference only ever makes a round slower). Compile time is outside every timed region (the kernel is launched once before the warm-up), except in first_launch.",
+   "nomax_nonfinite": 1739,
+   "series": [
+    {
+     "key": "ref_max",
+     "label": "Reference, one block per row",
+     "value": 2.98e-08,
+     "min": 2.98e-08,
+     "max": 2.98e-08,
+     "reliable": true
+    },
+    {
+     "key": "scaled_max",
+     "label": "Correct answer x 1.0001",
+     "value": 6.31213e-05,
+     "min": 6.31213e-05,
+     "max": 6.31213e-05,
+     "reliable": true
+    }
+   ]
+  },
+  "times": {
+   "what": "Time of softmax over 2048 x 4096 float values: one block of 4096 lanes per row, and block-stride loops of 16 to 256 lanes",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/bench.py softmax",
+   "method": "The GPU is first kept busy for 0.3 s, because it idles at a low clock. Each sample times enough back-to-back launches to last at least 5 ms (CUDA events, torch.cuda.synchronize), and a value is the median of 15 samples. The benchmark is run 5 times, each in a fresh Python process; the stored value is the median of those 5, min and max show the spread. A value is marked not reliable if its median is more than 15 percent above its fastest round (interference only ever makes a round slower). Compile time is outside every timed region (the kernel is launched once before the warm-up), except in first_launch.",
+   "n": 8388608,
+   "rows": 2048,
+   "cols": 4096,
+   "series": [
+    {
+     "key": "ref_ms",
+     "label": "One block of 4096 lanes per row",
+     "value": 0.1082,
+     "min": 0.1069,
+     "max": 0.1087,
+     "reliable": true
+    },
+    {
+     "key": "b16_ms",
+     "label": "BLOCK 16 loop",
+     "value": 0.2453,
+     "min": 0.2444,
+     "max": 0.2459,
+     "reliable": true
+    },
+    {
+     "key": "b32_ms",
+     "label": "BLOCK 32 loop",
+     "value": 0.1555,
+     "min": 0.1546,
+     "max": 0.1561,
+     "reliable": true
+    },
+    {
+     "key": "b64_ms",
+     "label": "BLOCK 64 loop",
+     "value": 0.122,
+     "min": 0.1216,
+     "max": 0.1231,
+     "reliable": true
+    },
+    {
+     "key": "b128_ms",
+     "label": "BLOCK 128 loop",
+     "value": 0.1174,
+     "min": 0.1172,
+     "max": 0.1183,
+     "reliable": true
+    },
+    {
+     "key": "b256_ms",
+     "label": "BLOCK 256 loop",
+     "value": 0.1152,
+     "min": 0.1149,
+     "max": 0.116,
+     "reliable": true
+    }
+   ]
+  },
+  "numerics": {
+   "what": "Softmax of the row [1, 2, 3] + s in float32, without and with subtracting the maximum, for 25 values of s, read back from the GPU",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/bench.py softmax",
+   "method": "One program computes exp(x), their sum and exp(x)/sum, and the same after subtracting the row maximum. All in 32-bit float. The values are read back and stored with 9 significant digits; nan and inf are strings. Each of the measurement rounds gave the same values.",
+   "rows": [
+    {
+     "key": "n200",
+     "shift": -200,
+     "exp": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "sum": 0.0,
+     "plain": [
+      "nan",
+      "nan",
+      "nan"
+     ],
+     "max": -197.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    },
+    {
+     "key": "n150",
+     "shift": -150,
+     "exp": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "sum": 0.0,
+     "plain": [
+      "nan",
+      "nan",
+      "nan"
+     ],
+     "max": -147.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    },
+    {
+     "key": "n110",
+     "shift": -110,
+     "exp": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "sum": 0.0,
+     "plain": [
+      "nan",
+      "nan",
+      "nan"
+     ],
+     "max": -107.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    },
+    {
+     "key": "n104",
+     "shift": -104,
+     "exp": [
+      1.40129846e-45,
+      5.60519386e-45,
+      1.40129846e-44
+     ],
+     "sum": 2.1019477e-44,
+     "plain": [
+      0.0666666701,
+      0.266666681,
+      0.666666687
+     ],
+     "max": -101.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    },
+    {
+     "key": "n103",
+     "shift": -103,
+     "exp": [
+      5.60519386e-45,
+      1.40129846e-44,
+      3.78350585e-44
+     ],
+     "sum": 5.7453237e-44,
+     "plain": [
+      0.097560972,
+      0.24390243,
+      0.658536553
+     ],
+     "max": -100.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    },
+    {
+     "key": "n100",
+     "shift": -100,
+     "exp": [
+      1.00893489e-43,
+      2.74654499e-43,
+      7.46892081e-43
+     ],
+     "sum": 1.12244007e-42,
+     "plain": [
+      0.0898876414,
+      0.244694129,
+      0.665418208
+     ],
+     "max": -97.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    },
+    {
+     "key": "n95",
+     "shift": -95,
+     "exp": [
+      1.50079066e-41,
+      4.07960022e-41,
+      1.10894557e-40
+     ],
+     "sum": 1.66698465e-40,
+     "plain": [
+      0.0900302604,
+      0.24472931,
+      0.665240407
+     ],
+     "max": -92.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    },
+    {
+     "key": "n90",
+     "shift": -90,
+     "exp": [
+      2.22736671e-39,
+      6.0546127e-39,
+      1.64581496e-38
+     ],
+     "sum": 2.4740129e-38,
+     "plain": [
+      0.0900305212,
+      0.244728416,
+      0.665241063
+     ],
+     "max": -87.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    },
+    {
+     "key": "n88",
+     "shift": -88,
+     "exp": [
+      1.64581496e-38,
+      4.4737908e-38,
+      1.21610297e-37
+     ],
+     "sum": 1.82806358e-37,
+     "plain": [
+      0.0900305063,
+      0.244728401,
+      0.665241063
+     ],
+     "max": -85.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    },
+    {
+     "key": "n80",
+     "shift": -80,
+     "exp": [
+      4.90609499e-35,
+      1.33361545e-34,
+      3.62514422e-34
+     ],
+     "sum": 5.44936911e-34,
+     "plain": [
+      0.0900305137,
+      0.244728416,
+      0.665241063
+     ],
+     "max": -77.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    },
+    {
+     "key": "n50",
+     "shift": -50,
+     "exp": [
+      5.24289377e-22,
+      1.42516676e-21,
+      3.87400669e-21
+     ],
+     "sum": 5.82346299e-21,
+     "plain": [
+      0.0900305137,
+      0.244728386,
+      0.665241003
+     ],
+     "max": -47.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    },
+    {
+     "key": "n10",
+     "shift": -10,
+     "exp": [
+      0.000123409845,
+      0.000335462653,
+      0.00091188174
+     ],
+     "sum": 0.00137075421,
+     "plain": [
+      0.090030618,
+      0.244728521,
+      0.665240884
+     ],
+     "max": -7.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p0",
+     "shift": 0,
+     "exp": [
+      2.71828175,
+      7.38905621,
+      20.085535
+     ],
+     "sum": 30.1928749,
+     "plain": [
+      0.0900305733,
+      0.244728476,
+      0.665240884
+     ],
+     "max": 3.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p10",
+     "shift": 10,
+     "exp": [
+      59874.1289,
+      162754.719,
+      442413.375
+     ],
+     "sum": 665042.25,
+     "plain": [
+      0.0900305659,
+      0.244728386,
+      0.665241003
+     ],
+     "max": 13.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p50",
+     "shift": 50,
+     "exp": [
+      1.40934802e+22,
+      3.83100684e+22,
+      1.04137599e+23
+     ],
+     "sum": 1.5654116e+23,
+     "plain": [
+      0.0900305063,
+      0.244728401,
+      0.665241003
+     ],
+     "max": 53.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p80",
+     "shift": 80,
+     "exp": [
+      1.50609835e+35,
+      4.09400121e+35,
+      1.11286539e+36
+     ],
+     "sum": 1.6728754e+36,
+     "plain": [
+      0.0900305212,
+      0.244728401,
+      0.665241063
+     ],
+     "max": 83.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p85",
+     "shift": 85,
+     "exp": [
+      2.2352407e+37,
+      6.07601716e+37,
+      1.65163322e+38
+     ],
+     "sum": 2.48275901e+38,
+     "plain": [
+      0.0900305137,
+      0.244728431,
+      0.665241063
+     ],
+     "max": 88.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p86",
+     "shift": 86,
+     "exp": [
+      6.07601716e+37,
+      1.65163322e+38,
+      "inf"
+     ],
+     "sum": "inf",
+     "plain": [
+      0.0,
+      0.0,
+      "nan"
+     ],
+     "max": 89.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p87",
+     "shift": 87,
+     "exp": [
+      1.65163322e+38,
+      "inf",
+      "inf"
+     ],
+     "sum": "inf",
+     "plain": [
+      0.0,
+      "nan",
+      "nan"
+     ],
+     "max": 90.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p88",
+     "shift": 88,
+     "exp": [
+      "inf",
+      "inf",
+      "inf"
+     ],
+     "sum": "inf",
+     "plain": [
+      "nan",
+      "nan",
+      "nan"
+     ],
+     "max": 91.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p89",
+     "shift": 89,
+     "exp": [
+      "inf",
+      "inf",
+      "inf"
+     ],
+     "sum": "inf",
+     "plain": [
+      "nan",
+      "nan",
+      "nan"
+     ],
+     "max": 92.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p90",
+     "shift": 90,
+     "exp": [
+      "inf",
+      "inf",
+      "inf"
+     ],
+     "sum": "inf",
+     "plain": [
+      "nan",
+      "nan",
+      "nan"
+     ],
+     "max": 93.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p100",
+     "shift": 100,
+     "exp": [
+      "inf",
+      "inf",
+      "inf"
+     ],
+     "sum": "inf",
+     "plain": [
+      "nan",
+      "nan",
+      "nan"
+     ],
+     "max": 103.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p150",
+     "shift": 150,
+     "exp": [
+      "inf",
+      "inf",
+      "inf"
+     ],
+     "sum": "inf",
+     "plain": [
+      "nan",
+      "nan",
+      "nan"
+     ],
+     "max": 153.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p200",
+     "shift": 200,
+     "exp": [
+      "inf",
+      "inf",
+      "inf"
+     ],
+     "sum": "inf",
+     "plain": [
+      "nan",
+      "nan",
+      "nan"
+     ],
+     "max": 203.0,
+     "stable": [
+      0.0900305659,
+      0.244728446,
+      0.665240884
+     ]
+    }
+   ]
+  },
+  "checks": {
+   "what": "Wrong solutions run through python3 pz.py check --track triton --file; the lessons quote these messages",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/mistakes/t14_softmax",
+   "runs": {
+    "max_starts_at_zero": {
+     "message": "out: 900 of 900 values are wrong (max error inf). First: out[0][0] expected 1.70444e-08 but got nan",
+     "verdict": "Wrong Answer",
+     "score": 43,
+     "tier": "",
+     "perf": "perf softmax, 2048 x 4096: 0.1089 ms, 616.4 GB/s",
+     "output": "Checking t14_softmax ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel softmax_rows_kernel is a @triton.jit function\n  \u2714 rule: The kernel uses tl.program_id, tl.arange, tl.load, tl.store, tl.max, tl.exp and tl.sum\n  \u2714 rule: Every tl.load and tl.store in the kernel has a mask\n  \u2714 rule: Every masked tl.load passes other= (the value masked lanes get)\n  \u2714 rule: No torch operation computes the answer\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  PASS 1 x 4 (fewer elements than a usual block)  (7 pts)\n  PASS 7 x 257 (not a multiple of a block)  (7 pts)\n  PASS 4 x 1000, scores in [-100, 100] (exp overflows without the max)  (9 pts)\n  FAIL 3 x 300, every score in [-300, -200] (a negative maximum)  (7 pts)\n       out: 900 of 900 values are wrong (max error inf). First: out[0][0] expected 1.70444e-08 but got nan\n  PASS 2 x 5000 (a row longer than a small block)  (7 pts)\n  PASS 2 x 300, scores in [900, 1000] (large scores)  (7 pts)\n  PASS 2048 x 4096 (also timed)  (6 pts)\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n  perf softmax, 2048 x 4096: 0.1089 ms, 616.4 GB/s\n\nVerdict: Wrong Answer\n\nScore 43/100  tests 43.0/50  memory 0/20  perf 0.0/30\nNot solved yet."
+    },
+    "no_max_shift": {
+     "message": "out: 292 of 4000 values are wrong (max error inf). First: out[0][3] expected 0.000852072 but got nan",
+     "verdict": "Wrong Answer",
+     "score": 14,
+     "tier": "",
+     "perf": "perf softmax, 2048 x 4096: 0.1065 ms, 630.4 GB/s",
+     "output": "Checking t14_softmax ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel softmax_rows_kernel is a @triton.jit function\n  \u2718 rule: The kernel uses tl.program_id, tl.arange, tl.load, tl.store, tl.max, tl.exp and tl.sum  (`tl.max` is never called.)\n  \u2714 rule: Every tl.load and tl.store in the kernel has a mask\n  \u2714 rule: Every masked tl.load passes other= (the value masked lanes get)\n  \u2714 rule: No torch operation computes the answer\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  PASS 1 x 4 (fewer elements than a usual block)  (7 pts)\n  PASS 7 x 257 (not a multiple of a block)  (7 pts)\n  FAIL 4 x 1000, scores in [-100, 100] (exp overflows without the max)  (9 pts)\n       out: 292 of 4000 values are wrong (max error inf). First: out[0][3] expected 0.000852072 but got nan\n  FAIL 3 x 300, every score in [-300, -200] (a negative maximum)  (7 pts)\n       out: 900 of 900 values are wrong (max error inf). First: out[0][0] expected 1.70444e-08 but got nan\n  PASS 2 x 5000 (a row longer than a small block)  (7 pts)\n  FAIL 2 x 300, scores in [900, 1000] (large scores)  (7 pts)\n       out: 600 of 600 values are wrong (max error inf). First: out[0][0] expected 1.20733e-10 but got nan\n  PASS 2048 x 4096 (also timed)  (6 pts)\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n  perf softmax, 2048 x 4096: 0.1065 ms, 630.4 GB/s\n\nVerdict: Wrong Answer\n\nScore 14/100  tests 27.0/50  memory 0/20  perf 0.0/30  (halved: rule violated)\nNot solved yet."
+    },
+    "torch_cheat": {
+     "message": "\u2718 rule: No torch operation computes the answer  (line 21: .copy_() is not allowed here.)",
+     "verdict": "Rule Violated",
+     "score": 42,
+     "tier": "bronze",
+     "perf": "perf softmax, 2048 x 4096: 0.2119 ms, 316.7 GB/s  (reference 0.1097 ms \u2192 bronze)",
+     "output": "Checking t14_softmax ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel softmax_rows_kernel is a @triton.jit function\n  \u2714 rule: The kernel uses tl.program_id, tl.arange, tl.load, tl.store, tl.max, tl.exp and tl.sum\n  \u2714 rule: Every tl.load and tl.store in the kernel has a mask\n  \u2714 rule: Every masked tl.load passes other= (the value masked lanes get)\n  \u2718 rule: No torch operation computes the answer  (line 21: .copy_() is not allowed here.)\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  PASS 1 x 4 (fewer elements than a usual block)  (7 pts)\n  PASS 7 x 257 (not a multiple of a block)  (7 pts)\n  PASS 4 x 1000, scores in [-100, 100] (exp overflows without the max)  (9 pts)\n  PASS 3 x 300, every score in [-300, -200] (a negative maximum)  (7 pts)\n  PASS 2 x 5000 (a row longer than a small block)  (7 pts)\n  PASS 2 x 300, scores in [900, 1000] (large scores)  (7 pts)\n  PASS 2048 x 4096 (also timed)  (6 pts)\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n  perf softmax, 2048 x 4096: 0.2119 ms, 316.7 GB/s  (reference 0.1097 ms \u2192 bronze)\n\nVerdict: Rule Violated\n\nScore 42/100  tests 50.0/50  memory 20/20  perf 15.0/30  (halved: rule violated)\nNot solved yet."
+    }
+   }
+  }
+ }
+}

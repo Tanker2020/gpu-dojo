@@ -1,0 +1,103 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Device properties reported by the CUDA runtime",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/indexing.cu",
+   "sms": 66,
+   "l2_bytes": 50331648,
+   "max_threads_per_block": 1024,
+   "memory_bus_bits": 256,
+   "peak_gbs": 672.1,
+   "peak_gbs_how": "2 x memory clock x bus width / 8, from the values the driver reports (the theoretical peak, not a measurement)"
+  },
+  "shape": {
+   "what": "Time of puzzle 7's add_ten_2d_blocks over an 8192 x 8192 float matrix for six block shapes (x threads wide, y threads high, all 256 threads)",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/indexing.cu",
+   "method": "The GPU is first woken with a busy kernel of about one second. Each value is the median of 15 samples, each sample the time of several back-to-back launches measured with CUDA events. The program is run 5 times; the value is the median of those 5, min and max show the spread. A value is marked not reliable if its 5 results differ by more than 15 percent. Compiled with nvcc -O3. The kernel is puzzles/p07_blocks_2d/solution.cu, unmodified. 5 launches per sample; 'GB/s' counts 8 bytes per element.",
+   "series": [
+    {
+     "key": "shape_32x8",
+     "label": "32 x 8",
+     "value": 0.9187,
+     "min": 0.9187,
+     "max": 0.9198,
+     "reliable": true,
+     "gbs": 584.4,
+     "bx": 32,
+     "by": 8
+    },
+    {
+     "key": "shape_16x16",
+     "label": "16 x 16",
+     "value": 0.9195,
+     "min": 0.9177,
+     "max": 0.9206,
+     "reliable": true,
+     "gbs": 583.8,
+     "bx": 16,
+     "by": 16
+    },
+    {
+     "key": "shape_8x32",
+     "label": "8 x 32",
+     "value": 0.923,
+     "min": 0.9208,
+     "max": 0.9237,
+     "reliable": true,
+     "gbs": 581.7,
+     "bx": 8,
+     "by": 32
+    },
+    {
+     "key": "shape_4x64",
+     "label": "4 x 64",
+     "value": 0.9535,
+     "min": 0.952,
+     "max": 0.9568,
+     "reliable": true,
+     "gbs": 563.1,
+     "bx": 4,
+     "by": 64
+    },
+    {
+     "key": "shape_2x128",
+     "label": "2 x 128",
+     "value": 1.8452,
+     "min": 1.8443,
+     "max": 1.8551,
+     "reliable": true,
+     "gbs": 291.0,
+     "bx": 2,
+     "by": 128
+    },
+    {
+     "key": "shape_1x256",
+     "label": "1 x 256",
+     "value": 3.7859,
+     "min": 3.7755,
+     "max": 3.7973,
+     "reliable": true,
+     "gbs": 141.8,
+     "bx": 1,
+     "by": 256
+    }
+   ]
+  }
+ }
+}

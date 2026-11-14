@@ -1,0 +1,159 @@
+{
+ "id": 6,
+ "slug": "gelu",
+ "title": "GELU (tanh approximation)",
+ "difficulty": "Easy",
+ "tags": [
+  "elementwise",
+  "activation",
+  "numerics",
+  "memory-bound"
+ ],
+ "learn": [
+  "p06_blocks"
+ ],
+ "similar": [
+  "silu",
+  "swiglu"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": false,
+ "hints": [
+  "One thread per element. The formula is `0.5 * x * (1 + tanh(c * (x + 0.044715 * x^3)))` with `c = sqrt(2 / pi) ≈ 0.7978845608`.",
+  "Use single-precision `tanhf`. It saturates correctly to +-1 for large arguments, unlike a hand-written `(e^2y - 1) / (e^2y + 1)`, which overflows.",
+  "Compute `x * x * x` (or `x * x * x * 0.044715f`) in float; for |x| = 100 that is only 1e6, no overflow."
+ ],
+ "params": [
+  {
+   "name": "x",
+   "type": "float",
+   "role": "in",
+   "size": "N",
+   "gen": {
+    "kind": "uniform",
+    "lo": -100,
+    "hi": 100
+   }
+  },
+  {
+   "name": "out",
+   "type": "float",
+   "role": "out",
+   "size": "N"
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "close",
+  "atol": 1e-05,
+  "rtol": 0.0001
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "scalars": {
+    "N": 4
+   },
+   "data": {
+    "x": [
+     0,
+     1,
+     -1,
+     2
+    ]
+   },
+   "expect": {
+    "out": [
+     0.0,
+     0.841192,
+     -0.158808,
+     1.954598
+    ]
+   }
+  },
+  {
+   "name": "Example 2",
+   "example": true,
+   "scalars": {
+    "N": 3
+   },
+   "data": {
+    "x": [
+     -3,
+     0.5,
+     5
+    ]
+   },
+   "expect": {
+    "out": [
+     -0.003637392,
+     0.345714,
+     5.0
+    ]
+   }
+  },
+  {
+   "name": "N = 1",
+   "scalars": {
+    "N": 1
+   }
+  },
+  {
+   "name": "Extreme magnitudes (|x| up to 100)",
+   "scalars": {
+    "N": 12
+   },
+   "data": {
+    "x": [
+     -100,
+     -30,
+     -10,
+     -5,
+     -3,
+     -1e-08,
+     0,
+     1e-08,
+     3,
+     10,
+     30,
+     100
+    ]
+   }
+  },
+  {
+   "name": "N = 257 (one full block of 256 plus one element)",
+   "scalars": {
+    "N": 257
+   }
+  },
+  {
+   "name": "N = 1,000,003 (not a multiple of any block size)",
+   "scalars": {
+    "N": 1000003
+   }
+  },
+  {
+   "name": "N = 25,000,000",
+   "scalars": {
+    "N": 25000000
+   },
+   "heavy": true,
+   "bench": {
+    "bytes": "8*N",
+    "flops": "10*N"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck"
+ ],
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "Elementwise tanh approximation; tanh is available and the formula is scalar."}
+ }
+}

@@ -1,0 +1,223 @@
+{
+ "id": 33,
+ "slug": "argmax",
+ "title": "Argmax",
+ "difficulty": "Medium",
+ "tags": [
+  "reduction",
+  "warp-shuffle",
+  "shared-memory",
+  "memory-bound",
+  "multi-kernel"
+ ],
+ "learn": [
+  "p17_warp_sum",
+  "p18_reduce_sum"
+ ],
+ "similar": [
+  "row-argmax",
+  "reduction-sum",
+  "top-k"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "Argmax is a reduction whose combine operator works on pairs `(value, index)`. The operator `better((v1,i1),(v2,i2))` must be associative AND commutative to be usable in any tree order: take the larger value, and on equal values take the smaller index. Then the tree order cannot change the answer.",
+  "Each thread scans a grid-stride slice keeping its best pair. Inside a thread indices only grow, so a strict `>` already keeps the smallest index among that thread's own ties; across threads and warps you need the explicit tie-break `v == bv && i < bi`.",
+  "Reduce the pairs with `__shfl_down_sync` (shuffle the value and the index separately), then through shared memory, one partial pair per block, and a second single-block kernel for the partials. Initialise with the first element or with `-INFINITY` and index `INT_MAX`, never with 0: all values may be negative.",
+  "An alternative is to pack the pair into one 64-bit integer (ordered float bits in the high word, `~index` in the low word) and use `atomicMax` on `unsigned long long`. Mind `-0.0` versus `+0.0`: they are equal as floats but not as bit patterns."
+ ],
+ "params": [
+  {
+   "name": "input",
+   "type": "float",
+   "role": "in",
+   "size": "N",
+   "gen": {
+    "kind": "randint",
+    "lo": -100000,
+    "hi": 100000
+   }
+  },
+  {
+   "name": "output",
+   "type": "int",
+   "role": "out",
+   "size": "1"
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "exact"
+ },
+ "tests": [
+  {
+   "name": "Example 1 (ties)",
+   "example": true,
+   "scalars": {
+    "N": 5
+   },
+   "data": {
+    "input": [
+     3,
+     9,
+     2,
+     9,
+     1
+    ]
+   },
+   "expect": {
+    "output": [
+     1
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (all negative)",
+   "example": true,
+   "scalars": {
+    "N": 3
+   },
+   "data": {
+    "input": [
+     -5,
+     -2,
+     -9
+    ]
+   },
+   "expect": {
+    "output": [
+     1
+    ]
+   }
+  },
+  {
+   "name": "N = 1",
+   "scalars": {
+    "N": 1
+   }
+  },
+  {
+   "name": "signed zeros: -0.0 and +0.0 are equal, first one wins",
+   "scalars": {
+    "N": 6
+   },
+   "data": {
+    "input": [
+     -1,
+     -0.0,
+     0.0,
+     -0.0,
+     -3,
+     0.0
+    ]
+   }
+  },
+  {
+   "name": "N = 257",
+   "scalars": {
+    "N": 257
+   }
+  },
+  {
+   "name": "N = 100,003, all values equal (answer 0)",
+   "scalars": {
+    "N": 100003
+   },
+   "gen": {
+    "input": {
+     "kind": "const",
+     "value": 7.0
+    }
+   }
+  },
+  {
+   "name": "N = 1,100,003, all values equal (a thread sees equal maxima in several loop iterations)",
+   "scalars": {
+    "N": 1100003
+   },
+   "gen": {
+    "input": {
+     "kind": "const",
+     "value": -2.0
+    }
+   }
+  },
+  {
+   "name": "N = 300,001, ascending (answer is the last index)",
+   "scalars": {
+    "N": 300001
+   },
+   "gen": {
+    "input": {
+     "kind": "arange",
+     "start": -1000,
+     "step": 1
+    }
+   }
+  },
+  {
+   "name": "N = 300,001, descending (answer 0)",
+   "scalars": {
+    "N": 300001
+   },
+   "gen": {
+    "input": {
+     "kind": "arange",
+     "start": 5000,
+     "step": -1
+    }
+   }
+  },
+  {
+   "name": "N = 1,000,003, only 10 distinct values (about 100,000 copies of the maximum)",
+   "scalars": {
+    "N": 1000003
+   },
+   "gen": {
+    "input": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 9
+    }
+   }
+  },
+  {
+   "name": "N = 1,000,003, all values negative",
+   "scalars": {
+    "N": 1000003
+   },
+   "gen": {
+    "input": {
+     "kind": "uniform",
+     "lo": -500,
+     "hi": -1
+    }
+   }
+  },
+  {
+   "name": "N = 40,000,000",
+   "scalars": {
+    "N": 40000000
+   },
+   "heavy": true,
+   "bench": {
+    "bytes": "4*N",
+    "flops": "N"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck",
+  "racecheck"
+ ],
+ "timeout_s": 40,
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "Value+index reduction; tl.max(return_indices=True) or tl.argmax(tie_break_left=True).", "note": "Triton's argmax can carry the index and break ties to the left; combine partials with a min-index rule."}
+ }
+}

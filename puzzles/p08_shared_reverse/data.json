@@ -1,0 +1,156 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Device properties reported by the CUDA runtime",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/latency.cu",
+   "max_threads_per_block": 1024,
+   "sms": 66,
+   "warp_size": 32,
+   "shared_per_block_bytes": 49152,
+   "l2_bytes": 50331648
+  },
+  "latency": {
+   "what": "Time for one thread to complete one load, per memory level (dependent-load chain, so nothing overlaps)",
+   "unit": "ns",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/latency.cu",
+   "method": "The GPU is first woken with a 1-second busy kernel. One thread then follows a chain of 200000 dependent loads through a random cycle; median of 9 runs inside the program; the program is run 5 times, the value is the median of those 5 and min/max show the spread. A level is marked not reliable if its 5 values differ by more than 15 percent. Shared: 8 KB. L1: 8 KB, normal loads. L2: 4 MB, one slot per 128-byte line, loads that skip L1. DRAM: 256 MB, one slot per line, loads that skip L1 (includes address-translation misses). A separate probe (learning/measure/l2probe.cu) found the same L2 time, 102 ns, for random and sequential chains, for ld.cg and ld.cv, and for 64 KB to 4 MB (this program gets 107 to 111 ns; the 8 percent gap between the two programs is not explained); 16 MB gave 141 ns and 32 MB 236 ns.",
+   "series": [
+    {
+     "key": "shared",
+     "label": "Shared memory",
+     "value": 9.6,
+     "min": 9.5,
+     "max": 10.0,
+     "reliable": true,
+     "cycles": 26.5,
+     "working_set_bytes": 8192
+    },
+    {
+     "key": "l1",
+     "label": "L1 cache",
+     "value": 19.0,
+     "min": 18.9,
+     "max": 20.0,
+     "reliable": true,
+     "cycles": 52.6,
+     "working_set_bytes": 8192
+    },
+    {
+     "key": "l2",
+     "label": "L2 cache",
+     "value": 110.7,
+     "min": 107.4,
+     "max": 111.1,
+     "reliable": true,
+     "cycles": 307.1,
+     "working_set_bytes": 4194304
+    },
+    {
+     "key": "dram",
+     "label": "Global memory (DRAM)",
+     "value": 245.0,
+     "min": 239.3,
+     "max": 245.2,
+     "reliable": true,
+     "cycles": 679.8,
+     "working_set_bytes": 268435456
+    }
+   ]
+  },
+  "barrier": {
+   "what": "Cost of one __syncthreads() in a block of the given size",
+   "unit": "cycles",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/latency.cu",
+   "method": "One block runs 20000 loop iterations of a shared-memory write and read, with and without two barriers per iteration; the difference divided by two; median of 9 runs; read from thread 0's clock64().",
+   "series": [
+    {
+     "key": "8",
+     "label": "8 threads",
+     "value": 17.1
+    },
+    {
+     "key": "32",
+     "label": "32 threads",
+     "value": 17.1
+    },
+    {
+     "key": "256",
+     "label": "256 threads",
+     "value": 24.2
+    }
+   ]
+  },
+  "nobarrier": {
+   "what": "Share of output values that are wrong when each block reverses its chunk through shared memory, with and without __syncthreads()",
+   "unit": "% wrong",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/nobarrier.cu",
+   "method": "50 launches of 4096 blocks; every output value is compared with the right answer. 'x threads, barrier removed' deletes only the __syncthreads() line of the reference solution.",
+   "series": [
+    {
+     "key": "8_nobar",
+     "label": "8 threads, barrier removed",
+     "value": 0.0,
+     "wrong": 0,
+     "values_checked": 1638400
+    },
+    {
+     "key": "8",
+     "label": "8 threads, barrier",
+     "value": 0.0,
+     "wrong": 0,
+     "values_checked": 1638400
+    },
+    {
+     "key": "256_nobar",
+     "label": "256 threads, barrier removed",
+     "value": 45.56,
+     "wrong": 23884768,
+     "values_checked": 52428800
+    },
+    {
+     "key": "256",
+     "label": "256 threads, barrier",
+     "value": 0.0,
+     "wrong": 0,
+     "values_checked": 52428800
+    },
+    {
+     "key": "1024_nobar",
+     "label": "1024 threads, barrier removed",
+     "value": 48.05,
+     "wrong": 100777312,
+     "values_checked": 209715200
+    }
+   ]
+  }
+ }
+}

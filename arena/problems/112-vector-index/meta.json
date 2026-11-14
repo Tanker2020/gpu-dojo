@@ -1,0 +1,39 @@
+{
+ "id": 112,
+ "slug": "vector-index",
+ "title": "Vector Index",
+ "difficulty": "Hard",
+ "kind": "design",
+ "tags": ["search", "selection", "matmul", "memory-management", "batching"],
+ "learn": ["p16_matmul_tiled", "p17_warp_sum"],
+ "similar": ["gpu-hash-map", "top-k", "nearest-neighbor"],
+ "perf": true,
+ "hints": [
+  "The index must stay on the device: upload each vector once, when it is added. The judge allows 1.25x the bytes of everything you were given (vectors, ids, queries) plus 256 KB, so re-uploading the index for a search is rejected even on a modest index.",
+  "Do not move data when you remove: keep every vector in a 'slot' with an id array (-1 = free). Remove = mark the slot free and remember it in a host-side free list; add reuses free slots first. A host-side map id -> slot also gives you 'replace' for free.",
+  "Scoring many queries against many vectors is a matrix product Q * V^T: tile it like Puzzle 16, so a vector is read from DRAM once for 32 queries instead of once per query. Process the queries in tiles so the score matrix (32 x n) stays small.",
+  "Top-k of a row of n scores: split the row into segments, let one block pick the k best of each segment (k rounds of a block-wide argmax, comparing (score, then lower id)), then one block per query picks the k best of the segment winners. Compare ids, not slot numbers, when scores tie."
+ ],
+ "limits": {
+  "allocations": "16 + 6*lg",
+  "device_bytes_peak": "4*vec_bytes + 200*peak_live + 4*batch_bytes + 2*MB",
+  "h2d_bytes": "1.25*payload_bytes + 256*KB",
+  "d2h_bytes": "result_bytes + 64*calls + 4*KB",
+  "memcpy_calls": "6*calls + 16"
+ },
+ "tests": [
+  {"name": "Example 1", "example": true,
+   "ops": ["index_create(dim = 2)", "add(vectors = [[1,0],[0,1],[1,1]], ids = [10,20,30])", "search(queries = [[1,1]], k = 2) -> ids [30,10], scores [2,1]", "remove([30])", "search(queries = [[1,1]], k = 2) -> ids [10,20], scores [1,1]", "size() -> 2"]},
+  {"name": "Example 2", "example": true,
+   "ops": ["index_create(dim = 1)", "add(vectors = [[3]], ids = [5])", "search(queries = [[2]], k = 3) -> ids [5,-1,-1], scores [6,0,0]", "add(vectors = [[-1]], ids = [5])  (replaces)", "search(queries = [[2]], k = 1) -> ids [5], scores [-2]", "remove([5, 99])", "size() -> 0", "search(queries = [[2]], k = 1) -> ids [-1], scores [0]"]},
+  {"name": "Ties everywhere: components in {-1, 0, 1}, dimension 3, k = 32"},
+  {"name": "Fewer vectors than k, then remove everything"},
+  {"name": "Removed ids never appear; re-added ids use their new vectors"},
+  {"name": "Replacing existing ids with new vectors"},
+  {"name": "Dimensions 1, 7, 33, 100 and 128"},
+  {"name": "Churn: 100 rounds of removing 250 and adding 250 (freed memory must be reused)"},
+  {"name": "3,000 vectors of dimension 32 and six searches between small updates (no re-uploads)"},
+  {"name": "105,000 vectors of dimension 64, 48 queries per search, adds, removes and replacements", "heavy": true}
+ ],
+ "timeout_s": 90
+}

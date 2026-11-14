@@ -1,0 +1,100 @@
+{
+  "title": "Compiler knobs",
+  "number": 12,
+  "chapter": "Matrix multiplication",
+  "summary": "Let triton.autotune try a list of block sizes, warps and stages per matrix shape, and read the spread of the measurements.",
+  "concepts": [
+    "triton.autotune",
+    "triton.Config",
+    "num_warps",
+    "num_stages",
+    "shape-dependent tuning",
+    "measurement noise"
+  ],
+  "hints": [
+    "A triton.Config holds the tl.constexpr block sizes as a dict, plus num_warps and num_stages. Put at least four of them, from a 32 x 32 x 16 tile to a 128 x 128 x 32 one, in the configs list of @triton.autotune.",
+    "The key=[\"M\", \"N\", \"K\"] tells autotune that each matrix shape is a separate choice. On the first call for a shape it runs every config and keeps the fastest; later calls with the same shape reuse the winner.",
+    "With autotune you do not pass BLOCK_M, BLOCK_N or BLOCK_K at the launch. The grid needs them, so pass a function: grid = lambda META: (triton.cdiv(M, META[\"BLOCK_M\"]), triton.cdiv(N, META[\"BLOCK_N\"]))."
+  ],
+  "standard": 2,
+  "scoring": {
+    "tests": 50,
+    "memory": 20,
+    "perf": 30
+  },
+  "time_limit": 60,
+  "rules": [
+    {
+      "kind": "jit_kernel",
+      "names": [
+        "matmul_tuned_kernel"
+      ],
+      "desc": "The kernel matmul_tuned_kernel is a @triton.jit function"
+    },
+    {
+      "kind": "autotuned_kernel",
+      "name": "matmul_tuned_kernel",
+      "min_configs": 4,
+      "key": [
+        "M",
+        "N",
+        "K"
+      ],
+      "desc": "matmul_tuned_kernel is autotuned over at least 4 triton.Config entries, with key [\"M\", \"N\", \"K\"]"
+    },
+    {
+      "kind": "requires_calls",
+      "scope": "any",
+      "calls": [
+        "tl.program_id",
+        "tl.arange",
+        "tl.load",
+        "tl.store",
+        "tl.dot",
+        "triton.autotune",
+        "triton.Config"
+      ],
+      "desc": "The code uses tl.program_id, tl.arange, tl.load, tl.store, tl.dot, triton.autotune and triton.Config"
+    },
+    {
+      "kind": "masked_memory",
+      "desc": "Every tl.load and tl.store in the kernel has a mask"
+    },
+    {
+      "kind": "load_other",
+      "desc": "Every masked tl.load passes other= (the value masked lanes get)"
+    },
+    {
+      "kind": "forbid_calls",
+      "scope": "host",
+      "calls": [
+        "torch.*",
+        "@tensor_methods",
+        "@escapes"
+      ],
+      "desc": "No torch operation computes the answer"
+    },
+    {
+      "kind": "host_tensor_math",
+      "tensors": [
+        "out",
+        "a",
+        "b"
+      ],
+      "desc": "The launch function does no arithmetic on the tensors"
+    },
+    {
+      "kind": "forbid_imports",
+      "allow": [
+        "triton",
+        "torch",
+        "math"
+      ],
+      "desc": "Only triton, torch and math are imported"
+    },
+    {
+      "kind": "dot_ieee",
+      "desc": "Every tl.dot passes input_precision=\"ieee\""
+    }
+  ]
+}

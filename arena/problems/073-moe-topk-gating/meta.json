@@ -1,0 +1,53 @@
+{
+  "id": 73,
+  "slug": "moe-topk-gating",
+  "title": "MoE Top-K Gating",
+  "difficulty": "Medium",
+  "tags": ["moe", "selection", "softmax", "warp-shuffle", "memory-bound", "llm"],
+  "learn": ["p17_warp_sum"],
+  "similar": ["top-k", "softmax", "row-argmax"],
+  "perf": true,
+  "hints": [
+    "For every token the work is tiny (E <= 512 logits, k <= 8 winners), and tokens are independent. The expensive part is the memory pattern, not the arithmetic. Ask: who owns a token, one thread, one warp or one block?",
+    "Softmax is monotone, so the top-k experts by probability are the top-k by logit, and renormalizing the selected probabilities is just a softmax over the k selected logits: the huge denominator over all E experts cancels. Subtract the largest selected logit before `exp` so that logits of +-1000 do not overflow.",
+    "A warp per token: lane l reads experts l, l+32, l+64, ... (coalesced). Repeat k times: each lane takes the best of its own values, then a butterfly of `__shfl_xor_sync` finds the best (value, index) of the warp, the winner marks its slot as taken, and the next round starts.",
+    "Tie rule: compare (value, index) pairs, a pair is better if its value is larger OR the values are equal and its index is smaller. Use the same rule inside the lane and in the shuffle reduction, otherwise ties are resolved inconsistently."
+  ],
+  "params": [
+    {"name": "logits", "type": "float", "role": "in", "size": "T*E", "shape": ["T", "E"], "gen": {"kind": "normal", "mean": 0, "std": 2}},
+    {"name": "indices", "type": "int", "role": "out", "size": "T*k", "shape": ["T", "k"]},
+    {"name": "weights", "type": "float", "role": "out", "size": "T*k", "shape": ["T", "k"]},
+    {"name": "T", "type": "int", "role": "scalar"},
+    {"name": "E", "type": "int", "role": "scalar"},
+    {"name": "k", "type": "int", "role": "scalar"}
+  ],
+  "check": {"indices": {"mode": "exact"}, "weights": {"mode": "close", "atol": 1e-6, "rtol": 1e-5}},
+  "tests": [
+    {"name": "Example 1 (a tie: the lower index comes first)", "example": true, "scalars": {"T": 1, "E": 4, "k": 2},
+     "data": {"logits": [1, 3, 2, 3]}, "expect": {"indices": [1, 3], "weights": [0.5, 0.5]}},
+    {"name": "Example 2 (weights are a softmax over the 2 selected logits)", "example": true, "scalars": {"T": 1, "E": 3, "k": 2},
+     "data": {"logits": [0, 1, 2]}, "expect": {"indices": [2, 1], "weights": [0.7310585786300049, 0.2689414213699951]}},
+    {"name": "T = 1, E = 1, k = 1", "scalars": {"T": 1, "E": 1, "k": 1}},
+    {"name": "T = 5, E = 2, k = 2 (every expert is selected)", "scalars": {"T": 5, "E": 2, "k": 2}},
+    {"name": "T = 7, E = 8, k = 3", "scalars": {"T": 7, "E": 8, "k": 3}},
+    {"name": "T = 100, E = 33, k = 4 (E not a multiple of 32)", "scalars": {"T": 100, "E": 33, "k": 4}},
+    {"name": "T = 2000, E = 64, k = 8, logits from {0, 1, 2}: ties everywhere, including at the k-th place", "scalars": {"T": 2000, "E": 64, "k": 8},
+     "gen": {"logits": {"kind": "randint", "lo": 0, "hi": 2}}},
+    {"name": "T = 300, E = 40, k = 5, all logits equal (indices 0..k-1, weights 1/k)", "scalars": {"T": 300, "E": 40, "k": 5},
+     "gen": {"logits": {"kind": "const", "value": 1.5}}},
+    {"name": "T = 500, E = 512, k = 8 (the largest E)", "scalars": {"T": 500, "E": 512, "k": 8}},
+    {"name": "T = 1000, E = 100, k = 6, logits in [-1000, 1000] (exp overflows without a max shift)", "scalars": {"T": 1000, "E": 100, "k": 6},
+     "gen": {"logits": {"kind": "uniform", "lo": -1000, "hi": 1000}}},
+    {"name": "T = 100,001, E = 16, k = 2", "scalars": {"T": 100001, "E": 16, "k": 2}},
+    {"name": "T = 1,048,576, E = 64, k = 2", "scalars": {"T": 1048576, "E": 64, "k": 2}, "heavy": true,
+     "bench": {"bytes": "4*T*E + 8*T*k", "flops": "T*E*3"}},
+    {"name": "T = 262,144, E = 256, k = 8", "scalars": {"T": 262144, "E": 256, "k": 8}, "heavy": true,
+     "bench": {"bytes": "4*T*E + 8*T*k", "flops": "T*E*3"}}
+  ],
+  "sanitizers": ["memcheck"],
+  "timeout_s": 60,
+  "languages": {
+    "cuda": {"status": "full"},
+    "triton": {"status": "full", "reason": "Per-row softmax + top-k with tie-break by lower index; tl.topk or tl.sort per row.", "note": "tl.topk needs a power-of-two k: pad k to 8, and pack (logit, -index) into int64 if indices must be exact."}
+  }
+}

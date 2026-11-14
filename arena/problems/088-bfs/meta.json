@@ -1,0 +1,523 @@
+{
+ "id": 88,
+ "slug": "bfs",
+ "title": "Breadth-First Search",
+ "difficulty": "Hard",
+ "tags": [
+  "graph",
+  "atomics",
+  "sparse",
+  "multi-kernel",
+  "memory-bound",
+  "scan"
+ ],
+ "learn": [
+  "p19_filter",
+  "p21_histogram",
+  "p17_warp_sum"
+ ],
+ "similar": [
+  "spmv-csr",
+  "stream-compaction",
+  "graph-service",
+  "connected-components"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "BFS visits the graph in levels: level 0 is the source, level L+1 is every unvisited vertex with an edge from level L. A GPU does one level at a time, in parallel over the vertices of the current level (the FRONTIER) and over their edges.",
+  "Two ways to hold the frontier. A flag per vertex (launch one thread per vertex each level, scan the vertices at the current level) is easy but touches all V vertices every level. A queue of just the frontier vertices touches only the useful ones, but then several threads can discover the same vertex in the same level: let exactly one of them enqueue it, e.g. with atomicCAS(&dist[u], -1, level + 1) or an atomicExch on a visited flag. Writing the same value level+1 from many threads is harmless, but enqueueing the same vertex twice is not.",
+  "The shape of the graph decides what is expensive. Few levels with a huge frontier (a random graph): you need load balancing across the edges, and a vertex with a million edges must not be scanned by one thread. Many levels with a tiny frontier (a long path or a road network, 100,000 levels): one kernel launch plus a host round trip per level costs tens of microseconds per level and dominates everything.",
+  "For the long-and-thin case, run several levels inside ONE kernel: a single block can loop 'expand the frontier, __syncthreads(), swap the queues' for as long as the frontier is small, and hand control back to the host (which then uses a normal one-launch-per-level scheme) when the frontier grows."
+ ],
+ "params": [
+  {
+   "name": "row_ptr",
+   "type": "int",
+   "role": "in",
+   "size": "V+1",
+   "gen": {
+    "kind": "custom",
+    "name": "rand8"
+   }
+  },
+  {
+   "name": "col_idx",
+   "type": "int",
+   "role": "in",
+   "size": "E",
+   "gen": {
+    "kind": "custom",
+    "name": "rand8"
+   }
+  },
+  {
+   "name": "dist",
+   "type": "int",
+   "role": "out",
+   "size": "V"
+  },
+  {
+   "name": "V",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "E",
+   "type": "int",
+   "role": "scalar",
+   "derived": true
+  },
+  {
+   "name": "source",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "exact"
+ },
+ "tests": [
+  {
+   "name": "Example 1 (a self-loop and an isolated vertex)",
+   "example": true,
+   "scalars": {
+    "V": 5,
+    "E": 5,
+    "source": 0
+   },
+   "data": {
+    "row_ptr": [
+     0,
+     2,
+     3,
+     4,
+     5,
+     5
+    ],
+    "col_idx": [
+     1,
+     2,
+     3,
+     3,
+     3
+    ]
+   },
+   "expect": {
+    "dist": [
+     0,
+     1,
+     1,
+     2,
+     -1
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (directed edges, duplicate edges, a self-loop)",
+   "example": true,
+   "scalars": {
+    "V": 4,
+    "E": 5,
+    "source": 3
+   },
+   "data": {
+    "row_ptr": [
+     0,
+     1,
+     3,
+     4,
+     5
+    ],
+    "col_idx": [
+     1,
+     1,
+     1,
+     0,
+     2
+    ]
+   },
+   "expect": {
+    "dist": [
+     2,
+     3,
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "name": "V = 1, no edges",
+   "scalars": {
+    "V": 1,
+    "E": 0,
+    "source": 0
+   },
+   "data": {
+    "row_ptr": [
+     0,
+     0
+    ],
+    "col_idx": []
+   }
+  },
+  {
+   "name": "V = 1, with random self-loops",
+   "scalars": {
+    "V": 1,
+    "source": 0
+   },
+   "gen": {
+    "row_ptr": {
+     "kind": "custom",
+     "name": "rand8"
+    },
+    "col_idx": {
+     "kind": "custom",
+     "name": "rand8"
+    }
+   }
+  },
+  {
+   "name": "V = 2",
+   "scalars": {
+    "V": 2,
+    "source": 1
+   },
+   "gen": {
+    "row_ptr": {
+     "kind": "custom",
+     "name": "rand8"
+    },
+    "col_idx": {
+     "kind": "custom",
+     "name": "rand8"
+    }
+   }
+  },
+  {
+   "name": "V = 20, up to 80 edges per vertex (many duplicates and self-loops)",
+   "scalars": {
+    "V": 20,
+    "source": 3
+   },
+   "gen": {
+    "row_ptr": {
+     "kind": "custom",
+     "name": "dense"
+    },
+    "col_idx": {
+     "kind": "custom",
+     "name": "dense"
+    }
+   }
+  },
+  {
+   "name": "V = 1000, the source has no out-edges",
+   "scalars": {
+    "V": 1000,
+    "source": 7
+   },
+   "gen": {
+    "row_ptr": {
+     "kind": "custom",
+     "name": "isolated"
+    },
+    "col_idx": {
+     "kind": "custom",
+     "name": "isolated"
+    }
+   }
+  },
+  {
+   "name": "V = 5000, mean out-degree 1 (many unreachable vertices)",
+   "scalars": {
+    "V": 5000,
+    "source": 123
+   },
+   "gen": {
+    "row_ptr": {
+     "kind": "custom",
+     "name": "rand1"
+    },
+    "col_idx": {
+     "kind": "custom",
+     "name": "rand1"
+    }
+   }
+  },
+  {
+   "name": "V = 3000, a path of 2,700 vertices (2,699 levels) with self-loops and duplicate edges",
+   "scalars": {
+    "V": 3000,
+    "source": 1500
+   },
+   "gen": {
+    "row_ptr": {
+     "kind": "custom",
+     "name": "path"
+    },
+    "col_idx": {
+     "kind": "custom",
+     "name": "path"
+    }
+   }
+  },
+  {
+   "name": "V = 10,000 grid (100 x 100), source in the corner (199 levels)",
+   "scalars": {
+    "V": 10000,
+    "source": 0
+   },
+   "gen": {
+    "row_ptr": {
+     "kind": "custom",
+     "name": "grid"
+    },
+    "col_idx": {
+     "kind": "custom",
+     "name": "grid"
+    }
+   }
+  },
+  {
+   "name": "V = 10,000 grid (100 x 100), source in the middle",
+   "scalars": {
+    "V": 10000,
+    "source": 5050
+   },
+   "gen": {
+    "row_ptr": {
+     "kind": "custom",
+     "name": "grid"
+    },
+    "col_idx": {
+     "kind": "custom",
+     "name": "grid"
+    }
+   }
+  },
+  {
+   "name": "V = 1,201: the source points to 400 vertices that all point to the same 400 vertices (400 parents each)",
+   "scalars": {
+    "V": 1201,
+    "source": 0
+   },
+   "gen": {
+    "row_ptr": {
+     "kind": "custom",
+     "name": "bip"
+    },
+    "col_idx": {
+     "kind": "custom",
+     "name": "bip"
+    }
+   }
+  },
+  {
+   "name": "V = 40,000 random graph, mean out-degree 8",
+   "scalars": {
+    "V": 40000,
+    "source": 39999
+   },
+   "gen": {
+    "row_ptr": {
+     "kind": "custom",
+     "name": "rand8"
+    },
+    "col_idx": {
+     "kind": "custom",
+     "name": "rand8"
+    }
+   }
+  },
+  {
+   "name": "V = 40,000 star: source is the hub (one level of 39,999 vertices)",
+   "scalars": {
+    "V": 40000,
+    "source": 20000
+   },
+   "gen": {
+    "row_ptr": {
+     "kind": "custom",
+     "name": "star"
+    },
+    "col_idx": {
+     "kind": "custom",
+     "name": "star"
+    }
+   }
+  },
+  {
+   "name": "V = 40,000 star: source is a leaf (the hub is found at level 1)",
+   "scalars": {
+    "V": 40000,
+    "source": 12345
+   },
+   "gen": {
+    "row_ptr": {
+     "kind": "custom",
+     "name": "star"
+    },
+    "col_idx": {
+     "kind": "custom",
+     "name": "star"
+    }
+   }
+  },
+  {
+   "name": "V = 60,000 skewed degrees (hubs of up to 6,000 edges)",
+   "scalars": {
+    "V": 60000,
+    "source": 7
+   },
+   "gen": {
+    "row_ptr": {
+     "kind": "custom",
+     "name": "skew"
+    },
+    "col_idx": {
+     "kind": "custom",
+     "name": "skew"
+    }
+   }
+  },
+  {
+   "name": "V = 30,000: one path of 27,000 vertices (26,999 levels)",
+   "scalars": {
+    "V": 30000,
+    "source": 777
+   },
+   "gen": {
+    "row_ptr": {
+     "kind": "custom",
+     "name": "path"
+    },
+    "col_idx": {
+     "kind": "custom",
+     "name": "path"
+    }
+   },
+   "heavy": true
+  },
+  {
+   "name": "V = 500,000 random graph, mean out-degree 8",
+   "scalars": {
+    "V": 500000,
+    "source": 3
+   },
+   "gen": {
+    "row_ptr": {
+     "kind": "custom",
+     "name": "rand8"
+    },
+    "col_idx": {
+     "kind": "custom",
+     "name": "rand8"
+    }
+   },
+   "heavy": true
+  },
+  {
+   "name": "V = 4,000,000 random graph, mean out-degree 8 (about 6 levels, huge frontiers)",
+   "scalars": {
+    "V": 4000000,
+    "source": 1
+   },
+   "gen": {
+    "row_ptr": {
+     "kind": "custom",
+     "name": "rand8"
+    },
+    "col_idx": {
+     "kind": "custom",
+     "name": "rand8"
+    }
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "4*E + 12*V",
+    "flops": "E"
+   }
+  },
+  {
+   "name": "V = 1,048,576 grid (1024 x 1024), source in the corner (2,046 levels)",
+   "scalars": {
+    "V": 1048576,
+    "source": 0
+   },
+   "gen": {
+    "row_ptr": {
+     "kind": "custom",
+     "name": "grid"
+    },
+    "col_idx": {
+     "kind": "custom",
+     "name": "grid"
+    }
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "4*E + 12*V",
+    "flops": "E"
+   }
+  },
+  {
+   "name": "V = 20,000: one path of 18,000 vertices (17,999 levels)",
+   "scalars": {
+    "V": 20000,
+    "source": 5
+   },
+   "gen": {
+    "row_ptr": {
+     "kind": "custom",
+     "name": "path"
+    },
+    "col_idx": {
+     "kind": "custom",
+     "name": "path"
+    }
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "4*E + 12*V",
+    "flops": "E"
+   }
+  },
+  {
+   "name": "V = 1,000,000 skewed degrees",
+   "scalars": {
+    "V": 1000000,
+    "source": 11
+   },
+   "gen": {
+    "row_ptr": {
+     "kind": "custom",
+     "name": "skew"
+    },
+    "col_idx": {
+     "kind": "custom",
+     "name": "skew"
+    }
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "4*E + 12*V",
+    "flops": "E"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck",
+  "racecheck"
+ ],
+ "timeout_s": 120,
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "adapted", "reason": "Same task; Triton has no grid-wide barrier, so levels must be separate launches (or a host-driven loop).", "note": "Launch one kernel per BFS level from Python, keeping the frontier in device buffers and reading its size back to the host; atomic_cas makes each vertex enter once."}
+ }
+}

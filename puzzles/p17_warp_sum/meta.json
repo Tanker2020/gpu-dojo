@@ -1,0 +1,32 @@
+{
+  "title": "Warp Sum",
+  "number": 17,
+  "standard": 2,
+  "chapter": "Warps",
+  "summary": "Sum 32 values with warp shuffles: no shared memory, no barriers.",
+  "concepts": [
+    "warp",
+    "lane id",
+    "__shfl_down_sync",
+    "full mask",
+    "SIMT"
+  ],
+  "hints": [
+    "A warp is 32 consecutive threads of a block. lane = threadIdx.x % 32 (or & 31); the warp's index within the block is threadIdx.x / 32. The global warp id is (blockIdx.x * blockDim.x + threadIdx.x) / 32, which is also the output index.",
+    "Every thread loads its element if i < size, otherwise 0.0f. Do NOT return early for out-of-range threads: all 32 lanes must reach the shuffle.",
+    "Halve an offset from 16 down to 1: v += __shfl_down_sync(0xffffffff, v, offset). After the loop lane 0 holds the sum of all 32 lanes (the other lanes hold partial sums).",
+    "Lane 0 writes out[global_warp_id]. Only warps that start inside the array have an output slot: the output has ceil(size/32) elements, so guard the store with warp_start < size (or global_warp < ceil(size/32))."
+  ],
+  "rules": [
+    {
+      "desc": "uses a warp shuffle (__shfl_down_sync / __shfl_xor_sync)",
+      "pattern": "__shfl_(down|xor)_sync",
+      "require": true
+    },
+    {
+      "desc": "does not use shared memory",
+      "pattern": "__shared__",
+      "require": false
+    }
+  ]
+}

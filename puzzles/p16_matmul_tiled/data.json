@@ -1,0 +1,214 @@
+{
+ "schema": 1,
+ "measurements": {
+  "times": {
+   "what": "Time of one 1024 x 1024 x 1024 float matrix multiply (C = A * B) for the puzzle 15 naive kernel and the puzzle 16 tiled kernel",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/matmul.cu",
+   "method": "Kernels are puzzles/p16_matmul_tiled/naive.cu and solution.cu, 16x16 blocks. CUDA events around 10 back-to-back launches; median of 15 samples per program run; the program was run 3 times and the value is the median of those 3; min and max over all samples are the spread. Compiled with nvcc -O3. 'L1 off' rebuilds the same kernel with -Xptxas -dlcm=cg, which stops global loads from being cached in L1.",
+   "series": [
+    {
+     "key": "naive",
+     "label": "Naive",
+     "value": 0.7909,
+     "min": 0.7842,
+     "max": 0.9243
+    },
+    {
+     "key": "tiled",
+     "label": "Tiled",
+     "value": 0.6111,
+     "min": 0.5892,
+     "max": 0.6809
+    },
+    {
+     "key": "naive_nol1",
+     "label": "Naive, L1 off",
+     "value": 2.1692,
+     "min": 2.1581,
+     "max": 2.322
+    },
+    {
+     "key": "tiled_nol1",
+     "label": "Tiled, L1 off",
+     "value": 0.6097,
+     "min": 0.5889,
+     "max": 0.679
+    }
+   ]
+  },
+  "sizes": {
+   "what": "Naive and tiled time at several sizes (n x n x n)",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/matmul.cu",
+   "method": "Kernels are puzzles/p16_matmul_tiled/naive.cu and solution.cu, 16x16 blocks. CUDA events around 10 back-to-back launches; median of 15 samples per program run; the program was run 3 times and the value is the median of those 3; min and max over all samples are the spread. Compiled with nvcc -O3. 'L1 off' rebuilds the same kernel with -Xptxas -dlcm=cg, which stops global loads from being cached in L1.",
+   "rows": [
+    {
+     "n": 256,
+     "naive_ms": 0.0152,
+     "tiled_ms": 0.0124,
+     "ratio_naive_over_tiled": 1.226,
+     "naive_nol1_ms": 0.0336,
+     "ratio_nol1": 2.732
+    },
+    {
+     "n": 512,
+     "naive_ms": 0.1008,
+     "tiled_ms": 0.0785,
+     "ratio_naive_over_tiled": 1.284,
+     "naive_nol1_ms": 0.2677,
+     "ratio_nol1": 3.402
+    },
+    {
+     "n": 1024,
+     "naive_ms": 0.7909,
+     "tiled_ms": 0.6111,
+     "ratio_naive_over_tiled": 1.294,
+     "naive_nol1_ms": 2.1692,
+     "ratio_nol1": 3.558
+    },
+    {
+     "n": 2048,
+     "naive_ms": 6.3068,
+     "tiled_ms": 4.8286,
+     "ratio_naive_over_tiled": 1.306,
+     "naive_nol1_ms": 17.254,
+     "ratio_nol1": 3.573
+    }
+   ]
+  },
+  "cache_sim": {
+   "what": "Hit and miss counts from the simple cache model in learning/measure/cache_model.py (SIMULATED, not measured on the GPU)",
+   "simulated": true,
+   "params": {
+    "n": 8,
+    "tile": 4,
+    "line_floats": 4,
+    "policy": "LRU, fully associative"
+   },
+   "source": "learning/measure/cache_model.py",
+   "by_cache_lines": {
+    "2": {
+     "naive": {
+      "requests": 1024,
+      "hits": 864,
+      "misses": 160
+     },
+     "tiled": {
+      "requests": 256,
+      "hits": 192,
+      "misses": 64
+     }
+    },
+    "4": {
+     "naive": {
+      "requests": 1024,
+      "hits": 864,
+      "misses": 160
+     },
+     "tiled": {
+      "requests": 256,
+      "hits": 192,
+      "misses": 64
+     }
+    },
+    "8": {
+     "naive": {
+      "requests": 1024,
+      "hits": 960,
+      "misses": 64
+     },
+     "tiled": {
+      "requests": 256,
+      "hits": 192,
+      "misses": 64
+     }
+    },
+    "16": {
+     "naive": {
+      "requests": 1024,
+      "hits": 976,
+      "misses": 48
+     },
+     "tiled": {
+      "requests": 256,
+      "hits": 208,
+      "misses": 48
+     }
+    },
+    "32": {
+     "naive": {
+      "requests": 1024,
+      "hits": 992,
+      "misses": 32
+     },
+     "tiled": {
+      "requests": 256,
+      "hits": 224,
+      "misses": 32
+     }
+    }
+   }
+  },
+  "profile": {
+   "what": "Nsight Compute counters for one 1024^3 launch",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "ncu on learning/measure/matmul.cu",
+   "method": "ncu --metrics ... for one launch of each kernel. global_ld = warp-level global load instructions; l1_hit_pct = L1 sector hit rate; l2_read_sectors = 32-byte sectors the L1 requested from L2; dram_read_bytes = bytes read from DRAM.",
+   "rows": [
+    {
+     "key": "naive",
+     "global_ld_instructions": 67108864.0,
+     "shared_ld_instructions": 0.0,
+     "l1_hit_pct": 87.56,
+     "l2_read_sectors": 16587568.0,
+     "dram_read_bytes": 13160000.0
+    },
+    {
+     "key": "tiled",
+     "global_ld_instructions": 4194304.0,
+     "shared_ld_instructions": 41943040.0,
+     "l1_hit_pct": 2.63,
+     "l2_read_sectors": 16332754.0,
+     "dram_read_bytes": 10870000.0
+    },
+    {
+     "key": "naive_nol1",
+     "global_ld_instructions": 67108864.0,
+     "shared_ld_instructions": 0.0,
+     "l1_hit_pct": 0.0,
+     "l2_read_sectors": 134217728.0,
+     "dram_read_bytes": 29820000.0
+    },
+    {
+     "key": "tiled_nol1",
+     "global_ld_instructions": 4194304.0,
+     "shared_ld_instructions": 41943040.0,
+     "l1_hit_pct": 0.02,
+     "l2_read_sectors": 16777216.0,
+     "dram_read_bytes": 10370000.0
+    }
+   ]
+  }
+ }
+}

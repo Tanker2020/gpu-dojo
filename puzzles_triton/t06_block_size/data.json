@@ -1,0 +1,255 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Software and GPU the Triton lessons were measured with",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/measure_triton.py",
+   "method": "Versions read from the Triton environment; the GPU and driver from nvidia-smi."
+  },
+  "blocks": {
+   "what": "Time of out[i] = a[i] * 2.5 - 1.0 over 33554437 floats for different values of BLOCK_SIZE, with the warps, registers and spills Triton chose",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/bench.py scale_shift",
+   "method": "The GPU is first kept busy for 0.3 s, because it idles at a low clock. Each sample times enough back-to-back launches to last at least 5 ms (CUDA events, torch.cuda.synchronize), and a value is the median of 15 samples. The benchmark is run 5 times, each in a fresh Python process; the stored value is the median of those 5, min and max show the spread. A value is marked not reliable if its median is more than 15 percent above its fastest round (interference only ever makes a round slower). Compile time is outside every timed region (the kernel is launched once before the warm-up), except in first_launch.",
+   "n": 33554437,
+   "series": [
+    {
+     "key": "b8",
+     "label": "BLOCK_SIZE 8",
+     "value": 2.3298,
+     "min": 2.3197,
+     "max": 2.3805,
+     "reliable": true,
+     "num_warps": 4,
+     "threads": 128,
+     "per_thread": 0.062,
+     "n_regs": 10,
+     "n_spills": 0
+    },
+    {
+     "key": "b16",
+     "label": "BLOCK_SIZE 16",
+     "value": 1.2239,
+     "min": 1.222,
+     "max": 1.2289,
+     "reliable": true,
+     "num_warps": 4,
+     "threads": 128,
+     "per_thread": 0.125,
+     "n_regs": 10,
+     "n_spills": 0
+    },
+    {
+     "key": "b32",
+     "label": "BLOCK_SIZE 32",
+     "value": 0.6781,
+     "min": 0.6771,
+     "max": 0.6794,
+     "reliable": true,
+     "num_warps": 4,
+     "threads": 128,
+     "per_thread": 0.25,
+     "n_regs": 10,
+     "n_spills": 0
+    },
+    {
+     "key": "b64",
+     "label": "BLOCK_SIZE 64",
+     "value": 0.4878,
+     "min": 0.4868,
+     "max": 0.4907,
+     "reliable": true,
+     "num_warps": 4,
+     "threads": 128,
+     "per_thread": 0.5,
+     "n_regs": 10,
+     "n_spills": 0
+    },
+    {
+     "key": "b128",
+     "label": "BLOCK_SIZE 128",
+     "value": 0.4719,
+     "min": 0.4711,
+     "max": 0.4731,
+     "reliable": true,
+     "num_warps": 4,
+     "threads": 128,
+     "per_thread": 1.0,
+     "n_regs": 10,
+     "n_spills": 0
+    },
+    {
+     "key": "b256",
+     "label": "BLOCK_SIZE 256",
+     "value": 0.4721,
+     "min": 0.4702,
+     "max": 0.4768,
+     "reliable": true,
+     "num_warps": 4,
+     "threads": 128,
+     "per_thread": 2.0,
+     "n_regs": 12,
+     "n_spills": 0
+    },
+    {
+     "key": "b512",
+     "label": "BLOCK_SIZE 512",
+     "value": 0.4727,
+     "min": 0.4708,
+     "max": 0.4736,
+     "reliable": true,
+     "num_warps": 4,
+     "threads": 128,
+     "per_thread": 4.0,
+     "n_regs": 16,
+     "n_spills": 0
+    },
+    {
+     "key": "b1024",
+     "label": "BLOCK_SIZE 1024",
+     "value": 0.4765,
+     "min": 0.474,
+     "max": 0.4804,
+     "reliable": true,
+     "num_warps": 4,
+     "threads": 128,
+     "per_thread": 8.0,
+     "n_regs": 24,
+     "n_spills": 0
+    },
+    {
+     "key": "b2048",
+     "label": "BLOCK_SIZE 2048",
+     "value": 0.4782,
+     "min": 0.4741,
+     "max": 0.4812,
+     "reliable": true,
+     "num_warps": 4,
+     "threads": 128,
+     "per_thread": 16.0,
+     "n_regs": 40,
+     "n_spills": 0
+    },
+    {
+     "key": "b4096",
+     "label": "BLOCK_SIZE 4096",
+     "value": 0.4763,
+     "min": 0.4711,
+     "max": 0.4793,
+     "reliable": true,
+     "num_warps": 4,
+     "threads": 128,
+     "per_thread": 32.0,
+     "n_regs": 71,
+     "n_spills": 0
+    },
+    {
+     "key": "b8192",
+     "label": "BLOCK_SIZE 8192",
+     "value": 0.4752,
+     "min": 0.4735,
+     "max": 0.4783,
+     "reliable": true,
+     "num_warps": 4,
+     "threads": 128,
+     "per_thread": 64.0,
+     "n_regs": 151,
+     "n_spills": 0
+    },
+    {
+     "key": "b16384",
+     "label": "BLOCK_SIZE 16384",
+     "value": 0.4883,
+     "min": 0.485,
+     "max": 0.4903,
+     "reliable": true,
+     "num_warps": 4,
+     "threads": 128,
+     "per_thread": 128.0,
+     "n_regs": 255,
+     "n_spills": 8
+    },
+    {
+     "key": "b32768",
+     "label": "BLOCK_SIZE 32768",
+     "value": 1.9112,
+     "min": 1.8883,
+     "max": 1.9169,
+     "reliable": true,
+     "num_warps": 4,
+     "threads": 128,
+     "per_thread": 256.0,
+     "n_regs": 40,
+     "n_spills": 510
+    },
+    {
+     "key": "b65536",
+     "label": "BLOCK_SIZE 65536",
+     "value": 2.0064,
+     "min": 2.0037,
+     "max": 2.0166,
+     "reliable": true,
+     "num_warps": 4,
+     "threads": 128,
+     "per_thread": 512.0,
+     "n_regs": 40,
+     "n_spills": 1030
+    }
+   ]
+  },
+  "checks": {
+   "what": "Wrong solutions run through python3 pz.py check --track triton --file; the lessons quote these messages",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/mistakes/t06_block_size",
+   "runs": {
+    "block_65536": {
+     "message": "perf scale and shift, 33554437 floats: 2.0436 ms, 131.4 GB/s, 32.8 GFLOP/s  (reference 0.4719 ms \u2192 slow)",
+     "verdict": "Accepted",
+     "score": 78,
+     "tier": "slow",
+     "perf": "perf scale and shift, 33554437 floats: 2.0436 ms, 131.4 GB/s, 32.8 GFLOP/s  (reference 0.4719 ms \u2192 slow)",
+     "output": "Checking t06_block_size ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel scale_shift_kernel is a @triton.jit function\n  \u2714 rule: The kernel uses tl.program_id, tl.arange, tl.load and tl.store\n  \u2714 rule: Every tl.load and tl.store in the kernel has a mask\n  \u2714 rule: No torch operation computes the answer\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  PASS n = 1  (10 pts)\n  PASS n = 5  (10 pts)\n  PASS n = 1024  (20 pts)\n  PASS n = 100003  (25 pts)\n  PASS n = 33554437 (also timed)  (35 pts)\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n  perf scale and shift, 33554437 floats: 2.0436 ms, 131.4 GB/s, 32.8 GFLOP/s  (reference 0.4719 ms \u2192 slow)\n\nVerdict: Accepted\n\nScore 78/100  tests 50.0/50  memory 20/20  perf 7.5/30\nSolved!"
+    },
+    "block_eight": {
+     "message": "perf scale and shift, 33554437 floats: 2.3152 ms, 115.9 GB/s, 29.0 GFLOP/s  (reference 0.4719 ms \u2192 slow)",
+     "verdict": "Accepted",
+     "score": 78,
+     "tier": "slow",
+     "perf": "perf scale and shift, 33554437 floats: 2.3152 ms, 115.9 GB/s, 29.0 GFLOP/s  (reference 0.4719 ms \u2192 slow)",
+     "output": "Checking t06_block_size ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel scale_shift_kernel is a @triton.jit function\n  \u2714 rule: The kernel uses tl.program_id, tl.arange, tl.load and tl.store\n  \u2714 rule: Every tl.load and tl.store in the kernel has a mask\n  \u2714 rule: No torch operation computes the answer\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  PASS n = 1  (10 pts)\n  PASS n = 5  (10 pts)\n  PASS n = 1024  (20 pts)\n  PASS n = 100003  (25 pts)\n  PASS n = 33554437 (also timed)  (35 pts)\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n  perf scale and shift, 33554437 floats: 2.3152 ms, 115.9 GB/s, 29.0 GFLOP/s  (reference 0.4719 ms \u2192 slow)\n\nVerdict: Accepted\n\nScore 78/100  tests 50.0/50  memory 20/20  perf 7.5/30\nSolved!"
+    },
+    "grid_rounds_down": {
+     "message": "out: 1 of 1 values are wrong (max error 3.39615e+38). First: out[0] expected 2.12739 but got 3.39615e+38 (the harness's fill pattern for uninitialized memory: never written?)",
+     "verdict": "Wrong Answer",
+     "score": 10,
+     "tier": "",
+     "perf": "",
+     "output": "Checking t06_block_size ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel scale_shift_kernel is a @triton.jit function\n  \u2714 rule: The kernel uses tl.program_id, tl.arange, tl.load and tl.store\n  \u2714 rule: Every tl.load and tl.store in the kernel has a mask\n  \u2714 rule: No torch operation computes the answer\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  FAIL n = 1  (10 pts)\n       out: 1 of 1 values are wrong (max error 3.39615e+38). First: out[0] expected 2.12739 but got 3.39615e+38 (the harness's fill pattern for uninitialized memory: never written?)\n  FAIL n = 5  (10 pts)\n       out: 5 of 5 values are wrong (max error 3.39615e+38). First: out[0] expected 2.12739 but got 3.39615e+38 (the harness's fill pattern for uninitialized memory: never written?)\n  PASS n = 1024  (20 pts)\n  FAIL n = 100003  (25 pts)\n       out: 675 of 100003 values are wrong (max error 3.39615e+38). First: out[99328] expected 6.7555 but got 3.39615e+38 (the harness's fill pattern for uninitialized memory: never written?)\n  FAIL n = 33554437 (also timed)  (35 pts)\n       out: 5 of 33554437 values are wrong (max error 3.39615e+38). First: out[33554432] expected 3.13157 but got 3.39615e+38 (the harness's fill pattern for uninitialized memory: never written?)\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n\nVerdict: Wrong Answer\n\nScore 10/100  tests 10.0/50  memory 0/20  perf 0.0/30\nNot solved yet."
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,177 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Software and GPU the Triton lessons were measured with",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/measure_triton.py",
+   "method": "Versions read from the Triton environment; the GPU and driver from nvidia-smi."
+  },
+  "accuracy": {
+   "what": "Largest absolute error of one tl.dot against the same product summed in float64, on the seven test shapes with the test's own inputs",
+   "unit": "absolute error",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/bench.py tile_dot",
+   "method": "Each product is computed twice by the same kernel, once with tl.dot's default float32 mode and once with input_precision=\"ieee\". The expected value is the float64 product rounded to float32. The largest absolute difference over the whole matrix is stored; the same fixed inputs as test.py, 5 rounds (the values are deterministic, so min and max agree).",
+   "series": [
+    {
+     "key": "tf32_16_16_16",
+     "label": "tl.dot default (TF32), 16 x 16 x 16",
+     "value": 0.0032384396,
+     "min": 0.0032384396,
+     "max": 0.0032384396,
+     "reliable": true
+    },
+    {
+     "key": "ieee_16_16_16",
+     "label": "tl.dot, input_precision=\"ieee\", 16 x 16 x 16",
+     "value": 2.384e-07,
+     "min": 2.384e-07,
+     "max": 2.384e-07,
+     "reliable": true
+    },
+    {
+     "key": "tf32_32_16_64",
+     "label": "tl.dot default (TF32), 32 x 16 x 64",
+     "value": 0.0054678917,
+     "min": 0.0054678917,
+     "max": 0.0054678917,
+     "reliable": true
+    },
+    {
+     "key": "ieee_32_16_64",
+     "label": "tl.dot, input_precision=\"ieee\", 32 x 16 x 64",
+     "value": 2.3842e-06,
+     "min": 2.3842e-06,
+     "max": 2.3842e-06,
+     "reliable": true
+    },
+    {
+     "key": "tf32_64_32_16",
+     "label": "tl.dot default (TF32), 64 x 32 x 16",
+     "value": 0.0034368038,
+     "min": 0.0034368038,
+     "max": 0.0034368038,
+     "reliable": true
+    },
+    {
+     "key": "ieee_64_32_16",
+     "label": "tl.dot, input_precision=\"ieee\", 64 x 32 x 16",
+     "value": 4.768e-07,
+     "min": 4.768e-07,
+     "max": 4.768e-07,
+     "reliable": true
+    },
+    {
+     "key": "tf32_64_64_64",
+     "label": "tl.dot default (TF32), 64 x 64 x 64",
+     "value": 0.0074996948,
+     "min": 0.0074996948,
+     "max": 0.0074996948,
+     "reliable": true
+    },
+    {
+     "key": "ieee_64_64_64",
+     "label": "tl.dot, input_precision=\"ieee\", 64 x 64 x 64",
+     "value": 2.861e-06,
+     "min": 2.861e-06,
+     "max": 2.861e-06,
+     "reliable": true
+    }
+   ]
+  },
+  "times": {
+   "what": "Time of one launch of the 64 x 64 x 64 tile with tl.dot (default TF32), tl.dot with input_precision=\"ieee\", and the explicit broadcast-and-sum",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/bench.py tile_dot",
+   "method": "The GPU is first kept busy for 0.3 s, because it idles at a low clock. Each sample times enough back-to-back launches to last at least 5 ms (CUDA events, torch.cuda.synchronize), and a value is the median of 15 samples. The benchmark is run 5 times, each in a fresh Python process; the stored value is the median of those 5, min and max show the spread. A value is marked not reliable if its median is more than 15 percent above its fastest round (interference only ever makes a round slower). Compile time is outside every timed region (the kernel is launched once before the warm-up), except in first_launch.",
+   "n": 64,
+   "series": [
+    {
+     "key": "ms_tf32",
+     "label": "tl.dot, default (TF32)",
+     "value": 0.0073,
+     "min": 0.0073,
+     "max": 0.0079,
+     "reliable": true
+    },
+    {
+     "key": "ms_ieee",
+     "label": "tl.dot, input_precision=\"ieee\"",
+     "value": 0.0073,
+     "min": 0.0073,
+     "max": 0.0074,
+     "reliable": true
+    },
+    {
+     "key": "ms_sum",
+     "label": "tl.sum(a[:, :, None] * b[None, :, :], axis=1)",
+     "value": 0.0073,
+     "min": 0.0072,
+     "max": 0.0079,
+     "reliable": true
+    }
+   ]
+  },
+  "checks": {
+   "what": "Wrong solutions run through python3 pz.py check --track triton --file; the lessons quote these messages",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/mistakes/t10_tile_dot",
+   "runs": {
+    "scaled": {
+     "message": "out: 236 of 256 values are wrong (max error 0.000385761). First: out[0][0] expected 0.436401 but got 0.436445",
+     "verdict": "Wrong Answer",
+     "score": 0,
+     "tier": "",
+     "perf": "",
+     "output": "Checking t10_tile_dot ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel tile_dot_kernel is a @triton.jit function\n  \u2714 rule: The kernel uses tl.program_id, tl.arange, tl.load, tl.store and tl.dot\n  \u2714 rule: Every tl.load and tl.store in the kernel has a mask\n  \u2714 rule: Every masked tl.load passes other= (the value masked lanes get)\n  \u2714 rule: No torch operation computes the answer\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  \u2714 rule: Every tl.dot passes input_precision=\"ieee\"\n  FAIL 16 x 16 x 16 (the smallest tile)  (20 pts)\n       out: 236 of 256 values are wrong (max error 0.000385761). First: out[0][0] expected 0.436401 but got 0.436445\n  FAIL 32 x 16 x 64 (a tall, thin tile)  (20 pts)\n       out: 490 of 512 values are wrong (max error 0.000772476). First: out[0][0] expected -5.87222 but got -5.8728\n  FAIL 64 x 32 x 16 (K is the short side)  (25 pts)\n       out: 1898 of 2048 values are wrong (max error 0.000630379). First: out[0][0] expected 1.35903 but got 1.35917\n  FAIL 20 x 24 x 17 (every side is ragged)  (15 pts)\n       out: 445 of 480 values are wrong (max error 0.000510693). First: out[0][0] expected -0.324244 but got -0.324276\n  FAIL 1 x 32 x 16 (one row)  (10 pts)\n       out: 29 of 32 values are wrong (max error 0.000411034). First: out[0] expected -1.88599 but got -1.88618\n  FAIL 32 x 1 x 16 (one column)  (10 pts)\n       out: 30 of 32 values are wrong (max error 0.000267267). First: out[0][0] expected -1.27768 but got -1.27781\n  FAIL 64 x 64 x 64 (also timed)  (35 pts)\n       out: 3958 of 4096 values are wrong (max error 0.00111866). First: out[0][0] expected -1.70191 but got -1.70208\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n\nVerdict: Wrong Answer\n\nScore 0/100  tests 0.0/70  memory 0/30\nNot solved yet."
+    },
+    "store_without_mask": {
+     "message": "out: 40 of 480 values are wrong (max error 3.26406). First: out[2][0] expected 0.912454 but got 0",
+     "verdict": "Wrong Answer",
+     "score": 31,
+     "tier": "",
+     "perf": "perf tile dot, 64 x 64 x 64: 0.0094 ms, 5.2 GB/s, 55.6 GFLOP/s",
+     "output": "Checking t10_tile_dot ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel tile_dot_kernel is a @triton.jit function\n  \u2714 rule: The kernel uses tl.program_id, tl.arange, tl.load, tl.store and tl.dot\n  \u2718 rule: Every tl.load and tl.store in the kernel has a mask  (line 19: tl.store has no mask.)\n  \u2714 rule: Every masked tl.load passes other= (the value masked lanes get)\n  \u2714 rule: No torch operation computes the answer\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  \u2714 rule: Every tl.dot passes input_precision=\"ieee\"\n  PASS 16 x 16 x 16 (the smallest tile)  (20 pts)\n  PASS 32 x 16 x 64 (a tall, thin tile)  (20 pts)\n  PASS 64 x 32 x 16 (K is the short side)  (25 pts)\n  FAIL 20 x 24 x 17 (every side is ragged)  (15 pts)\n       out: 40 of 480 values are wrong (max error 3.26406). First: out[2][0] expected 0.912454 but got 0\n       out bounds: Out-of-bounds write! About 296 element(s) after the end of output `out` were overwritten, starting 0 element(s) past the last valid index. On a real program this silently corrupts other data. A mask on tl.store (and tl.load) keeps a program inside the array.\n  PASS 1 x 32 x 16 (one row)  (10 pts)\n  PASS 32 x 1 x 16 (one column)  (10 pts)\n  PASS 64 x 64 x 64 (also timed)  (35 pts)\n  Memory check (partial): 1 guard zone(s) damaged\n       20 x 24 x 17 (every side is ragged): Out-of-bounds write! About 296 element(s) after the end of output `out` were overwritten, starting 0 element(s) past the last valid index. On a real program this silently corrupts other data. A mask on tl.store (and tl.load) keeps a program inside the array.\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n  perf tile dot, 64 x 64 x 64: 0.0094 ms, 5.2 GB/s, 55.6 GFLOP/s\n\nVerdict: Wrong Answer\n\nScore 31/100  tests 62.2/70  memory 0/30  (halved: rule violated)\nNot solved yet."
+    },
+    "tf32": {
+     "message": "out: 255 of 256 values are wrong (max error 0.00323844). First: out[0][0] expected 0.436401 but got 0.436032",
+     "verdict": "Wrong Answer",
+     "score": 0,
+     "tier": "",
+     "perf": "",
+     "output": "Checking t10_tile_dot ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel tile_dot_kernel is a @triton.jit function\n  \u2714 rule: The kernel uses tl.program_id, tl.arange, tl.load, tl.store and tl.dot\n  \u2714 rule: Every tl.load and tl.store in the kernel has a mask\n  \u2714 rule: Every masked tl.load passes other= (the value masked lanes get)\n  \u2714 rule: No torch operation computes the answer\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  \u2718 rule: Every tl.dot passes input_precision=\"ieee\"  (line 18: tl.dot must pass input_precision=\"ieee\"; the default TF32 path (and tf32x3) is not float32.)\n  FAIL 16 x 16 x 16 (the smallest tile)  (20 pts)\n       out: 255 of 256 values are wrong (max error 0.00323844). First: out[0][0] expected 0.436401 but got 0.436032\n  FAIL 32 x 16 x 64 (a tall, thin tile)  (20 pts)\n       out: 510 of 512 values are wrong (max error 0.00546789). First: out[0][0] expected -5.87222 but got -5.86889\n  FAIL 64 x 32 x 16 (K is the short side)  (25 pts)\n       out: 2031 of 2048 values are wrong (max error 0.0034368). First: out[0][0] expected 1.35903 but got 1.35815\n  FAIL 20 x 24 x 17 (every side is ragged)  (15 pts)\n       out: 474 of 480 values are wrong (max error 0.00373554). First: out[0][0] expected -0.324244 but got -0.324127\n  FAIL 1 x 32 x 16 (one row)  (10 pts)\n       out: 32 of 32 values are wrong (max error 0.00300884). First: out[0] expected -1.88599 but got -1.88463\n  FAIL 32 x 1 x 16 (one column)  (10 pts)\n       out: 32 of 32 values are wrong (max error 0.00205922). First: out[0][0] expected -1.27768 but got -1.27623\n  FAIL 64 x 64 x 64 (also timed)  (35 pts)\n       out: 4070 of 4096 values are wrong (max error 0.00749969). First: out[0][0] expected -1.70191 but got -1.70069\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n\nVerdict: Wrong Answer\n\nScore 0/100  tests 0.0/70  memory 0/30  (halved: rule violated)\nNot solved yet."
+    }
+   }
+  }
+ }
+}

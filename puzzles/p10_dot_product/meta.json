@@ -1,0 +1,20 @@
+{
+  "title": "Dot Product",
+  "number": 10,
+  "standard": 2,
+  "chapter": "Shared Memory & Cooperation",
+  "summary": "Your first reduction: combine 256 numbers into one with a tree.",
+  "concepts": ["reduction", "tree", "__syncthreads in a loop", "divergent barrier"],
+  "hints": [
+    "First each thread computes one product a[i]*b[i] (or 0 if i >= size) and stores it in shared memory.",
+    "Then halve the active range repeatedly: for (stride = TPB/2; stride > 0; stride /= 2), threads with t < stride add partial[t + stride] into partial[t].",
+    "Put __syncthreads() once after the initial store and once per loop iteration. The barrier belongs OUTSIDE the `if (t < stride)`: guard the work, not the barrier.",
+    "At the end, thread 0 writes partial[0] to out[0]."
+  ],
+  "rules": [
+    {"desc": "uses shared memory (__shared__)", "pattern": "__shared__", "require": true},
+    {"desc": "calls __syncthreads()", "pattern": "__syncthreads\\s*\\(", "require": true},
+    {"desc": "does not use atomics", "pattern": "atomic\\w*\\s*\\(", "require": false}
+  ],
+  "sanitizers": ["racecheck", "synccheck"]
+}

@@ -1,0 +1,19 @@
+{
+  "title": "1D Convolution",
+  "number": 11,
+  "standard": 2,
+  "chapter": "Shared Memory & Cooperation",
+  "summary": "Slide a small filter over a signal, with a right-hand halo and the filter cached in shared memory.",
+  "concepts": ["convolution", "right halo", "filter in shared memory", "cooperative loading"],
+  "hints": [
+    "Output i needs a[i .. i+b_size-1]. For the last threads of a block that reaches into the NEXT block's elements: a right halo of up to MAX_CONV-1 extra elements.",
+    "Declare __shared__ float tile[TPB + MAX_CONV - 1] and __shared__ float filt[MAX_CONV]. Thread t loads tile[t]; threads with t < MAX_CONV-1 also load tile[TPB + t] (global index start + TPB + t). Threads with t < b_size load filt[t].",
+    "Anything past the end of `a` must be stored as 0 so nobody reads garbage. Then one __syncthreads(), outside any if.",
+    "After the barrier, sum filt[j] * tile[t + j] for j in [0, b_size). Elements past a_size are already 0 in the tile, which is exactly what the formula wants."
+  ],
+  "rules": [
+    {"desc": "uses shared memory (__shared__)", "pattern": "__shared__", "require": true},
+    {"desc": "calls __syncthreads()", "pattern": "__syncthreads\\s*\\(", "require": true}
+  ],
+  "sanitizers": ["racecheck", "synccheck"]
+}

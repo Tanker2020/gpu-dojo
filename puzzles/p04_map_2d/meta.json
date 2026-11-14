@@ -1,0 +1,18 @@
+{
+  "title": "Map 2D",
+  "number": 4,
+  "chapter": "Threads & Indexing",
+  "summary": "Use a 2D block of threads to process a square matrix.",
+  "concepts": [
+    "threadIdx.y",
+    "dim3",
+    "row-major",
+    "2D guard"
+  ],
+  "hints": [
+    "Each thread has two coordinates now: threadIdx.x and threadIdx.y. Decide which is the column and which is the row.",
+    "By convention x is the column and y is the row. The flat index of element (row, col) in a size x size row-major matrix is row * size + col.",
+    "Guard both coordinates: if (row < size && col < size) { out[row*size+col] = a[row*size+col] + 10.0f; }"
+  ],
+  "standard": 2
+}

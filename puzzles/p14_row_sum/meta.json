@@ -1,0 +1,20 @@
+{
+  "title": "Row Sum",
+  "number": 14,
+  "standard": 2,
+  "chapter": "Shared Memory & Cooperation",
+  "summary": "One block per row: a block-stride loop to gather, then a shared-memory reduction.",
+  "concepts": ["block per row", "block-stride loop", "reduction along an axis"],
+  "hints": [
+    "Launch uses one block per row: blockIdx.x is the row. All TPB threads of the block cooperate on that row.",
+    "The row may be longer (or shorter) than TPB. Each thread accumulates a private sum over columns t, t + TPB, t + 2*TPB, ... (a loop with step blockDim.x).",
+    "Store each thread's private sum in shared memory and reduce with the tree from puzzle 10 (halve the stride each round, __syncthreads() outside of the `if`).",
+    "Thread 0 writes the result to out[row]. Remember row * cols can be large: use the row base pointer a + row * cols."
+  ],
+  "rules": [
+    {"desc": "uses shared memory (__shared__)", "pattern": "__shared__", "require": true},
+    {"desc": "calls __syncthreads()", "pattern": "__syncthreads\\s*\\(", "require": true},
+    {"desc": "does not use atomics", "pattern": "atomic\\w*\\s*\\(", "require": false}
+  ],
+  "sanitizers": ["racecheck", "synccheck"]
+}

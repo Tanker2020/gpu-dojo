@@ -1,0 +1,544 @@
+{
+ "id": 42,
+ "slug": "segmented-prefix-sum",
+ "title": "Segmented Prefix Sum",
+ "difficulty": "Medium",
+ "tags": [
+  "scan",
+  "shared-memory",
+  "warp-shuffle",
+  "multi-kernel",
+  "memory-bound"
+ ],
+ "learn": [
+  "p13_prefix_sum_blocks"
+ ],
+ "similar": [
+  "prefix-sum",
+  "stream-compaction",
+  "spmv-csr"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "A segmented scan is an ordinary scan over a different operator. Represent each element as a pair `(flag, value)` where flag = 'a segment starts here or earlier in this range' and combine two ranges with `(f1, s1) + (f2, s2) = (f1 | f2, f2 ? s2 : s1 + s2)`: if the right range contains a head, the left sum does not flow through. The operator is associative (check it!), so every parallel scan scheme works.",
+  "Do not give one thread to one segment: segment lengths vary from 1 to millions of elements, so a few threads would do all the work while the rest idle (and a single segment spanning the whole array would run on ONE thread).",
+  "Take your plain prefix-sum structure and replace `+` by the pair operator at every level: inside a thread (a run of consecutive elements restarts at each head), across the warp (`__shfl_up_sync` of both fields), across the block (a small shared array of per-warp pairs) and across blocks. An element before the first head of its tile needs the carry from the previous tiles; an element at or after the first head must NOT receive it.",
+  "Across tiles a tile that CONTAINS a head already knows its final inclusive value (nothing before the head matters), so it can publish it immediately; a tile without a head must wait for its predecessors' prefix (look back, or scan the tile aggregates in a separate pass). Treat `flags[0]` as a head regardless of its value."
+ ],
+ "params": [
+  {
+   "name": "values",
+   "type": "float",
+   "role": "in",
+   "size": "N",
+   "gen": {
+    "kind": "uniform",
+    "lo": -0.5,
+    "hi": 1.5
+   }
+  },
+  {
+   "name": "flags",
+   "type": "uint8_t",
+   "role": "in",
+   "size": "N",
+   "gen": {
+    "kind": "choice",
+    "values": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "name": "output",
+   "type": "float",
+   "role": "out",
+   "size": "N"
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "output": {
+   "mode": "custom"
+  }
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "scalars": {
+    "N": 6
+   },
+   "data": {
+    "values": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "flags": [
+     1,
+     0,
+     0,
+     1,
+     0,
+     1
+    ]
+   },
+   "expect": {
+    "output": [
+     1,
+     3,
+     6,
+     4,
+     9,
+     6
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (flags[0] = 0 still starts a segment)",
+   "example": true,
+   "scalars": {
+    "N": 4
+   },
+   "data": {
+    "values": [
+     2,
+     2,
+     2,
+     2
+    ],
+    "flags": [
+     0,
+     0,
+     1,
+     0
+    ]
+   },
+   "expect": {
+    "output": [
+     2,
+     4,
+     2,
+     4
+    ]
+   }
+  },
+  {
+   "name": "N = 1",
+   "scalars": {
+    "N": 1
+   }
+  },
+  {
+   "name": "N = 2048",
+   "scalars": {
+    "N": 2048
+   }
+  },
+  {
+   "name": "N = 2049 (one element in a second tile)",
+   "scalars": {
+    "N": 2049
+   }
+  },
+  {
+   "name": "N = 4101",
+   "scalars": {
+    "N": 4101
+   }
+  },
+  {
+   "name": "N = 100,003, every element is a head (output = values)",
+   "scalars": {
+    "N": 100003
+   },
+   "gen": {
+    "flags": {
+     "kind": "const",
+     "value": 1
+    }
+   }
+  },
+  {
+   "name": "N = 100,003, no flags (a plain prefix sum)",
+   "scalars": {
+    "N": 100003
+   },
+   "gen": {
+    "flags": {
+     "kind": "const",
+     "value": 0
+    }
+   }
+  },
+  {
+   "name": "N = 200,003, a head at the first element of every 2048-tile",
+   "scalars": {
+    "N": 200003
+   },
+   "gen": {
+    "flags": {
+     "kind": "custom",
+     "name": "heads_tile_start"
+    }
+   }
+  },
+  {
+   "name": "N = 200,003, a head at the last element of every 2048-tile",
+   "scalars": {
+    "N": 200003
+   },
+   "gen": {
+    "flags": {
+     "kind": "custom",
+     "name": "heads_tile_end"
+    }
+   }
+  },
+  {
+   "name": "N = 1,000,003, only about 20 heads (segments span many blocks)",
+   "scalars": {
+    "N": 1000003
+   },
+   "gen": {
+    "flags": {
+     "kind": "custom",
+     "name": "heads_rare"
+    }
+   }
+  },
+  {
+   "name": "N = 1,000,003, a head with probability 1/128",
+   "scalars": {
+    "N": 1000003
+   },
+   "gen": {
+    "flags": {
+     "kind": "choice",
+     "values": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    }
+   }
+  },
+  {
+   "name": "N = 300,001, values around zero (sums cancel), heads with probability 1/16",
+   "scalars": {
+    "N": 300001
+   },
+   "gen": {
+    "values": {
+     "kind": "normal",
+     "mean": 0,
+     "std": 10
+    }
+   }
+  },
+  {
+   "name": "N = 40,000,000, a head with probability 1/128",
+   "scalars": {
+    "N": 40000000
+   },
+   "gen": {
+    "flags": {
+     "kind": "choice",
+     "values": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    }
+   },
+   "heavy": true,
+   "bench": {
+    "bytes": "9*N",
+    "flops": "N"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck",
+  "racecheck"
+ ],
+ "timeout_s": 60,
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "Segmented scan with a custom associative combine (flag, sum), via tl.associative_scan.", "note": "Use tl.associative_scan with combine (f1|f2, f2 ? s2 : s1+s2); segment heads restart the sum.", "perf": true}
+ }
+}

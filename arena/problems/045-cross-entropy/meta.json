@@ -1,0 +1,328 @@
+{
+ "id": 45,
+ "slug": "cross-entropy",
+ "title": "Cross-Entropy Loss",
+ "difficulty": "Medium",
+ "tags": [
+  "loss",
+  "softmax",
+  "reduction",
+  "warp-shuffle",
+  "numerics",
+  "memory-bound"
+ ],
+ "learn": [
+  "p22_softmax",
+  "p14_row_sum"
+ ],
+ "similar": [
+  "softmax",
+  "log-softmax-rows",
+  "kl-divergence"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "For one row with logits `x[0..C)` and label `y`: `loss = log(sum_j exp(x[j])) - x[y]`. Never evaluate `exp(x[j])` directly: with logits of a few hundred it overflows to `inf`. Use the log-sum-exp trick: `lse = m + log(sum_j exp(x[j] - m))` with `m = max_j x[j]`.",
+  "The row needs TWO reductions (max and sum of exponentials). You can fuse them into one pass over the row with the online recurrence: keep `(m, s)`; for a new `x`: `m' = max(m, x)`, `s = s * exp(m - m') + exp(x - m')`. Two partial states `(m1, s1)`, `(m2, s2)` merge the same way, so they combine across lanes and warps.",
+  "Choose the thread-to-row mapping by the shape. A vocabulary-sized row (C = 30,000) wants a whole block, and a row of 64 classes wants a single warp (or less): with a block per row you would leave most threads idle. Whatever you choose, the cost is dominated by reading the logits exactly once: `N * C * 4` bytes.",
+  "The final loss is the MEAN over the `N` rows. Per-row losses can be summed inside the block, then block partials combined (a last-block ticket, or one `atomicAdd` per block). `x[y]` is a single scattered read per row. Rows are 16-byte aligned for `float4` loads only when `C % 4 == 0`."
+ ],
+ "params": [
+  {
+   "name": "logits",
+   "type": "float",
+   "role": "in",
+   "size": "N*C",
+   "shape": [
+    "N",
+    "C"
+   ],
+   "gen": {
+    "kind": "normal",
+    "mean": 0,
+    "std": 3
+   }
+  },
+  {
+   "name": "labels",
+   "type": "int",
+   "role": "in",
+   "size": "N",
+   "gen": {
+    "kind": "randint",
+    "lo": 0,
+    "hi": 9
+   }
+  },
+  {
+   "name": "out",
+   "type": "float",
+   "role": "out",
+   "size": "1"
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "C",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "out": {
+   "mode": "close",
+   "atol": 0.001,
+   "rtol": 0.0001
+  }
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "scalars": {
+    "N": 2,
+    "C": 3
+   },
+   "data": {
+    "logits": [
+     2,
+     1,
+     0,
+     0,
+     0,
+     0
+    ],
+    "labels": [
+     0,
+     2
+    ]
+   },
+   "expect": {
+    "out": [
+     0.7531091
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (huge logits: exp() would overflow)",
+   "example": true,
+   "scalars": {
+    "N": 1,
+    "C": 4
+   },
+   "data": {
+    "logits": [
+     1000,
+     1000,
+     -1000,
+     0
+    ],
+    "labels": [
+     1
+    ]
+   },
+   "expect": {
+    "out": [
+     0.6931472
+    ]
+   }
+  },
+  {
+   "name": "N = 1, C = 1 (the loss is 0)",
+   "scalars": {
+    "N": 1,
+    "C": 1
+   },
+   "gen": {
+    "labels": {
+     "kind": "const",
+     "value": 0
+    }
+   }
+  },
+  {
+   "name": "N = 5, C = 7",
+   "scalars": {
+    "N": 5,
+    "C": 7
+   },
+   "gen": {
+    "labels": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 6
+    }
+   }
+  },
+  {
+   "name": "N = 33, C = 1000",
+   "scalars": {
+    "N": 33,
+    "C": 1000
+   },
+   "gen": {
+    "labels": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 999
+    }
+   }
+  },
+  {
+   "name": "N = 64, C = 4096",
+   "scalars": {
+    "N": 64,
+    "C": 4096
+   },
+   "gen": {
+    "labels": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 4095
+    }
+   }
+  },
+  {
+   "name": "N = 3, C = 100,003 (very long rows, odd length)",
+   "scalars": {
+    "N": 3,
+    "C": 100003
+   },
+   "gen": {
+    "labels": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 100002
+    }
+   }
+  },
+  {
+   "name": "N = 100,003, C = 3 (many tiny rows)",
+   "scalars": {
+    "N": 100003,
+    "C": 3
+   },
+   "gen": {
+    "labels": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 2
+    }
+   }
+  },
+  {
+   "name": "N = 1000, C = 10, logits ~ N(0, 100^2), true class often far from the max",
+   "scalars": {
+    "N": 1000,
+    "C": 10
+   },
+   "gen": {
+    "logits": {
+     "kind": "normal",
+     "mean": 0,
+     "std": 100
+    },
+    "labels": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 9
+    }
+   }
+  },
+  {
+   "name": "N = 257, C = 513, all logits equal 50 (loss = log C)",
+   "scalars": {
+    "N": 257,
+    "C": 513
+   },
+   "gen": {
+    "logits": {
+     "kind": "const",
+     "value": 50
+    },
+    "labels": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 512
+    }
+   }
+  },
+  {
+   "name": "N = 2000, C = 130, every label is the last class",
+   "scalars": {
+    "N": 2000,
+    "C": 130
+   },
+   "gen": {
+    "labels": {
+     "kind": "const",
+     "value": 129
+    }
+   }
+  },
+  {
+   "name": "N = 2000, C = 130, every label is class 0",
+   "scalars": {
+    "N": 2000,
+    "C": 130
+   },
+   "gen": {
+    "labels": {
+     "kind": "const",
+     "value": 0
+    }
+   }
+  },
+  {
+   "name": "N = 2048, C = 32,768 (a vocabulary-sized row)",
+   "scalars": {
+    "N": 2048,
+    "C": 32768
+   },
+   "gen": {
+    "labels": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 32767
+    }
+   },
+   "heavy": true,
+   "bench": {
+    "bytes": "4*N*C+4*N",
+    "flops": "3*N*C"
+   }
+  },
+  {
+   "name": "N = 1,048,576, C = 64 (many short rows)",
+   "scalars": {
+    "N": 1048576,
+    "C": 64
+   },
+   "gen": {
+    "labels": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 63
+    }
+   },
+   "heavy": true,
+   "bench": {
+    "bytes": "4*N*C+4*N",
+    "flops": "3*N*C"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck",
+  "racecheck"
+ ],
+ "timeout_s": 60,
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "Row-wise stable log-sum-exp minus the label logit, then a mean over rows.", "note": "One program per row (or per row tile) with online max/sum; the label logit is a gather."}
+ }
+}

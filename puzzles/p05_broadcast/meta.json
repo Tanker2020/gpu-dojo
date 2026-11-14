@@ -1,0 +1,17 @@
+{
+  "title": "Broadcast",
+  "number": 5,
+  "chapter": "Threads & Indexing",
+  "summary": "Combine a row vector and a column vector into a matrix.",
+  "concepts": [
+    "broadcasting",
+    "2D indexing",
+    "data reuse"
+  ],
+  "hints": [
+    "The output is a size x size matrix, but both inputs are plain vectors of length size. Which coordinate selects the element of a, and which selects b?",
+    "out[row][col] = a[col] + b[row]. a varies along the columns, b along the rows.",
+    "Guard with row < size && col < size, then write out[row * size + col] = a[col] + b[row]."
+  ],
+  "standard": 2
+}

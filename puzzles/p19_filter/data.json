@@ -1,0 +1,372 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Device properties reported by the CUDA runtime",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2c/filter19.cu",
+   "peak_gbs": 672.1,
+   "peak_gbs_how": "2 x memory clock x bus width / 8, from the values the driver reports (the theoretical peak, not a measurement)"
+  },
+  "variants": {
+   "what": "Time of the filter on 16777216 floats, about half of them positive (8388608), for three ways to reserve output slots",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2c/filter19.cu",
+   "method": "The GPU is first woken with a busy kernel of about one second. Each value is the median of 15 samples, each sample the time of several back-to-back launches measured with CUDA events. The program is run 5 times; the value is the median of those 5, min and max show the spread. A value is marked not reliable if its 5 results differ by more than 15 percent. Compiled with nvcc -O3. 3 launches per sample for the naive kernel and 10 for the others, each with the memset of count that the puzzle's benchmark includes. 'elem' is puzzles/p19_filter/naive.cu, unmodified; 'block' is solution.cu, unmodified; 'warp' is the first version in the lesson (ballot, popcount, one atomic by the lowest kept lane, shuffle). 'atomic_requests' is the number of warp-wide atomic instructions of the kernel (Nsight Compute, l1tex__t_requests_pipe_lsu_mem_global_op_atom plus _red, first launch). Every variant's output was checked: the same count and the same set of values as the input. 'gbs' counts 4 bytes read per element and 4 bytes written per kept element.",
+   "series": [
+    {
+     "key": "elem",
+     "label": "One atomic per kept element in the source (naive.cu)",
+     "value": 0.2881,
+     "min": 0.288,
+     "max": 0.2893,
+     "reliable": true,
+     "gbs": 349.0,
+     "atomic_requests": 524288
+    },
+    {
+     "key": "warp",
+     "label": "One atomic per warp, written by hand",
+     "value": 0.2904,
+     "min": 0.2897,
+     "max": 0.3081,
+     "reliable": true,
+     "gbs": 347.0,
+     "atomic_requests": 524288
+    },
+    {
+     "key": "block",
+     "label": "One atomic per block (the reference)",
+     "value": 0.1637,
+     "min": 0.163,
+     "max": 0.1644,
+     "reliable": true,
+     "gbs": 615.0,
+     "atomic_requests": 65536
+    }
+   ],
+   "n": 16777216,
+   "kept": 8388608,
+   "blocks": 65536,
+   "warps": 524288
+  },
+  "order": {
+   "what": "How the output of each variant is ordered compared with the input",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2c/filter19.cu",
+   "method": "The input holds index + 1 in every kept position, so each output value says where it came from. The program walked the output and counted adjacent pairs that go backwards in the input. 'within_warp' and 'within_block' count such pairs whose two values come from the same warp or the same block. Counts are from one run (5 runs gave the counts in 'runs'; they vary slightly because the order in which blocks reach the atomic varies).",
+   "pairs": 8388607,
+   "blocks": 65536,
+   "series": [
+    {
+     "key": "elem",
+     "backwards": 258310,
+     "within_warp": 0,
+     "within_block": 11,
+     "backwards_min": 257876,
+     "backwards_max": 258776
+    },
+    {
+     "key": "warp",
+     "backwards": 258254,
+     "within_warp": 0,
+     "within_block": 8,
+     "backwards_min": 257705,
+     "backwards_max": 258785
+    },
+    {
+     "key": "block",
+     "backwards": 32160,
+     "within_warp": 0,
+     "within_block": 0,
+     "backwards_min": 32141,
+     "backwards_max": 32244
+    }
+   ]
+  },
+  "checks": {
+   "what": "Wrong solutions run through `python3 pz.py check --file`: how many of the puzzle's tests each passes and what the sanitizers say",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2c/mistakes/ and pz.py check",
+   "method": "Each file in learning/measure/v2c/mistakes/ is a copy of the reference solution with one likely mistake. It was checked with the puzzle's own tests and sanitizers (nvcc -O2 -lineinfo). The check ran once per file; the verdicts of a race can change between runs.",
+   "rows": [
+    {
+     "key": "early_return",
+     "label": "Threads past the end return before the ballot",
+     "file": "learning/measure/v2c/mistakes/p19_early_return.cu",
+     "tests_passed": 5,
+     "tests_total": 5,
+     "tests": [
+      {
+       "name": "size = 10 (a single partial warp)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 1000 (4 blocks, last one partial)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 5000 (20 blocks)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 1 << 20",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 1 << 24 (16M floats, benchmark)",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses __ballot_sync"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 100,
+     "first_report": "",
+     "perf": [
+      {
+       "name": "16M floats",
+       "ms": 0.1669,
+       "reference_ms": 0.1655,
+       "tier": "gold"
+      }
+     ]
+    },
+    {
+     "key": "rank_inclusive",
+     "label": "The rank counts the thread itself",
+     "file": "learning/measure/v2c/mistakes/p19_rank_inclusive.cu",
+     "tests_passed": 0,
+     "tests_total": 5,
+     "tests": [
+      {
+       "name": "size = 10 (a single partial warp)",
+       "pass": false,
+       "message": "out (sorted): 1 of 4 values are wrong (max error 0.526474). First: out (sorted)[0] expected 0.526474 but got -2.87352e-16 (the harness's fill pattern for uninitialized memory: never written?)"
+      },
+      {
+       "name": "size = 1000 (4 blocks, last one partial)",
+       "pass": false,
+       "message": "out (sorted): 413 of 521 values are wrong (max error 0.0118712). First: out (sorted)[0] expected 0.000735641 but got -2.87352e-16 (the harness's fill pattern for uninitialized memory: never written?)"
+      },
+      {
+       "name": "size = 5000 (20 blocks)",
+       "pass": false,
+       "message": "out (sorted): 8 of 2550 values are wrong (max error 0.00097239). First: out (sorted)[0] expected 0.00097239 but got -2.87352e-16 (the harness's fill pattern for uninitialized memory: never written?)"
+      },
+      {
+       "name": "size = 1 << 20",
+       "pass": false,
+       "message": "out (sorted): 6622 of 523951 values are wrong (max error 1.66893e-05). First: out (sorted)[0] expected 8.34465e-07 but got -2.87352e-16 (the harness's fill pattern for uninitialized memory: never written?)"
+      },
+      {
+       "name": "size = 1 << 24 (16M floats, benchmark)",
+       "pass": false,
+       "message": "out (sorted): 2698057 of 8387138 values are wrong (max error 2.02656e-06). First: out (sorted)[0] expected 1.19209e-07 but got -2.87352e-16 (the harness's fill pattern for uninitialized memory: never written?)"
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses __ballot_sync"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 0,
+     "first_report": ""
+    },
+    {
+     "key": "no_barrier",
+     "label": "No barrier between the warp counts and their use",
+     "file": "learning/measure/v2c/mistakes/p19_no_barrier.cu",
+     "tests_passed": 2,
+     "tests_total": 5,
+     "tests": [
+      {
+       "name": "size = 10 (a single partial warp)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 1000 (4 blocks, last one partial)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 5000 (20 blocks)",
+       "pass": false,
+       "message": "count: *count is 2679 but there are 2550 elements > 0"
+      },
+      {
+       "name": "size = 1 << 20",
+       "pass": false,
+       "message": "count: *count is 471735 but there are 523951 elements > 0"
+      },
+      {
+       "name": "size = 1 << 24 (16M floats, benchmark)",
+       "pass": false,
+       "message": "runtime: CUDA error after kernel launch: cudaErrorIllegalAddress (an illegal memory access was encountered). Hint: some thread read or wrote memory outside of an allocation. Check your bounds guards (compute-sanitizer below will usually tell you the exact line and thread)."
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses __ballot_sync"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "8 shared-memory hazard(s): 706 error(s), 0 warning(s)",
+      "synccheck": "clean"
+     },
+     "score": 25,
+     "first_report": "Error: Potential RAW hazard detected at __shared__ 0x4 in block (0,0,0) :"
+    },
+    {
+     "key": "no_warp_offset",
+     "label": "The warp offset is missing from the slot",
+     "file": "learning/measure/v2c/mistakes/p19_no_warp_offset.cu",
+     "tests_passed": 1,
+     "tests_total": 5,
+     "tests": [
+      {
+       "name": "size = 10 (a single partial warp)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 1000 (4 blocks, last one partial)",
+       "pass": false,
+       "message": "out (sorted): 521 of 521 values are wrong (max error 0.858051). First: out (sorted)[0] expected 0.000735641 but got -2.87352e-16 (the harness's fill pattern for uninitialized memory: never written?)"
+      },
+      {
+       "name": "size = 5000 (20 blocks)",
+       "pass": false,
+       "message": "out (sorted): 2550 of 2550 values are wrong (max error 0.847182). First: out (sorted)[0] expected 0.00097239 but got -2.87352e-16 (the harness's fill pattern for uninitialized memory: never written?)"
+      },
+      {
+       "name": "size = 1 << 20",
+       "pass": false,
+       "message": "out (sorted): 523951 of 523951 values are wrong (max error 0.844964). First: out (sorted)[0] expected 8.34465e-07 but got -2.87352e-16 (the harness's fill pattern for uninitialized memory: never written?)"
+      },
+      {
+       "name": "size = 1 << 24 (16M floats, benchmark)",
+       "pass": false,
+       "message": "out (sorted): 8387138 of 8387138 values are wrong (max error 0.84375). First: out (sorted)[0] expected 1.19209e-07 but got -2.87352e-16 (the harness's fill pattern for uninitialized memory: never written?)"
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses __ballot_sync"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 10,
+     "first_report": ""
+    },
+    {
+     "key": "warp_level",
+     "label": "A correct solution with one atomic per warp, no shared memory",
+     "file": "learning/measure/v2c/mistakes/p19_warp_level.cu",
+     "tests_passed": 5,
+     "tests_total": 5,
+     "tests": [
+      {
+       "name": "size = 10 (a single partial warp)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 1000 (4 blocks, last one partial)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 5000 (20 blocks)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 1 << 20",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 1 << 24 (16M floats, benchmark)",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses __ballot_sync"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 85,
+     "first_report": "",
+     "perf": [
+      {
+       "name": "16M floats",
+       "ms": 0.3021,
+       "reference_ms": 0.1655,
+       "tier": "bronze"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

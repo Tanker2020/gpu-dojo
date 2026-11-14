@@ -1,0 +1,79 @@
+{
+  "title": "Reductions",
+  "number": 7,
+  "chapter": "Reductions and scans",
+  "summary": "One program per row: tl.sum turns a block of values into one number, and the lanes past the row must load 0.",
+  "concepts": [
+    "tl.sum",
+    "reduction along an axis",
+    "other=",
+    "identity of addition"
+  ],
+  "hints": [
+    "One program handles one row. cols = tl.arange(0, BLOCK_SIZE) numbers the lanes, and mask = cols < n_cols marks the lanes that hold a real column.",
+    "The masked lanes must add nothing. Pass other=0.0 to tl.load, so every masked lane gets 0, the identity of addition.",
+    "tl.sum(x, axis=0) turns the block into one number. Store it at out_ptr + row with the scalar mask row < n_rows, and round the row length up to a power of two with triton.next_power_of_2(n_cols)."
+  ],
+  "standard": 2,
+  "scoring": {
+    "tests": 50,
+    "memory": 20,
+    "perf": 30
+  },
+  "rules": [
+    {
+      "kind": "jit_kernel",
+      "names": [
+        "row_sum_kernel"
+      ],
+      "desc": "The kernel row_sum_kernel is a @triton.jit function"
+    },
+    {
+      "kind": "requires_calls",
+      "scope": "jit",
+      "calls": [
+        "tl.program_id",
+        "tl.arange",
+        "tl.load",
+        "tl.store",
+        "tl.sum"
+      ],
+      "desc": "The kernel uses tl.program_id, tl.arange, tl.load, tl.store and tl.sum"
+    },
+    {
+      "kind": "masked_memory",
+      "desc": "Every tl.load and tl.store in the kernel has a mask"
+    },
+    {
+      "kind": "load_other",
+      "desc": "Every masked tl.load passes other= (the value masked lanes get)"
+    },
+    {
+      "kind": "forbid_calls",
+      "scope": "host",
+      "calls": [
+        "torch.*",
+        "@tensor_methods",
+        "@escapes"
+      ],
+      "desc": "No torch operation computes the answer"
+    },
+    {
+      "kind": "host_tensor_math",
+      "tensors": [
+        "out",
+        "a"
+      ],
+      "desc": "The launch function does no arithmetic on the tensors"
+    },
+    {
+      "kind": "forbid_imports",
+      "allow": [
+        "triton",
+        "torch",
+        "math"
+      ],
+      "desc": "Only triton, torch and math are imported"
+    }
+  ]
+}

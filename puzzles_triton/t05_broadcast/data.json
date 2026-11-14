@@ -1,0 +1,147 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Software and GPU the Triton lessons were measured with",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/measure_triton.py",
+   "method": "Versions read from the Triton environment; the GPU and driver from nvidia-smi."
+  },
+  "shapes": {
+   "what": "Time of out[i, j] = a[i] + b[j] over a 4097 x 8191 matrix for several tile shapes, and of a 2D map that reads a full matrix of the same output size (flat)",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/bench.py broadcast",
+   "method": "The GPU is first kept busy for 0.3 s, because it idles at a low clock. Each sample times enough back-to-back launches to last at least 5 ms (CUDA events, torch.cuda.synchronize), and a value is the median of 15 samples. The benchmark is run 5 times, each in a fresh Python process; the stored value is the median of those 5, min and max show the spread. A value is marked not reliable if its median is more than 15 percent above its fastest round (interference only ever makes a round slower). Compile time is outside every timed region (the kernel is launched once before the warm-up), except in first_launch.",
+   "rows": 4097,
+   "cols": 8191,
+   "elements": 33558527,
+   "series": [
+    {
+     "key": "x8y8",
+     "label": "8 x 8 block",
+     "value": 0.3374,
+     "min": 0.3368,
+     "max": 0.3392,
+     "reliable": true
+    },
+    {
+     "key": "x16y4",
+     "label": "16 x 4 block",
+     "value": 0.3362,
+     "min": 0.3359,
+     "max": 0.3379,
+     "reliable": true
+    },
+    {
+     "key": "x16y8",
+     "label": "16 x 8 block",
+     "value": 0.271,
+     "min": 0.2694,
+     "max": 0.2726,
+     "reliable": true
+    },
+    {
+     "key": "x32y4",
+     "label": "32 x 4 block",
+     "value": 0.2713,
+     "min": 0.2696,
+     "max": 0.2727,
+     "reliable": true
+    },
+    {
+     "key": "x32y8",
+     "label": "32 x 8 block",
+     "value": 0.2419,
+     "min": 0.2388,
+     "max": 0.2452,
+     "reliable": true
+    },
+    {
+     "key": "x64y4",
+     "label": "64 x 4 block",
+     "value": 0.2428,
+     "min": 0.2375,
+     "max": 0.2451,
+     "reliable": true
+    },
+    {
+     "key": "x64y8",
+     "label": "64 x 8 block",
+     "value": 0.2439,
+     "min": 0.2416,
+     "max": 0.2456,
+     "reliable": true
+    },
+    {
+     "key": "x128y4",
+     "label": "128 x 4 block",
+     "value": 0.2416,
+     "min": 0.2406,
+     "max": 0.2431,
+     "reliable": true
+    },
+    {
+     "key": "flat",
+     "label": "2D map, reads a whole matrix",
+     "value": 0.4723,
+     "min": 0.4702,
+     "max": 0.4746,
+     "reliable": true
+    }
+   ]
+  },
+  "checks": {
+   "what": "Wrong solutions run through python3 pz.py check --track triton --file; the lessons quote these messages",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/mistakes/t05_broadcast",
+   "runs": {
+    "missing_row_block": {
+     "message": "out: 992 of 1000 values are wrong (max error 3.39615e+38). First: out[8][0] expected 16 but got 3.39615e+38 (the harness's fill pattern for uninitialized memory: never written?)",
+     "verdict": "Wrong Answer",
+     "score": 15,
+     "tier": "",
+     "perf": "",
+     "output": "Checking t05_broadcast ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel broadcast_add_kernel is a @triton.jit function\n  \u2714 rule: The kernel uses tl.program_id, tl.arange, tl.load and tl.store\n  \u2714 rule: Every tl.load and tl.store in the kernel has a mask\n  \u2714 rule: No torch operation computes the answer\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  PASS 1 x 1000 (one row)  (10 pts)\n  FAIL 1000 x 1 (one column)  (10 pts)\n       out: 992 of 1000 values are wrong (max error 3.39615e+38). First: out[8][0] expected 16 but got 3.39615e+38 (the harness's fill pattern for uninitialized memory: never written?)\n  PASS 5 x 7  (20 pts)\n  FAIL 129 x 257  (20 pts)\n       out: 31097 of 33153 values are wrong (max error 3.39615e+38). First: out[8][0] expected 10 but got 3.39615e+38 (the harness's fill pattern for uninitialized memory: never written?)\n  FAIL 1024 x 1024  (20 pts)\n       out: 1040384 of 1048576 values are wrong (max error 3.39615e+38). First: out[8][0] expected 10 but got 3.39615e+38 (the harness's fill pattern for uninitialized memory: never written?)\n  FAIL 4097 x 8191 (also timed)  (20 pts)\n       out: 33492999 of 33558527 values are wrong (max error 3.39615e+38). First: out[8][0] expected 8 but got 3.39615e+38 (the harness's fill pattern for uninitialized memory: never written?)\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n\nVerdict: Wrong Answer\n\nScore 15/100  tests 15.0/50  memory 0/20  perf 0.0/30\nNot solved yet."
+    },
+    "row_mask_less_equal": {
+     "message": "out bounds: Out-of-bounds write! About 1000 element(s) after the end of output `out` were overwritten, starting 0 element(s) past the last valid index. On a real program this silently corrupts other data. A mask on tl.store (and tl.load) keeps a program inside the array.",
+     "verdict": "Memory Error",
+     "score": 15,
+     "tier": "",
+     "perf": "",
+     "output": "ery tl.load and tl.store in the kernel has a mask\n  \u2714 rule: No torch operation computes the answer\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  FAIL 1 x 1000 (one row)  (10 pts)\n       out bounds: Out-of-bounds write! About 1000 element(s) after the end of output `out` were overwritten, starting 0 element(s) past the last valid index. On a real program this silently corrupts other data. A mask on tl.store (and tl.load) keeps a program inside the array.\n  PASS 1000 x 1 (one column)  (10 pts)\n  FAIL 5 x 7  (20 pts)\n       out bounds: Out-of-bounds write! About 7 element(s) after the end of output `out` were overwritten, starting 0 element(s) past the last valid index. On a real program this silently corrupts other data. A mask on tl.store (and tl.load) keeps a program inside the array.\n  FAIL 129 x 257  (20 pts)\n       out bounds: Out-of-bounds write! About 257 element(s) after the end of output `out` were overwritten, starting 0 element(s) past the last valid index. On a real program this silently corrupts other data. A mask on tl.store (and tl.load) keeps a program inside the array.\n  PASS 1024 x 1024  (20 pts)\n  FAIL 4097 x 8191 (also timed)  (20 pts)\n       out bounds: Out-of-bounds write! About 8191 element(s) after the end of output `out` were overwritten, starting 0 element(s) past the last valid index. On a real program this silently corrupts other data. A mask on tl.store (and tl.load) keeps a program inside the array.\n  Memory check (partial): 4 guard zone(s) damaged\n       1 x 1000 (one row): Out-of-bounds write! About 1000 element(s) after the end of output `out` were overwritten, starting 0 element(s) past the last valid index. On a real program this silently corrupts other data. A mask on tl.store (and tl.load) keeps a program inside the array.\n       5 x 7: Out-of-bounds write! About 7 element(s) after the end of output `out` were overwritten, starting 0 element(s) past the last valid index. On a real program this silently corrupts other data. A mask on tl.store (and tl.load) keeps a program inside the array.\n       129 x 257: Out-of-bounds write! About 257 element(s) after the end of output `out` were overwritten, starting 0 element(s) past the last valid index. On a real program this silently corrupts other data. A mask on tl.store (and tl.load) keeps a program inside the array.\n       4097 x 8191 (also timed): Out-of-bounds write! About 8191 element(s) after the end of output `out` were overwritten, starting 0 element(s) past the last valid index. On a real program this silently corrupts other data. A mask on tl.store (and tl.load) keeps a program inside the array.\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n\nVerdict: Memory Error\n\nScore 15/100  tests 15.0/50  memory 0/20  perf 0.0/30\nNot solved yet."
+    },
+    "swapped_vectors": {
+     "message": "out: 999 of 1000 values are wrong (max error inf). First: out[1] expected 15 but got nan",
+     "verdict": "Wrong Answer",
+     "score": 0,
+     "tier": "",
+     "perf": "",
+     "output": "Checking t05_broadcast ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel broadcast_add_kernel is a @triton.jit function\n  \u2714 rule: The kernel uses tl.program_id, tl.arange, tl.load and tl.store\n  \u2714 rule: Every tl.load and tl.store in the kernel has a mask\n  \u2714 rule: No torch operation computes the answer\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  FAIL 1 x 1000 (one row)  (10 pts)\n       out: 999 of 1000 values are wrong (max error inf). First: out[1] expected 15 but got nan\n  FAIL 1000 x 1 (one column)  (10 pts)\n       out: 999 of 1000 values are wrong (max error inf). First: out[1][0] expected 12 but got nan\n  FAIL 5 x 7  (20 pts)\n       out: 28 of 35 values are wrong (max error inf). First: out[0][1] expected 18 but got 12\n  FAIL 129 x 257  (20 pts)\n       out: 31860 of 33153 values are wrong (max error inf). First: out[0][1] expected 7 but got 13\n  FAIL 1024 x 1024  (20 pts)\n       out: 979394 of 1048576 values are wrong (max error 18). First: out[0][2] expected 12 but got 10\n  FAIL 4097 x 8191 (also timed)  (20 pts)\n       out: 32429442 of 33558527 values are wrong (max error inf). First: out[0][1] expected 6 but got 8\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n\nVerdict: Wrong Answer\n\nScore 0/100  tests 0.0/50  memory 0/20  perf 0.0/30\nNot solved yet."
+    }
+   }
+  }
+ }
+}

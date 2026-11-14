@@ -1,0 +1,586 @@
+{
+ "id": 99,
+ "slug": "moe-dispatch",
+ "title": "MoE Token Dispatch",
+ "difficulty": "Hard",
+ "tags": [
+  "moe",
+  "sorting",
+  "histogram",
+  "scan",
+  "gather-scatter",
+  "multi-kernel",
+  "llm"
+ ],
+ "learn": [
+  "p13_prefix_sum_blocks",
+  "p19_filter"
+ ],
+ "similar": [
+  "moe-topk-gating",
+  "radix-sort",
+  "stream-compaction",
+  "histogram"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "This is a stable counting sort with E buckets: offsets[e] is the exclusive prefix sum of the per-expert token counts, and the slot of token i is offsets[expert[i]] plus the number of EARLIER tokens with the same expert. The 'stable' part is the whole difficulty: a global atomicAdd cursor per expert gives every token a unique slot, but the order inside an expert is whatever the scheduler decided, and the tests compare it exactly.",
+  "Make the rank deterministic by splitting the tokens into chunks. Count the tokens per expert in every chunk (a histogram per chunk), scan the counts per expert across the chunks (how many tokens of expert e come from earlier chunks) and across experts (the offsets), then place every token at offsets[e] + (earlier chunks) + (its rank inside its chunk). Only the rank inside a chunk is left to compute, and a chunk can be as small as one warp.",
+  "Inside a warp the rank among earlier lanes with the same expert is a classic warp trick: __match_any_sync(mask, e) returns the set of lanes holding the same value, and popc(set & lanes_below_me) is the rank. The lowest lane of each group can add the group size to a shared-memory counter for that expert, with no atomics at all, so even 'every token goes to one expert' costs nothing extra.",
+  "The grouped copy of the rows (T x H floats) is where the bytes are: 2 * T * H * 4. Let a warp copy the rows of its 32 tokens together with float4 loads and stores when H is a multiple of 4. Edge cases that the tests contain: experts with no tokens (equal consecutive offsets), E = 1, one expert receiving everything, T not a multiple of anything, and E = 1024 (a per-warp table of E counters is 4 KB)."
+ ],
+ "params": [
+  {
+   "name": "x",
+   "type": "float",
+   "role": "in",
+   "size": "T*H",
+   "shape": [
+    "T",
+    "H"
+   ],
+   "gen": {
+    "kind": "normal",
+    "mean": 0,
+    "std": 1
+   }
+  },
+  {
+   "name": "expert",
+   "type": "int",
+   "role": "in",
+   "size": "T",
+   "gen": {
+    "kind": "randint",
+    "lo": 0,
+    "hi": 7
+   }
+  },
+  {
+   "name": "y",
+   "type": "float",
+   "role": "out",
+   "size": "T*H",
+   "shape": [
+    "T",
+    "H"
+   ]
+  },
+  {
+   "name": "src",
+   "type": "int",
+   "role": "out",
+   "size": "T"
+  },
+  {
+   "name": "offsets",
+   "type": "int",
+   "role": "out",
+   "size": "E+1"
+  },
+  {
+   "name": "T",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "H",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "E",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "exact"
+ },
+ "tests": [
+  {
+   "name": "Example 1 (T = 5, H = 2, E = 3: expert 2 gets tokens 0 and 2 in this order)",
+   "example": true,
+   "scalars": {
+    "T": 5,
+    "H": 2,
+    "E": 3
+   },
+   "data": {
+    "x": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10
+    ],
+    "expert": [
+     2,
+     0,
+     2,
+     1,
+     0
+    ]
+   },
+   "expect": {
+    "y": [
+     3,
+     4,
+     9,
+     10,
+     7,
+     8,
+     1,
+     2,
+     5,
+     6
+    ],
+    "src": [
+     1,
+     4,
+     3,
+     0,
+     2
+    ],
+    "offsets": [
+     0,
+     2,
+     3,
+     5
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (T = 4, H = 1, E = 4: every token goes to expert 3, experts 0 to 2 are empty)",
+   "example": true,
+   "scalars": {
+    "T": 4,
+    "H": 1,
+    "E": 4
+   },
+   "data": {
+    "x": [
+     10,
+     20,
+     30,
+     40
+    ],
+    "expert": [
+     3,
+     3,
+     3,
+     3
+    ]
+   },
+   "expect": {
+    "y": [
+     10,
+     20,
+     30,
+     40
+    ],
+    "src": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "offsets": [
+     0,
+     0,
+     0,
+     0,
+     4
+    ]
+   }
+  },
+  {
+   "name": "T = 1, H = 1, E = 1",
+   "scalars": {
+    "T": 1,
+    "H": 1,
+    "E": 1
+   },
+   "gen": {
+    "expert": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 0
+    }
+   }
+  },
+  {
+   "name": "T = 1,000, H = 3, E = 1 (a single expert: the identity permutation)",
+   "scalars": {
+    "T": 1000,
+    "H": 3,
+    "E": 1
+   },
+   "gen": {
+    "expert": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 0
+    }
+   }
+  },
+  {
+   "name": "T = 1,000, H = 5, E = 7, uniform",
+   "scalars": {
+    "T": 1000,
+    "H": 5,
+    "E": 7
+   },
+   "gen": {
+    "expert": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 6
+    }
+   }
+  },
+  {
+   "name": "T = 2,049, H = 7, E = 100 (T and E are not multiples of anything)",
+   "scalars": {
+    "T": 2049,
+    "H": 7,
+    "E": 100
+   },
+   "gen": {
+    "expert": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 99
+    }
+   }
+  },
+  {
+   "name": "T = 5,000, H = 4, E = 64, every token to the last expert (63)",
+   "scalars": {
+    "T": 5000,
+    "H": 4,
+    "E": 64
+   },
+   "gen": {
+    "expert": {
+     "kind": "const",
+     "value": 63
+    }
+   }
+  },
+  {
+   "name": "T = 3,000, H = 6, E = 64, only experts 3, 17 and 63 get tokens (61 empty experts)",
+   "scalars": {
+    "T": 3000,
+    "H": 6,
+    "E": 64
+   },
+   "gen": {
+    "expert": {
+     "kind": "choice",
+     "values": [
+      3,
+      17,
+      17,
+      63
+     ]
+    }
+   }
+  },
+  {
+   "name": "T = 4,000, H = 2, E = 300, skewed: expert 0 gets about 70% of the tokens",
+   "scalars": {
+    "T": 4000,
+    "H": 2,
+    "E": 300
+   },
+   "gen": {
+    "expert": {
+     "kind": "choice",
+     "values": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      150,
+      299,
+      299,
+      7,
+      7
+     ]
+    }
+   }
+  },
+  {
+   "name": "T = 3,000, H = 3, E = 50, tokens already sorted by expert",
+   "scalars": {
+    "T": 3000,
+    "H": 3,
+    "E": 50
+   },
+   "gen": {
+    "expert": {
+     "kind": "arange",
+     "start": 0,
+     "step": 0.0163
+    }
+   }
+  },
+  {
+   "name": "T = 3,000, H = 3, E = 50, tokens sorted by descending expert",
+   "scalars": {
+    "T": 3000,
+    "H": 3,
+    "E": 50
+   },
+   "gen": {
+    "expert": {
+     "kind": "arange",
+     "start": 49.3,
+     "step": -0.0163
+    }
+   }
+  },
+  {
+   "name": "T = 5,000, H = 2, E = 1,024 (the largest E; most experts get 4 or 5 tokens)",
+   "scalars": {
+    "T": 5000,
+    "H": 2,
+    "E": 1024
+   },
+   "gen": {
+    "expert": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 1023
+    }
+   }
+  },
+  {
+   "name": "T = 2,000, H = 1, E = 1,024, only 3 experts used",
+   "scalars": {
+    "T": 2000,
+    "H": 1,
+    "E": 1024
+   },
+   "gen": {
+    "expert": {
+     "kind": "choice",
+     "values": [
+      0,
+      1023,
+      512
+     ]
+    }
+   }
+  },
+  {
+   "name": "T = 511, H = 4, E = 8 (one token short of a 512-token chunk)",
+   "scalars": {
+    "T": 511,
+    "H": 4,
+    "E": 8
+   },
+   "gen": {
+    "expert": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 7
+    }
+   }
+  },
+  {
+   "name": "T = 512, H = 4, E = 8",
+   "scalars": {
+    "T": 512,
+    "H": 4,
+    "E": 8
+   },
+   "gen": {
+    "expert": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 7
+    }
+   }
+  },
+  {
+   "name": "T = 513, H = 4, E = 8 (one token in a second chunk)",
+   "scalars": {
+    "T": 513,
+    "H": 4,
+    "E": 8
+   },
+   "gen": {
+    "expert": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 7
+    }
+   }
+  },
+  {
+   "name": "T = 1,537, H = 33, E = 5 (H not a multiple of 4: scalar copy path)",
+   "scalars": {
+    "T": 1537,
+    "H": 33,
+    "E": 5
+   },
+   "gen": {
+    "expert": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 4
+    }
+   }
+  },
+  {
+   "name": "T = 700, H = 130, E = 12",
+   "scalars": {
+    "T": 700,
+    "H": 130,
+    "E": 12
+   },
+   "gen": {
+    "expert": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 11
+    }
+   }
+  },
+  {
+   "name": "T = 600, H = 1,024, E = 9",
+   "scalars": {
+    "T": 600,
+    "H": 1024,
+    "E": 9
+   },
+   "gen": {
+    "expert": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 8
+    }
+   }
+  },
+  {
+   "name": "T = 300,000, H = 16, E = 64",
+   "scalars": {
+    "T": 300000,
+    "H": 16,
+    "E": 64
+   },
+   "gen": {
+    "expert": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 63
+    }
+   },
+   "heavy": true
+  },
+  {
+   "name": "T = 1,000,000, H = 64, E = 64, uniform",
+   "scalars": {
+    "T": 1000000,
+    "H": 64,
+    "E": 64
+   },
+   "gen": {
+    "expert": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 63
+    }
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "8*T*H + 12*T"
+   }
+  },
+  {
+   "name": "T = 2,000,000, H = 32, E = 8, skewed (about half the tokens go to expert 0)",
+   "scalars": {
+    "T": 2000000,
+    "H": 32,
+    "E": 8
+   },
+   "gen": {
+    "expert": {
+     "kind": "choice",
+     "values": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      3
+     ]
+    }
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "8*T*H + 12*T"
+   }
+  },
+  {
+   "name": "T = 500,000, H = 128, E = 1,024, uniform",
+   "scalars": {
+    "T": 500000,
+    "H": 128,
+    "E": 1024
+   },
+   "gen": {
+    "expert": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 1023
+    }
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "8*T*H + 12*T"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck",
+  "racecheck"
+ ],
+ "timeout_s": 90,
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "none", "reason": "CUDA only: the stable per-expert rank is built with __match_any_sync/__popc per warp.", "note": "CUDA only: stable warp-level ranking with __match_any_sync and __popc; Triton has no warp vote/match primitive."}
+ }
+}

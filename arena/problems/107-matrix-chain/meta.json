@@ -1,0 +1,120 @@
+{
+ "id": 107,
+ "slug": "matrix-chain",
+ "title": "Matrix Chain Multiplication",
+ "difficulty": "Hard",
+ "kind": "program",
+ "host_memory": "pageable",
+ "tags": [
+  "matmul",
+  "dynamic-programming",
+  "memory-management",
+  "host-device"
+ ],
+ "learn": [
+  "p16_matmul_tiled",
+  "p15_matmul_naive"
+ ],
+ "similar": [
+  "many-small-gemms",
+  "gemm",
+  "out-of-core-sort"
+ ],
+ "perf": true,
+ "hints": [
+  "Matrix multiplication is associative, so (A1 A2) A3 and A1 (A2 A3) give the same result up to rounding, but they can cost wildly different numbers of multiply-adds. Multiplying p x q by q x r costs p*q*r. Find the cheapest parenthesization with the classic O(k^3) dynamic program over chain intervals, on the host.",
+  "The dynamic program gives a binary tree. Evaluate it recursively on the device: upload a leaf matrix only when you need it, and cudaFree both operands the moment their product exists. The input is bigger than the 64 MB budget, so you cannot upload everything first.",
+  "At a node you must hold the first child's result while computing the second child. Evaluating the child with the larger footprint first keeps the peak lower; you can compute the peak need of every subtree with another small DP.",
+  "For the GEMM kernel, a 32 x 32 shared-memory tile is correct and decent; a 64 x 64 block tile with 4 x 4 register tiles per thread does more work per shared-memory load. Guard every load and store for dimensions that are not multiples of the tile."
+ ],
+ "limits": {
+  "allocations": "4*k + 8",
+  "device_bytes_peak": "64*MB",
+  "h2d_bytes": "1.01*input_bytes + 1*MB",
+  "d2h_bytes": "1.01*out_bytes + 1*MB"
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "scalars": {
+    "k": 2
+   },
+   "data": {
+    "h_dims": [
+     2,
+     3,
+     2
+    ],
+    "h_mats": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     1,
+     0,
+     0,
+     1,
+     1,
+     1
+    ]
+   },
+   "expect": {
+    "h_out": [
+     4,
+     5,
+     10,
+     11
+    ]
+   }
+  },
+  {
+   "name": "Example 2",
+   "example": true,
+   "scalars": {
+    "k": 3
+   },
+   "data": {
+    "h_dims": [
+     1,
+     2,
+     1,
+     2
+    ],
+    "h_mats": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ]
+   },
+   "expect": {
+    "h_out": [
+     55,
+     66
+    ]
+   }
+  },
+  {
+   "name": "k = 1 (nothing to multiply)"
+  },
+  {
+   "name": "k = 5, ragged dims"
+  },
+  {
+   "name": "k = 12, dims 1..100"
+  },
+  {
+   "name": "k = 16, thin-fat alternation"
+  },
+  {
+   "name": "k = 20, 94 MB of matrices (bigger than the device budget)",
+   "heavy": true
+  }
+ ],
+ "timeout_s": 90
+}

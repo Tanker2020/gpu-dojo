@@ -1,0 +1,319 @@
+{
+ "schema": 1,
+ "measurements": {
+  "race": {
+   "what": "Share of the output values that are wrong, when the in-block scan of 256 numbers runs in 16384 blocks of 256 threads (4194304 numbers), compared with a scan on the CPU",
+   "unit": "% of values wrong",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2b/scan_race.cu",
+   "method": "Random whole numbers 0 to 9. For each version the kernel ran 10 times in each of 3 program runs (30 values); the value is the median share, min and max are the extremes. The same kernel with ONE block of 256 threads, as the puzzle's own tests use, was run 200 times per program run; 'single_block_runs_wrong' is how many of those 600 runs had any wrong value. The racy versions are compiled as separate kernels (nvcc -O2 -lineinfo, the flags the checker uses). The spread of a racy version between runs is large and is not a sign of a bad measurement.",
+   "series": [
+    {
+     "key": "correct",
+     "label": "Read, barrier, write, barrier (the reference)",
+     "value": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "reliable": true,
+     "single_block_runs_wrong": 0,
+     "single_block_runs": 600
+    },
+    {
+     "key": "single_barrier",
+     "label": "One barrier at the end of the round",
+     "value": 24.63,
+     "min": 14.6,
+     "max": 24.9,
+     "reliable": true,
+     "single_block_runs_wrong": 0,
+     "single_block_runs": 600
+    },
+    {
+     "key": "in_place",
+     "label": "In place, one barrier at the end of the round",
+     "value": 45.81,
+     "min": 30.19,
+     "max": 46.18,
+     "reliable": true,
+     "single_block_runs_wrong": 0,
+     "single_block_runs": 600
+    },
+    {
+     "key": "no_trailing_barrier",
+     "label": "Read, barrier, write, no barrier after",
+     "value": 98.7,
+     "min": 98.7,
+     "max": 98.7,
+     "reliable": true,
+     "single_block_runs_wrong": 600,
+     "single_block_runs": 600
+    },
+    {
+     "key": "barrier_in_if",
+     "label": "Both barriers inside the if",
+     "value": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "reliable": true,
+     "single_block_runs_wrong": 0,
+     "single_block_runs": 600
+    }
+   ],
+   "blocks": 16384
+  },
+  "counts": {
+   "what": "Additions and barriers of the scan of 256 numbers, counted from the algorithm",
+   "computed": true,
+   "source": "computed from the loop in the reference solution (not measured)",
+   "hillis_steele_additions": 1793,
+   "hillis_steele_rounds": 8,
+   "hillis_steele_barriers": 17,
+   "sequential_additions": 255
+  },
+  "checks": {
+   "what": "Wrong solutions run through `python3 pz.py check --file`: how many of the puzzle's tests each passes and what the sanitizers say",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2b/mistakes/ and pz.py check",
+   "method": "Each file in learning/measure/v2b/mistakes/ is a copy of a likely mistake. It was checked with the puzzle's own tests and sanitizers (nvcc -O2 -lineinfo). The check ran once per file; the verdicts of a race can change between runs.",
+   "rows": [
+    {
+     "key": "single_barrier",
+     "label": "No barrier between the read and the write",
+     "file": "learning/measure/v2b/mistakes/p12_single_barrier.cu",
+     "tests_passed": 3,
+     "tests_total": 3,
+     "tests": [
+      {
+       "name": "size = 8, TPB = 256",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 100, TPB = 256 (not a power of two)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 256, TPB = 256 (full block)",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "calls __syncthreads()"
+      },
+      {
+       "ok": true,
+       "rule": "does not use atomics"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "8 shared-memory hazard(s): 865 error(s), 0 warning(s)",
+      "synccheck": "clean"
+     },
+     "score": 70,
+     "first_report": "Error: Potential WAR hazard detected at __shared__ 0x378 in block (0,0,0) :"
+    },
+    {
+     "key": "in_place",
+     "label": "In place: x[t] += x[t - offset]",
+     "file": "learning/measure/v2b/mistakes/p12_in_place.cu",
+     "tests_passed": 3,
+     "tests_total": 3,
+     "tests": [
+      {
+       "name": "size = 8, TPB = 256",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 100, TPB = 256 (not a power of two)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 256, TPB = 256 (full block)",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "calls __syncthreads()"
+      },
+      {
+       "ok": true,
+       "rule": "does not use atomics"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "8 shared-memory hazard(s): 5065 error(s), 12012 warning(s)",
+      "synccheck": "clean"
+     },
+     "score": 70,
+     "first_report": "Warning: (Warp Level Programming) Potential WAR hazard detected at __shared__ 0x4 in block (0,0,0) :"
+    },
+    {
+     "key": "no_trailing_barrier",
+     "label": "No barrier after the write",
+     "file": "learning/measure/v2b/mistakes/p12_no_trailing_barrier.cu",
+     "tests_passed": 0,
+     "tests_total": 3,
+     "tests": [
+      {
+       "name": "size = 8, TPB = 256",
+       "pass": false,
+       "message": "out: 4 of 8 values are wrong (max error 13). First: out[3] expected 20 but got 15"
+      },
+      {
+       "name": "size = 100, TPB = 256 (not a power of two)",
+       "pass": false,
+       "message": "out: 97 of 100 values are wrong (max error 328). First: out[3] expected 23 but got 17"
+      },
+      {
+       "name": "size = 256, TPB = 256 (full block)",
+       "pass": false,
+       "message": "out: 253 of 256 values are wrong (max error 891). First: out[3] expected 21 but got 20"
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "calls __syncthreads()"
+      },
+      {
+       "ok": true,
+       "rule": "does not use atomics"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "8 shared-memory hazard(s): 7389 error(s), 9228 warning(s)",
+      "synccheck": "clean"
+     },
+     "score": 0,
+     "first_report": "Warning: (Warp Level Programming) Potential WAR hazard detected at __shared__ 0x200 in block (0,0,0) :"
+    },
+    {
+     "key": "barrier_in_if",
+     "label": "The barriers are inside the if",
+     "file": "learning/measure/v2b/mistakes/p12_barrier_in_if.cu",
+     "tests_passed": 3,
+     "tests_total": 3,
+     "tests": [
+      {
+       "name": "size = 8, TPB = 256",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 100, TPB = 256 (not a power of two)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 256, TPB = 256 (full block)",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "calls __syncthreads()"
+      },
+      {
+       "ok": true,
+       "rule": "does not use atomics"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 100,
+     "first_report": ""
+    },
+    {
+     "key": "no_padding",
+     "label": "Threads without data store nothing",
+     "file": "learning/measure/v2b/mistakes/p12_no_padding.cu",
+     "tests_passed": 3,
+     "tests_total": 3,
+     "tests": [
+      {
+       "name": "size = 8, TPB = 256",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 100, TPB = 256 (not a power of two)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 256, TPB = 256 (full block)",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "calls __syncthreads()"
+      },
+      {
+       "ok": true,
+       "rule": "does not use atomics"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 100,
+     "first_report": ""
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,353 @@
+{
+ "schema": 1,
+ "measurements": {
+  "reduce": {
+   "what": "Clock cycles one block needs from the start of the kernel body to the end, to add 256 products",
+   "unit": "cycles",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2b/reduce.cu",
+   "method": "Thread 0 reads clock64() at the start and at the end of the kernel body, and the program takes the median of 200 launches. 'Tree' is the reference solution's body (256 threads, 9 barriers). 'One thread' is one thread that loads a[i] and b[i] and adds the 256 products one after the other. Both use the same 256 numbers and give the same result. The run is repeated 5 times; the value is the median of those 5 medians. Compiled with nvcc -O3.",
+   "series": [
+    {
+     "key": "tree",
+     "label": "Tree: 256 threads and 9 barriers",
+     "value": 1324,
+     "min": 1323,
+     "max": 1324,
+     "reliable": true
+    },
+    {
+     "key": "serial",
+     "label": "One thread adding 256 products in a row",
+     "value": 6926,
+     "min": 6926,
+     "max": 6927,
+     "reliable": true
+    }
+   ],
+   "size": 256,
+   "barriers": 9
+  },
+  "launch": {
+   "what": "Time of one whole launch (the kernel and its launch), 256 numbers",
+   "unit": "\u00b5s",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2b/reduce.cu",
+   "method": "The GPU is first woken with a busy kernel of about one second. Each value is the median of 15 samples, each sample the time of several back-to-back launches measured with CUDA events. The program is run 5 times; the value is the median of those 5, min and max show the spread. A value is marked not reliable if its 5 results differ by more than 15 percent. Compiled with nvcc -O3. 1000 launches per sample.",
+   "series": [
+    {
+     "key": "tree",
+     "label": "Tree: 256 threads",
+     "value": 1.46,
+     "min": 1.45,
+     "max": 1.53,
+     "reliable": true
+    },
+    {
+     "key": "serial",
+     "label": "One thread",
+     "value": 3.54,
+     "min": 3.45,
+     "max": 3.63,
+     "reliable": true
+    }
+   ]
+  },
+  "checks": {
+   "what": "Wrong solutions run through `python3 pz.py check --file`: how many of the puzzle's tests each passes and what the sanitizers say",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2b/mistakes/ and pz.py check",
+   "method": "Each file in learning/measure/v2b/mistakes/ is a copy of a likely mistake. It was checked with the puzzle's own tests and sanitizers (nvcc -O2 -lineinfo). The check ran once per file; the verdicts of a race can change between runs.",
+   "rows": [
+    {
+     "key": "divergent_barrier",
+     "label": "The barrier is inside the if",
+     "file": "learning/measure/v2b/mistakes/p10_divergent_barrier.cu",
+     "tests_passed": 3,
+     "tests_total": 3,
+     "tests": [
+      {
+       "name": "size = 8, TPB = 256 (248 idle threads)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 200, TPB = 256 (not a power of two)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 256, TPB = 256 (full block)",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "calls __syncthreads()"
+      },
+      {
+       "ok": true,
+       "rule": "does not use atomics"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 100,
+     "first_report": ""
+    },
+    {
+     "key": "stride_starts_at_tpb",
+     "label": "The first stride is 256, not 128",
+     "file": "learning/measure/v2b/mistakes/p10_stride_starts_at_tpb.cu",
+     "tests_passed": 3,
+     "tests_total": 3,
+     "tests": [
+      {
+       "name": "size = 8, TPB = 256 (248 idle threads)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 200, TPB = 256 (not a power of two)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 256, TPB = 256 (full block)",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "calls __syncthreads()"
+      },
+      {
+       "ok": true,
+       "rule": "does not use atomics"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 100,
+     "first_report": ""
+    },
+    {
+     "key": "no_zero_padding",
+     "label": "Threads without data store nothing",
+     "file": "learning/measure/v2b/mistakes/p10_no_zero_padding.cu",
+     "tests_passed": 3,
+     "tests_total": 3,
+     "tests": [
+      {
+       "name": "size = 8, TPB = 256 (248 idle threads)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 200, TPB = 256 (not a power of two)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 256, TPB = 256 (full block)",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "calls __syncthreads()"
+      },
+      {
+       "ok": true,
+       "rule": "does not use atomics"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 100,
+     "first_report": ""
+    },
+    {
+     "key": "no_barrier_in_loop",
+     "label": "No barrier inside the loop",
+     "file": "learning/measure/v2b/mistakes/p10_no_barrier_in_loop.cu",
+     "tests_passed": 0,
+     "tests_total": 3,
+     "tests": [
+      {
+       "name": "size = 8, TPB = 256 (248 idle threads)",
+       "pass": false,
+       "message": "out: 1 of 1 values are wrong (max error 48). First: out[0] expected -88 but got -40"
+      },
+      {
+       "name": "size = 200, TPB = 256 (not a power of two)",
+       "pass": false,
+       "message": "out: 1 of 1 values are wrong (max error 150). First: out[0] expected 528 but got 378"
+      },
+      {
+       "name": "size = 256, TPB = 256 (full block)",
+       "pass": false,
+       "message": "out: 1 of 1 values are wrong (max error 529). First: out[0] expected 329 but got -200"
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "calls __syncthreads()"
+      },
+      {
+       "ok": true,
+       "rule": "does not use atomics"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "8 shared-memory hazard(s): 1157 error(s), 759 warning(s)",
+      "synccheck": "clean"
+     },
+     "score": 0,
+     "first_report": "Error: Potential WAR hazard detected at __shared__ 0x100 in block (0,0,0) :"
+    },
+    {
+     "key": "no_first_barrier",
+     "label": "No barrier after the products are stored",
+     "file": "learning/measure/v2b/mistakes/p10_no_first_barrier.cu",
+     "tests_passed": 1,
+     "tests_total": 3,
+     "tests": [
+      {
+       "name": "size = 8, TPB = 256 (248 idle threads)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 200, TPB = 256 (not a power of two)",
+       "pass": false,
+       "message": "out: 1 of 1 values are wrong (max error 524). First: out[0] expected 528 but got 4"
+      },
+      {
+       "name": "size = 256, TPB = 256 (full block)",
+       "pass": false,
+       "message": "out: 1 of 1 values are wrong (max error 353). First: out[0] expected 329 but got 682"
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "calls __syncthreads()"
+      },
+      {
+       "ok": true,
+       "rule": "does not use atomics"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "8 shared-memory hazard(s): 1539 error(s), 0 warning(s)",
+      "synccheck": "clean"
+     },
+     "score": 21,
+     "first_report": "Error: Potential WAR hazard detected at __shared__ 0x300 in block (0,0,0) :"
+    },
+    {
+     "key": "early_return",
+     "label": "Threads leave with return before the barrier",
+     "file": "learning/measure/v2b/mistakes/p10_early_return.cu",
+     "tests_passed": 3,
+     "tests_total": 3,
+     "tests": [
+      {
+       "name": "size = 8, TPB = 256 (248 idle threads)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 200, TPB = 256 (not a power of two)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 256, TPB = 256 (full block)",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "calls __syncthreads()"
+      },
+      {
+       "ok": true,
+       "rule": "does not use atomics"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 100,
+     "first_report": ""
+    }
+   ]
+  }
+ }
+}

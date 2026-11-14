@@ -1,0 +1,20 @@
+{
+  "title": "Reduce Sum",
+  "number": 18,
+  "standard": 2,
+  "chapter": "Warps",
+  "summary": "Sum a huge array with a grid-stride loop, warp shuffles and one atomic per block.",
+  "concepts": ["grid-stride loop", "two-level reduction", "atomicAdd", "floating-point non-associativity", "memory bandwidth"],
+  "hints": [
+    "The grid is capped at 1024 blocks, so one thread must handle many elements: for (int i = blockIdx.x*blockDim.x + threadIdx.x; i < size; i += gridDim.x*blockDim.x) sum += a[i];",
+    "Reduce each warp's private sums with __shfl_down_sync (offsets 16, 8, 4, 2, 1), as in puzzle 17. Lane 0 of each warp then holds that warp's total.",
+    "Put the 8 warp totals into a __shared__ float[8], __syncthreads(), and let the first warp add them (lanes >= 8 contribute 0.0f) with another shuffle tree.",
+    "Thread 0 of the block does atomicAdd(out, block_total): one atomic per block, not one per element. Keep __syncthreads() outside any `if`."
+  ],
+  "rules": [
+    {"desc": "uses atomicAdd", "pattern": "atomicAdd\\s*\\(", "require": true},
+    {"desc": "uses a warp shuffle (__shfl_down_sync / __shfl_xor_sync)", "pattern": "__shfl_(down|xor)_sync", "require": true}
+  ],
+  "sanitizers": ["racecheck", "synccheck"],
+  "scoring": {"tests": 50, "sanitizer": 20, "perf": 30}
+}

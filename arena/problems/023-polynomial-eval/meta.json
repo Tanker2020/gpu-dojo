@@ -1,0 +1,188 @@
+{
+ "id": 23,
+ "slug": "polynomial-eval",
+ "title": "Polynomial Evaluation",
+ "difficulty": "Easy",
+ "tags": [
+  "elementwise",
+  "compute-bound",
+  "numerics"
+ ],
+ "learn": [
+  "p06_blocks"
+ ],
+ "similar": [
+  "saxpy",
+  "gelu"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "One thread per `x[i]`. The coefficients `coeffs[0..D)` are the same for every thread, with `coeffs[k]` multiplying `x^k`.",
+  "Horner's rule evaluates `p(x)` with D multiply-adds and no `pow`: start with `r = coeffs[D-1]`, then for `k = D-2 .. 0` do `r = r * x + coeffs[k]`.",
+  "Every thread reads the same D coefficients. Loading them from global memory inside the loop works; staging them in shared memory once per block is the tidy alternative."
+ ],
+ "params": [
+  {
+   "name": "coeffs",
+   "type": "float",
+   "role": "in",
+   "size": "D",
+   "gen": {
+    "kind": "uniform",
+    "lo": -1,
+    "hi": 1
+   }
+  },
+  {
+   "name": "x",
+   "type": "float",
+   "role": "in",
+   "size": "N",
+   "gen": {
+    "kind": "uniform",
+    "lo": -1,
+    "hi": 1
+   }
+  },
+  {
+   "name": "out",
+   "type": "float",
+   "role": "out",
+   "size": "N"
+  },
+  {
+   "name": "D",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "close",
+  "atol": 0.001,
+  "rtol": 0.0001
+ },
+ "tests": [
+  {
+   "name": "Example 1 (1 + 2x + 3x^2)",
+   "example": true,
+   "scalars": {
+    "D": 3,
+    "N": 4
+   },
+   "data": {
+    "coeffs": [
+     1,
+     2,
+     3
+    ],
+    "x": [
+     0,
+     1,
+     2,
+     -1
+    ]
+   },
+   "expect": {
+    "out": [
+     1.0,
+     6.0,
+     17.0,
+     2.0
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (constant 5)",
+   "example": true,
+   "scalars": {
+    "D": 1,
+    "N": 2
+   },
+   "data": {
+    "coeffs": [
+     5
+    ],
+    "x": [
+     3.5,
+     -2
+    ]
+   },
+   "expect": {
+    "out": [
+     5,
+     5
+    ]
+   }
+  },
+  {
+   "name": "D = 1, N = 1",
+   "scalars": {
+    "D": 1,
+    "N": 1
+   }
+  },
+  {
+   "name": "D = 2 (a line)",
+   "scalars": {
+    "D": 2,
+    "N": 1000
+   }
+  },
+  {
+   "name": "D = 32, N = 257",
+   "scalars": {
+    "D": 32,
+    "N": 257
+   }
+  },
+  {
+   "name": "D = 17, N = 1,000,003",
+   "scalars": {
+    "D": 17,
+    "N": 1000003
+   }
+  },
+  {
+   "name": "x at the interval ends (D = 32)",
+   "scalars": {
+    "D": 32,
+    "N": 6
+   },
+   "data": {
+    "x": [
+     -1,
+     1,
+     0,
+     -1,
+     1,
+     0.5
+    ]
+   }
+  },
+  {
+   "name": "D = 32, N = 25,000,000",
+   "scalars": {
+    "D": 32,
+    "N": 25000000
+   },
+   "heavy": true,
+   "bench": {
+    "bytes": "8*N",
+    "flops": "64*N"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck"
+ ],
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "Horner's rule with D<=32 coefficients; load coefficients once per program."}
+ }
+}

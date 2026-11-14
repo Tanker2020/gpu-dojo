@@ -1,0 +1,309 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Software and GPU the Triton lessons were measured with",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/measure_triton.py",
+   "method": "Versions read from the Triton environment; the GPU and driver from nvidia-smi."
+  },
+  "shape256": {
+   "what": "Time of every configuration of the autotune list on a 256 x 256 x 256 multiply, one configuration per program shape and launch setting",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/bench.py knobs",
+   "method": "The GPU is first kept busy for 0.3 s, because it idles at a low clock. Each sample times enough back-to-back launches to last at least 5 ms (CUDA events, torch.cuda.synchronize), and a value is the median of 15 samples. The benchmark is run 5 times, each in a fresh Python process; the stored value is the median of those 5, min and max show the spread. A value is marked not reliable if its median is more than 15 percent above its fastest round (interference only ever makes a round slower). Compile time is outside every timed region (the kernel is launched once before the warm-up), except in first_launch.",
+   "rows": 256,
+   "winner": "64 x 64 x 32, 4 warps, 3 stages",
+   "winner_key": "s256_c2",
+   "winner_value": 0.010736,
+   "winner_min": 0.010646,
+   "winner_max": 0.011037,
+   "rounds": 5,
+   "series": [
+    {
+     "key": "s256_c0",
+     "label": "32 x 32 x 16, 4 warps, 3 stages",
+     "value": 0.010936,
+     "min": 0.010694,
+     "max": 0.011102,
+     "reliable": true
+    },
+    {
+     "key": "s256_c1",
+     "label": "64 x 64 x 16, 4 warps, 3 stages",
+     "value": 0.010818,
+     "min": 0.010678,
+     "max": 0.010854,
+     "reliable": true
+    },
+    {
+     "key": "s256_c2",
+     "label": "64 x 64 x 32, 4 warps, 3 stages",
+     "value": 0.010736,
+     "min": 0.010646,
+     "max": 0.011037,
+     "reliable": true
+    },
+    {
+     "key": "s256_c3",
+     "label": "64 x 64 x 64, 4 warps, 4 stages",
+     "value": 0.010777,
+     "min": 0.010655,
+     "max": 0.01105,
+     "reliable": true
+    },
+    {
+     "key": "s256_c4",
+     "label": "128 x 64 x 32, 8 warps, 3 stages",
+     "value": 0.012005,
+     "min": 0.012,
+     "max": 0.012321,
+     "reliable": true
+    },
+    {
+     "key": "s256_c5",
+     "label": "128 x 128 x 32, 8 warps, 3 stages",
+     "value": 0.021358,
+     "min": 0.020711,
+     "max": 0.021434,
+     "reliable": true
+    }
+   ]
+  },
+  "shape1024": {
+   "what": "Time of every configuration of the autotune list on a 1024 x 1024 x 1024 multiply, one configuration per program shape and launch setting",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/bench.py knobs",
+   "method": "The GPU is first kept busy for 0.3 s, because it idles at a low clock. Each sample times enough back-to-back launches to last at least 5 ms (CUDA events, torch.cuda.synchronize), and a value is the median of 15 samples. The benchmark is run 5 times, each in a fresh Python process; the stored value is the median of those 5, min and max show the spread. A value is marked not reliable if its median is more than 15 percent above its fastest round (interference only ever makes a round slower). Compile time is outside every timed region (the kernel is launched once before the warm-up), except in first_launch.",
+   "rows": 1024,
+   "winner": "128 x 128 x 32, 8 warps, 3 stages",
+   "winner_key": "s1024_c5",
+   "winner_value": 0.089028,
+   "winner_min": 0.088238,
+   "winner_max": 0.08907,
+   "rounds": 5,
+   "series": [
+    {
+     "key": "s1024_c0",
+     "label": "32 x 32 x 16, 4 warps, 3 stages",
+     "value": 0.156517,
+     "min": 0.155518,
+     "max": 0.157399,
+     "reliable": true
+    },
+    {
+     "key": "s1024_c1",
+     "label": "64 x 64 x 16, 4 warps, 3 stages",
+     "value": 0.102719,
+     "min": 0.102024,
+     "max": 0.10321,
+     "reliable": true
+    },
+    {
+     "key": "s1024_c2",
+     "label": "64 x 64 x 32, 4 warps, 3 stages",
+     "value": 0.102088,
+     "min": 0.101585,
+     "max": 0.102423,
+     "reliable": true
+    },
+    {
+     "key": "s1024_c3",
+     "label": "64 x 64 x 64, 4 warps, 4 stages",
+     "value": 0.115153,
+     "min": 0.114675,
+     "max": 0.115962,
+     "reliable": true
+    },
+    {
+     "key": "s1024_c4",
+     "label": "128 x 64 x 32, 8 warps, 3 stages",
+     "value": 0.094208,
+     "min": 0.092991,
+     "max": 0.095754,
+     "reliable": true
+    },
+    {
+     "key": "s1024_c5",
+     "label": "128 x 128 x 32, 8 warps, 3 stages",
+     "value": 0.089028,
+     "min": 0.088238,
+     "max": 0.08907,
+     "reliable": true
+    }
+   ]
+  },
+  "shape2048": {
+   "what": "Time of every configuration of the autotune list on a 2048 x 2048 x 2048 multiply, one configuration per program shape and launch setting",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/bench.py knobs",
+   "method": "The GPU is first kept busy for 0.3 s, because it idles at a low clock. Each sample times enough back-to-back launches to last at least 5 ms (CUDA events, torch.cuda.synchronize), and a value is the median of 15 samples. The benchmark is run 5 times, each in a fresh Python process; the stored value is the median of those 5, min and max show the spread. A value is marked not reliable if its median is more than 15 percent above its fastest round (interference only ever makes a round slower). Compile time is outside every timed region (the kernel is launched once before the warm-up), except in first_launch.",
+   "rows": 2048,
+   "winner": "128 x 128 x 32, 8 warps, 3 stages",
+   "winner_key": "s2048_c5",
+   "winner_value": 0.687572,
+   "winner_min": 0.685696,
+   "winner_max": 0.69378,
+   "rounds": 5,
+   "series": [
+    {
+     "key": "s2048_c0",
+     "label": "32 x 32 x 16, 4 warps, 3 stages",
+     "value": 1.225933,
+     "min": 1.22048,
+     "max": 1.228454,
+     "reliable": true
+    },
+    {
+     "key": "s2048_c1",
+     "label": "64 x 64 x 16, 4 warps, 3 stages",
+     "value": 0.842069,
+     "min": 0.833536,
+     "max": 0.853675,
+     "reliable": true
+    },
+    {
+     "key": "s2048_c2",
+     "label": "64 x 64 x 32, 4 warps, 3 stages",
+     "value": 0.810569,
+     "min": 0.806359,
+     "max": 0.821787,
+     "reliable": true
+    },
+    {
+     "key": "s2048_c3",
+     "label": "64 x 64 x 64, 4 warps, 4 stages",
+     "value": 0.889173,
+     "min": 0.882005,
+     "max": 0.891051,
+     "reliable": true
+    },
+    {
+     "key": "s2048_c4",
+     "label": "128 x 64 x 32, 8 warps, 3 stages",
+     "value": 0.75611,
+     "min": 0.74752,
+     "max": 0.758743,
+     "reliable": true
+    },
+    {
+     "key": "s2048_c5",
+     "label": "128 x 128 x 32, 8 warps, 3 stages",
+     "value": 0.687572,
+     "min": 0.685696,
+     "max": 0.69378,
+     "reliable": true
+    }
+   ]
+  },
+  "first_call": {
+   "what": "Time of the first call of the autotuned kernel, which runs every configuration, and of the next call: the first at 8 x 8 x 8 (also compiles every configuration), the first at 1024 x 1024 x 1024, then a repeat at 1024",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/bench.py autotune_first",
+   "method": "Each round is a fresh Python process with an empty Triton cache directory, so the first call compiles all 6 configurations as well as timing them. Wall-clock time of the call plus torch.cuda.synchronize. 5 rounds; the value is the median, min and max show the spread.",
+   "series": [
+    {
+     "key": "first_8_ms",
+     "label": "First call, 8 x 8 x 8 (compiles all configs)",
+     "value": 3753.3966,
+     "min": 3737.7171,
+     "max": 3780.5827,
+     "reliable": true
+    },
+    {
+     "key": "first_1024_ms",
+     "label": "First call, 1024 x 1024 x 1024",
+     "value": 2527.5954,
+     "min": 2505.659,
+     "max": 2574.7637,
+     "reliable": true
+    },
+    {
+     "key": "later_1024_ms",
+     "label": "Next call, 1024 x 1024 x 1024",
+     "value": 0.1305,
+     "min": 0.128,
+     "max": 0.2819,
+     "reliable": true
+    }
+   ]
+  },
+  "checks": {
+   "what": "Wrong solutions run through python3 pz.py check --track triton --file; the lessons quote these messages",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/mistakes/t12_knobs",
+   "runs": {
+    "missing_axis": {
+     "message": "C: 111600 of 150000 values are wrong (max error 3.39615e+38). First: C[0][128] expected -3.83822 but got 3.39615e+38 (the harness's fill pattern for uninitialized memory: never written?)",
+     "verdict": "Wrong Answer",
+     "score": 16,
+     "tier": "",
+     "perf": "",
+     "output": "Checking t12_knobs ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel matmul_tuned_kernel is a @triton.jit function\n  \u2718 rule: matmul_tuned_kernel is autotuned over at least 4 triton.Config entries, with key [\"M\", \"N\", \"K\"]  (line 12: autotune needs at least 4 triton.Config entries to choose from.)\n  \u2714 rule: The code uses tl.program_id, tl.arange, tl.load, tl.store, tl.dot, triton.autotune and triton.Config\n  \u2714 rule: Every tl.load and tl.store in the kernel has a mask\n  \u2714 rule: Every masked tl.load passes other= (the value masked lanes get)\n  \u2714 rule: No torch operation computes the answer\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  \u2714 rule: Every tl.dot passes input_precision=\"ieee\"\n  PASS M=1, N=1, K=1  (12 pts)\n  PASS M=3, N=5, K=7  (12 pts)\n  PASS M=100, N=70, K=50  (18 pts)\n  PASS M=64, N=64, K=33 (K ends part-way through its blocks)  (18 pts)\n  FAIL M=300, N=500, K=65 (several tiles each way)  (20 pts)\n       C: 111600 of 150000 values are wrong (max error 3.39615e+38). First: C[0][128] expected -3.83822 but got 3.39615e+38 (the harness's fill pattern for uninitialized memory: never written?)\n  PASS M=48, N=40, K=24 (a and b are transposed views)  (8 pts)\n  PASS M=40, N=30, K=24 (out is a column slice of a wider buffer)  (8 pts)\n  FAIL M=1024, N=1024, K=1024 (also timed)  (20 pts)\n       C: 917504 of 1048576 values are wrong (max error 3.39615e+38). First: C[0][128] expected 3.32252 but got 3.39615e+38 (the harness's fill pattern for uninitialized memory: never written?)\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n\nVerdict: Wrong Answer\n\nScore 16/100  tests 32.8/50  memory 0/20  perf 0.0/30  (halved: rule violated)\nNot solved yet."
+    },
+    "tf32_dot": {
+     "message": "C: 1 of 1 values are wrong (max error 0.000442803). First: C[0] expected -0.742643 but got -0.7422",
+     "verdict": "Wrong Answer",
+     "score": 0,
+     "tier": "",
+     "perf": "",
+     "output": "Checking t12_knobs ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel matmul_tuned_kernel is a @triton.jit function\n  \u2714 rule: matmul_tuned_kernel is autotuned over at least 4 triton.Config entries, with key [\"M\", \"N\", \"K\"]\n  \u2714 rule: The code uses tl.program_id, tl.arange, tl.load, tl.store, tl.dot, triton.autotune and triton.Config\n  \u2714 rule: Every tl.load and tl.store in the kernel has a mask\n  \u2714 rule: Every masked tl.load passes other= (the value masked lanes get)\n  \u2714 rule: No torch operation computes the answer\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  \u2718 rule: Every tl.dot passes input_precision=\"ieee\"  (line 33: tl.dot must pass input_precision=\"ieee\"; the default TF32 path (and tf32x3) is not float32.)\n  FAIL M=1, N=1, K=1  (12 pts)\n       C: 1 of 1 values are wrong (max error 0.000442803). First: C[0] expected -0.742643 but got -0.7422\n  FAIL M=3, N=5, K=7  (12 pts)\n       C: 4 of 15 values are wrong (max error 0.00118303). First: C[0][1] expected -0.837882 but got -0.837346\n  FAIL M=100, N=70, K=50  (18 pts)\n       C: 5859 of 7000 values are wrong (max error 0.00643969). First: C[0][1] expected -2.09666 but got -2.0958\n  FAIL M=64, N=64, K=33 (K ends part-way through its blocks)  (18 pts)\n       C: 3268 of 4096 values are wrong (max error 0.00504065). First: C[0][0] expected -2.2946 but got -2.29303\n  FAIL M=300, N=500, K=65 (several tiles each way)  (20 pts)\n       C: 128776 of 150000 values are wrong (max error 0.0086813). First: C[0][0] expected 7.0691 but got 7.06557\n  FAIL M=48, N=40, K=24 (a and b are transposed views)  (8 pts)\n       C: 1451 of 1920 values are wrong (max error 0.00370884). First: C[0][0] expected 0.434387 but got 0.434014\n  FAIL M=40, N=30, K=24 (out is a column slice of a wider buffer)  (8 pts)\n       C: 915 of 1200 values are wrong (max error 0.00350666). First: C[0][0] expected 2.47496 but got 2.47236\n  FAIL M=1024, N=1024, K=1024 (also timed)  (20 pts)\n       C: 1010867 of 1048576 values are wrong (max error 0.0388718). First: C[0][0] expected -7.31836 but got -7.31095\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n\nVerdict: Wrong Answer\n\nScore 0/100  tests 0.0/50  memory 0/20  perf 0.0/30  (halved: rule violated)\nNot solved yet."
+    },
+    "torch_cheat": {
+     "message": "\u2718 rule: No torch operation computes the answer  (line 42: .copy_() is not allowed here.)",
+     "verdict": "Rule Violated",
+     "score": 42,
+     "tier": "bronze",
+     "perf": "perf autotuned matmul, 1024 x 1024 x 1024: 0.2064 ms, 61.0 GB/s, 10403.5 GFLOP/s  (reference 0.0886 ms \u2192 bronze)",
+     "output": "Checking t12_knobs ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel matmul_tuned_kernel is a @triton.jit function\n  \u2714 rule: matmul_tuned_kernel is autotuned over at least 4 triton.Config entries, with key [\"M\", \"N\", \"K\"]\n  \u2714 rule: The code uses tl.program_id, tl.arange, tl.load, tl.store, tl.dot, triton.autotune and triton.Config\n  \u2714 rule: Every tl.load and tl.store in the kernel has a mask\n  \u2714 rule: Every masked tl.load passes other= (the value masked lanes get)\n  \u2718 rule: No torch operation computes the answer  (line 42: .copy_() is not allowed here.)\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  \u2714 rule: Every tl.dot passes input_precision=\"ieee\"\n  PASS M=1, N=1, K=1  (12 pts)\n  PASS M=3, N=5, K=7  (12 pts)\n  PASS M=100, N=70, K=50  (18 pts)\n  PASS M=64, N=64, K=33 (K ends part-way through its blocks)  (18 pts)\n  PASS M=300, N=500, K=65 (several tiles each way)  (20 pts)\n  PASS M=48, N=40, K=24 (a and b are transposed views)  (8 pts)\n  PASS M=40, N=30, K=24 (out is a column slice of a wider buffer)  (8 pts)\n  PASS M=1024, N=1024, K=1024 (also timed)  (20 pts)\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n  perf autotuned matmul, 1024 x 1024 x 1024: 0.2064 ms, 61.0 GB/s, 10403.5 GFLOP/s  (reference 0.0886 ms \u2192 bronze)\n\nVerdict: Rule Violated\n\nScore 42/100  tests 50.0/50  memory 20/20  perf 15.0/30  (halved: rule violated)\nNot solved yet."
+    }
+   }
+  }
+ }
+}

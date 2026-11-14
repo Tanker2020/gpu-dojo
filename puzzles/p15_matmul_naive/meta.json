@@ -1,0 +1,19 @@
+{
+  "title": "Naive Matrix Multiply",
+  "number": 15,
+  "standard": 2,
+  "chapter": "Matrix Multiplication",
+  "summary": "One thread per output element: C = A x B, and a first look at why it is memory-hungry.",
+  "concepts": [
+    "matmul",
+    "2D indexing",
+    "arithmetic intensity",
+    "roofline"
+  ],
+  "hints": [
+    "One thread computes one element C[row][col]. With the usual convention x is the column and y is the row: col = blockIdx.x*blockDim.x + threadIdx.x, row = blockIdx.y*blockDim.y + threadIdx.y.",
+    "C[row][col] is the dot product of row `row` of A (K contiguous floats starting at A[row*K]) and column `col` of B (K floats with stride N: B[k*N + col]).",
+    "Guard with `if (row < M && col < N)`: the grid is rounded up to whole 16x16 blocks. There is no __syncthreads here, so an early return is fine.",
+    "Accumulate in a local float `acc` starting at 0, loop k from 0 to K-1 adding A[row*K + k] * B[k*N + col], then write C[row*N + col] = acc once at the end."
+  ]
+}

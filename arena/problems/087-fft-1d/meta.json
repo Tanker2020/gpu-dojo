@@ -1,0 +1,311 @@
+{
+ "id": 87,
+ "slug": "fft-1d",
+ "title": "Fast Fourier Transform",
+ "difficulty": "Hard",
+ "tags": [
+  "fft",
+  "shared-memory",
+  "multi-kernel",
+  "memory-bound",
+  "numerics",
+  "tiling"
+ ],
+ "learn": [
+  "p12_prefix_sum",
+  "p08_shared_reverse"
+ ],
+ "similar": [
+  "hadamard-transform",
+  "prefix-sum",
+  "matrix-transpose"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "The direct DFT is O(N^2). The Cooley-Tukey idea: the DFT of N points is two DFTs of N/2 points (even and odd samples) combined with N/2 'butterflies': X[k] = E[k] + w^k O[k] and X[k + N/2] = E[k] - w^k O[k], with w = exp(-2*pi*i / N). Applied recursively that is log2(N) stages of N/2 butterflies each.",
+  "Check the sign and the order on N = 4 by hand: for x = (0, 1, 0, 0) the spectrum must be (1, -i, -1, i). exp(-2*pi*i*k/N) has a MINUS sign in the forward transform, and the iterative version needs its input in bit-reversed order (or an 'autosort' formulation that avoids the permutation).",
+  "Done naively, every one of the log2(N) stages reads and writes all of global memory. Put several stages in shared memory: a block loads R = 256 points with stride N/R, runs 8 stages in shared memory, and writes them back, so 2^24 points need only 3 passes over the data instead of 24. The twiddle factor that links the passes is exp(-2*pi*i * r * (j mod Ns) / (Ns * R)) in the Stockham formulation.",
+  "Compute each twiddle directly with sincospif()/sincosf() or from a table, not with a recurrence (repeated multiplication by w accumulates rounding error). Ordinary float accuracy is enough: the checker allows a relative L2 error of 2e-6, and a correct float FFT is around 2e-7."
+ ],
+ "params": [
+  {
+   "name": "input",
+   "type": "float",
+   "role": "in",
+   "size": "2*N",
+   "shape": [
+    "N",
+    "2"
+   ],
+   "gen": {
+    "kind": "uniform",
+    "lo": -1,
+    "hi": 1
+   }
+  },
+  {
+   "name": "output",
+   "type": "float",
+   "role": "out",
+   "size": "2*N",
+   "shape": [
+    "N",
+    "2"
+   ]
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "custom"
+ },
+ "tests": [
+  {
+   "name": "Example 1 (x = 1, 2, 3, 4)",
+   "example": true,
+   "scalars": {
+    "N": 4
+   },
+   "data": {
+    "input": [
+     1,
+     0,
+     2,
+     0,
+     3,
+     0,
+     4,
+     0
+    ]
+   },
+   "expect": {
+    "output": [
+     10,
+     0,
+     -2,
+     2,
+     -2,
+     0,
+     -2,
+     -2
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (a shifted impulse: the direction of the transform)",
+   "example": true,
+   "scalars": {
+    "N": 4
+   },
+   "data": {
+    "input": [
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "expect": {
+    "output": [
+     1,
+     0,
+     0,
+     -1,
+     -1,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "name": "N = 1",
+   "scalars": {
+    "N": 1
+   }
+  },
+  {
+   "name": "N = 2",
+   "scalars": {
+    "N": 2
+   }
+  },
+  {
+   "name": "N = 4, impulse",
+   "scalars": {
+    "N": 4
+   },
+   "gen": {
+    "input": {
+     "kind": "custom",
+     "name": "impulse"
+    }
+   }
+  },
+  {
+   "name": "N = 8, random",
+   "scalars": {
+    "N": 8
+   }
+  },
+  {
+   "name": "N = 16, a single tone (frequency 3)",
+   "scalars": {
+    "N": 16
+   },
+   "gen": {
+    "input": {
+     "kind": "custom",
+     "name": "tone"
+    }
+   }
+  },
+  {
+   "name": "N = 256 (one radix-256 pass)",
+   "scalars": {
+    "N": 256
+   }
+  },
+  {
+   "name": "N = 512 (two passes)",
+   "scalars": {
+    "N": 512
+   }
+  },
+  {
+   "name": "N = 1024, impulse at index 1",
+   "scalars": {
+    "N": 1024
+   },
+   "gen": {
+    "input": {
+     "kind": "custom",
+     "name": "impulse"
+    }
+   }
+  },
+  {
+   "name": "N = 1024, DC signal (every sample 0.5 + 0.5i)",
+   "scalars": {
+    "N": 1024
+   },
+   "gen": {
+    "input": {
+     "kind": "const",
+     "value": 0.5
+    }
+   }
+  },
+  {
+   "name": "N = 4096, a single tone (frequency 3)",
+   "scalars": {
+    "N": 4096
+   },
+   "gen": {
+    "input": {
+     "kind": "custom",
+     "name": "tone"
+    }
+   }
+  },
+  {
+   "name": "N = 8192, random, large amplitude (std 10000)",
+   "scalars": {
+    "N": 8192
+   },
+   "gen": {
+    "input": {
+     "kind": "normal",
+     "mean": 0,
+     "std": 10000
+    }
+   }
+  },
+  {
+   "name": "N = 8192, random, tiny amplitude (std 0.0001)",
+   "scalars": {
+    "N": 8192
+   },
+   "gen": {
+    "input": {
+     "kind": "normal",
+     "mean": 0,
+     "std": 0.0001
+    }
+   }
+  },
+  {
+   "name": "N = 65536 (two equal passes), random",
+   "scalars": {
+    "N": 65536
+   }
+  },
+  {
+   "name": "N = 131072 (17 bits: three passes of 6, 6 and 5 bits), random",
+   "scalars": {
+    "N": 131072
+   }
+  },
+  {
+   "name": "N = 1,048,576, random",
+   "scalars": {
+    "N": 1048576
+   },
+   "heavy": true
+  },
+  {
+   "name": "N = 4,194,304, a single tone (frequency 3)",
+   "scalars": {
+    "N": 4194304
+   },
+   "gen": {
+    "input": {
+     "kind": "custom",
+     "name": "tone"
+    }
+   },
+   "heavy": true
+  },
+  {
+   "name": "N = 16,777,216 (2^24), random",
+   "scalars": {
+    "N": 16777216
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "16*N",
+    "flops": "5*N*24"
+   }
+  },
+  {
+   "name": "N = 8,388,608 (2^23), random",
+   "scalars": {
+    "N": 8388608
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "16*N",
+    "flops": "5*N*24"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck",
+  "racecheck"
+ ],
+ "timeout_s": 90,
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "adapted", "reason": "Same task; the shared-memory radix-256 Stockham passes become Triton load/twiddle/butterfly/store passes.", "note": "Use a Stockham formulation with log_R passes, twiddles computed with cos/sin, and gather for bit reversal; no shared-memory radix block."}
+ }
+}

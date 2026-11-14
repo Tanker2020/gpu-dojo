@@ -1,0 +1,297 @@
+{
+ "id": 62,
+ "slug": "nearest-neighbor",
+ "title": "Nearest Neighbor Search",
+ "difficulty": "Medium",
+ "tags": [
+  "search",
+  "compute-bound",
+  "shared-memory",
+  "tiling",
+  "reduction",
+  "clustering"
+ ],
+ "learn": [
+  "p16_matmul_tiled",
+  "p10_dot_product"
+ ],
+ "similar": [
+  "top-k",
+  "pairwise-distance-aos",
+  "n-body-forces"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "For each query scan every data point, keep the smallest squared distance so far and its index. Because the coordinates are small integers, every squared distance is an integer below 2^24 and exact in float, so there are real ties; scan the points in ascending index order and update only on a STRICTLY smaller distance, and the lowest index wins automatically.",
+  "One thread per query that loops over all `P` points is correct, but with few queries (say 64 against 4 million points) it leaves the GPU almost idle. Split the point list into chunks: a 2D grid of (query tiles x point chunks), each block writes a partial `(distance, index)` per query, and a second kernel merges the chunks, again keeping the lower index on equal distances (chunks are in index order).",
+  "Inside a block, load a tile of points into shared memory and let every thread read the same point at the same time (a broadcast, no bank conflicts). Keep the query vector in registers: pad `D` up to a size you can unroll over (1, 2, 4, 8, 16, 32) with zeros on both sides, which does not change any distance."
+ ],
+ "params": [
+  {
+   "name": "points",
+   "type": "float",
+   "role": "in",
+   "size": "P*D",
+   "shape": [
+    "P",
+    "D"
+   ],
+   "gen": {
+    "kind": "randint",
+    "lo": -255,
+    "hi": 255
+   }
+  },
+  {
+   "name": "queries",
+   "type": "float",
+   "role": "in",
+   "size": "Q*D",
+   "shape": [
+    "Q",
+    "D"
+   ],
+   "gen": {
+    "kind": "randint",
+    "lo": -255,
+    "hi": 255
+   }
+  },
+  {
+   "name": "nearest",
+   "type": "int",
+   "role": "out",
+   "size": "Q"
+  },
+  {
+   "name": "P",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "Q",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "D",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "nearest": {
+   "mode": "exact"
+  }
+ },
+ "tests": [
+  {
+   "name": "Example 1 (2D points; the second query is equally far from points 0 and 2: the lower index wins)",
+   "example": true,
+   "scalars": {
+    "P": 3,
+    "Q": 2,
+    "D": 2
+   },
+   "data": {
+    "points": [
+     0,
+     0,
+     5,
+     5,
+     2,
+     0
+    ],
+    "queries": [
+     4,
+     4,
+     1,
+     0
+    ]
+   },
+   "expect": {
+    "nearest": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (1D, a query exactly on a point and a query between two points)",
+   "example": true,
+   "scalars": {
+    "P": 4,
+    "Q": 3,
+    "D": 1
+   },
+   "data": {
+    "points": [
+     10,
+     -3,
+     7,
+     -3
+    ],
+    "queries": [
+     7,
+     -1,
+     100
+    ]
+   },
+   "expect": {
+    "nearest": [
+     2,
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "name": "P = 1, Q = 1, D = 1",
+   "scalars": {
+    "P": 1,
+    "Q": 1,
+    "D": 1
+   }
+  },
+  {
+   "name": "P = 1 (every query returns 0), Q = 50, D = 5",
+   "scalars": {
+    "P": 1,
+    "Q": 50,
+    "D": 5
+   }
+  },
+  {
+   "name": "D = 3, P = 1000, Q = 300",
+   "scalars": {
+    "P": 1000,
+    "Q": 300,
+    "D": 3
+   }
+  },
+  {
+   "name": "D = 32 (the largest dimension), P = 777, Q = 129",
+   "scalars": {
+    "P": 777,
+    "Q": 129,
+    "D": 32
+   }
+  },
+  {
+   "name": "D = 5 (not a power of two), P = 5001, Q = 1000",
+   "scalars": {
+    "P": 5001,
+    "Q": 1000,
+    "D": 5
+   }
+  },
+  {
+   "name": "D = 2 with coordinates in 0..3: only 16 distinct points, massive ties, P = 20000",
+   "scalars": {
+    "P": 20000,
+    "Q": 500,
+    "D": 2
+   },
+   "gen": {
+    "points": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 3
+    },
+    "queries": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 3
+    }
+   }
+  },
+  {
+   "name": "D = 8 with coordinates in 0..3: ties, P = 70001, Q = 333",
+   "scalars": {
+    "P": 70001,
+    "Q": 333,
+    "D": 8
+   },
+   "gen": {
+    "points": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 3
+    },
+    "queries": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 3
+    }
+   }
+  },
+  {
+   "name": "queries equal to data points (distance 0): D = 4, P = 2048, Q = 2048",
+   "scalars": {
+    "P": 2048,
+    "Q": 2048,
+    "D": 4
+   },
+   "gen": {
+    "queries": {
+     "kind": "custom",
+     "name": "copy_points"
+    }
+   }
+  },
+  {
+   "name": "P = 300,001, Q = 7, D = 3 (few queries, many points)",
+   "scalars": {
+    "P": 300001,
+    "Q": 7,
+    "D": 3
+   }
+  },
+  {
+   "name": "P = 4097, Q = 4097, D = 16",
+   "scalars": {
+    "P": 4097,
+    "Q": 4097,
+    "D": 16
+   }
+  },
+  {
+   "name": "Q = 16384 queries, P = 262144 points, D = 8",
+   "scalars": {
+    "P": 262144,
+    "Q": 16384,
+    "D": 8
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "4*D*(P+Q)+4*Q",
+    "flops": "3*D*P*Q"
+   }
+  },
+  {
+   "name": "Q = 64 queries, P = 4,000,000 points, D = 3",
+   "scalars": {
+    "P": 4000000,
+    "Q": 64,
+    "D": 3
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "4*D*(P+Q)+4*Q",
+    "flops": "3*D*P*Q"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck",
+  "racecheck"
+ ],
+ "timeout_s": 70,
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "adapted", "reason": "Same task; the shared-memory point tile becomes a 2D distance tile with tl.min/argmin and a chunk merge.", "note": "Use a (BLOCK_Q, BLOCK_P) distance tile, tl.min(return_indices=True) per chunk, then merge chunks in index order; ties go to the lowest index."}
+ }
+}

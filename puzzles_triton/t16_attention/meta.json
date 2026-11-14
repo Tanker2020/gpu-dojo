@@ -1,0 +1,89 @@
+{
+  "title": "Attention",
+  "number": 16,
+  "chapter": "Real Kernels",
+  "summary": "Single-head scaled dot-product attention with the online softmax: one program per block of query rows, a running maximum and sum, and no full score matrix.",
+  "concepts": [
+    "attention",
+    "online softmax",
+    "running maximum and sum",
+    "rescaling the accumulator",
+    "tl.dot with ieee precision"
+  ],
+  "hints": [
+    "One program owns BLOCK_M query rows. Load Q once: q_ptr + offs_m[:, None] * stride_qm + offs_d[None, :] * stride_qd, with the row and head-dimension mask and other=0.0. Keep m_i = tl.full([BLOCK_M], -inf), l_i = 0 and acc = tl.zeros([BLOCK_M, BLOCK_D]).",
+    "Loop over the keys in steps of BLOCK_N. Load K transposed (offs_d rows, offs_n columns) and compute qk = tl.dot(q, k, input_precision=\"ieee\") * scale. Mask the keys past n with tl.where to -inf, then m_new = tl.maximum(m_i, tl.max(qk, axis=1)) and alpha = tl.exp(m_i - m_new).",
+    "On each iteration: p = tl.exp(qk - m_new[:, None]), l_i = l_i * alpha + tl.sum(p, axis=1), acc = acc * alpha[:, None], then acc += tl.dot(p, v, input_precision=\"ieee\") after loading V for the same key block. At the end store acc / l_i[:, None] with the query mask."
+  ],
+  "standard": 2,
+  "scoring": {
+    "tests": 50,
+    "memory": 20,
+    "perf": 30
+  },
+  "rules": [
+    {
+      "kind": "jit_kernel",
+      "names": [
+        "attention_kernel"
+      ],
+      "desc": "The kernel attention_kernel is a @triton.jit function"
+    },
+    {
+      "kind": "requires_calls",
+      "scope": "jit",
+      "calls": [
+        "tl.program_id",
+        "tl.arange",
+        "tl.load",
+        "tl.store",
+        "tl.dot",
+        "tl.exp",
+        "tl.max",
+        "tl.sum"
+      ],
+      "desc": "The kernel uses tl.program_id, tl.arange, tl.load, tl.store, tl.dot, tl.exp, tl.max and tl.sum"
+    },
+    {
+      "kind": "masked_memory",
+      "desc": "Every tl.load and tl.store in the kernel has a mask"
+    },
+    {
+      "kind": "load_other",
+      "desc": "Every masked tl.load passes other= (the value masked lanes get)"
+    },
+    {
+      "kind": "dot_ieee",
+      "desc": "Every tl.dot passes input_precision=\"ieee\""
+    },
+    {
+      "kind": "forbid_calls",
+      "scope": "host",
+      "calls": [
+        "torch.*",
+        "@tensor_methods",
+        "@escapes"
+      ],
+      "desc": "No torch operation computes the answer, and the launch function allocates nothing"
+    },
+    {
+      "kind": "host_tensor_math",
+      "tensors": [
+        "out",
+        "q",
+        "k",
+        "v"
+      ],
+      "desc": "The launch function does no arithmetic on the tensors"
+    },
+    {
+      "kind": "forbid_imports",
+      "allow": [
+        "triton",
+        "torch",
+        "math"
+      ],
+      "desc": "Only triton, torch and math are imported"
+    }
+  ]
+}

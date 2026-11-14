@@ -1,0 +1,50 @@
+{
+  "id": 69,
+  "slug": "linear-recurrence",
+  "title": "Linear Recurrence (Affine Scan)",
+  "difficulty": "Medium",
+  "tags": ["scan", "memory-bound", "multi-kernel", "numerics", "llm"],
+  "learn": ["p13_prefix_sum_blocks", "p12_prefix_sum"],
+  "similar": ["prefix-sum", "segmented-prefix-sum", "range-sum-queries"],
+  "perf": true,
+  "hints": [
+    "The recurrence looks sequential, but h[t] = a[t] * h[t-1] + b[t] is function composition: step t applies the affine map f_t(h) = a_t * h + b_t. Composing f1 then f2 gives (a2 * a1) * h + (a2 * b1 + b2), again an affine map, and composition is associative. Anything that works for a prefix sum works here, with a pair (A, B) in place of the number.",
+    "Do NOT compute the running product P_t = a_1 ... a_t and then h_t = P_t * (sum_{s<=t} b_s / P_s). It is exact on paper; in float the product underflows to 0 within a few thousand steps whenever |a| < 1 (division by 0), and overflows for |a| > 1. A test with a in [0.5, 0.9] and 100,000 steps catches it.",
+    "Within a tile (say 2048 elements) each thread scans its own 8 elements serially, then the threads are combined with a warp-shuffle scan of pairs and a small shared-memory scan across warps. Each tile then needs the state h at the end of the previous tile: either scan the tile aggregates in a separate pass (reduce-then-scan, reads a and b twice) or use a decoupled look-back (one pass).",
+    "The combine operator is NOT commutative: always compose in order (earlier map first). Also remember h[-1] = 0, so the answer is the B component of the prefix map."
+  ],
+  "params": [
+    {"name": "a", "type": "float", "role": "in", "size": "N", "gen": {"kind": "uniform", "lo": 0.5, "hi": 0.999}},
+    {"name": "b", "type": "float", "role": "in", "size": "N", "gen": {"kind": "uniform", "lo": -1, "hi": 1}},
+    {"name": "h", "type": "float", "role": "out", "size": "N"},
+    {"name": "N", "type": "int", "role": "scalar"}
+  ],
+  "check": {"mode": "close", "atol": 0.002, "rtol": 0.001},
+  "tests": [
+    {"name": "Example 1 (a = 0.5, b = 1)", "example": true, "scalars": {"N": 4},
+     "data": {"a": [0.5, 0.5, 0.5, 0.5], "b": [1, 1, 1, 1]}, "expect": {"h": [1, 1.5, 1.75, 1.875]}},
+    {"name": "Example 2 (a = 0 forgets the past)", "example": true, "scalars": {"N": 3},
+     "data": {"a": [2, 0, 3], "b": [1, 5, -1]}, "expect": {"h": [1, 5, 14]}},
+    {"name": "N = 1 (h[0] = b[0] whatever a[0] is)", "scalars": {"N": 1}},
+    {"name": "N = 2047", "scalars": {"N": 2047}},
+    {"name": "N = 2048 (exactly one tile)", "scalars": {"N": 2048}},
+    {"name": "N = 2049 (one element in the second tile)", "scalars": {"N": 2049}},
+    {"name": "N = 5000, a in [0.9, 1.0]", "scalars": {"N": 5000}, "gen": {"a": {"kind": "uniform", "lo": 0.9, "hi": 1.0}}},
+    {"name": "N = 100,000, a = 1 (the recurrence is a prefix sum)", "scalars": {"N": 100000}, "gen": {"a": {"kind": "const", "value": 1}}},
+    {"name": "N = 100,000, a in [0.5, 0.9] (the running product underflows after ~1000 steps)", "scalars": {"N": 100000},
+     "gen": {"a": {"kind": "uniform", "lo": 0.5, "hi": 0.9}}},
+    {"name": "N = 50,001, a in [-1, 1] (signs alternate)", "scalars": {"N": 50001}, "gen": {"a": {"kind": "uniform", "lo": -1, "hi": 1}}},
+    {"name": "N = 70,000, a = 0 (h = b: nothing may leak between tiles)", "scalars": {"N": 70000}, "gen": {"a": {"kind": "const", "value": 0}}},
+    {"name": "N = 70,000, a = 0.9999 (very slow decay, b constant 0.001)", "scalars": {"N": 70000},
+     "gen": {"a": {"kind": "const", "value": 0.9999}, "b": {"kind": "const", "value": 0.001}}},
+    {"name": "N = 32,000,000", "scalars": {"N": 32000000}, "heavy": true, "bench": {"bytes": "12*N", "flops": "2*N"}},
+    {"name": "N = 48,000,001, a in [0.9, 1.0]", "scalars": {"N": 48000001}, "heavy": true,
+     "gen": {"a": {"kind": "uniform", "lo": 0.9, "hi": 1.0}}, "bench": {"bytes": "12*N", "flops": "2*N"}}
+  ],
+  "sanitizers": ["memcheck", "racecheck"],
+  "timeout_s": 60,
+  "languages": {
+    "cuda": {"status": "full"},
+    "triton": {"status": "full", "reason": "Affine scan: h[t] = a[t]h[t-1]+b[t] is an associative scan over (A,B) maps.", "note": "Use tl.associative_scan with combine (A2*A1, A2*B1+B2); a multi-block carry needs a second pass."}
+  }
+}

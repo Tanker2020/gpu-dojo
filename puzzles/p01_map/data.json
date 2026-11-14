@@ -1,0 +1,21 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Device properties reported by the CUDA runtime",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/latency.cu",
+   "max_threads_per_block": 1024,
+   "sms": 66,
+   "warp_size": 32,
+   "shared_per_block_bytes": 49152,
+   "l2_bytes": 50331648
+  }
+ }
+}

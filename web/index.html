@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPU Dojo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2376b900'/%3E%3Crect x='3' y='3' width='4' height='4' fill='%23000'/%3E%3Crect x='9' y='3' width='4' height='4' fill='%23000'/%3E%3Crect x='3' y='9' width='4' height='4' fill='%23000'/%3E%3C/svg%3E">
+<script>try { if (localStorage.getItem("pz.theme") === "light") document.documentElement.dataset.theme = "light"; } catch (e) { /* storage unavailable: dark */ }</script>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="arena.css">
+<link rel="stylesheet" href="viz/viz.css">
+<!-- CodeMirror 5.65.16 (MIT), vendored in vendor/codemirror/ so the app works offline. If it fails to load, editor.js falls back to a textarea. -->
+<link rel="stylesheet" href="vendor/codemirror/codemirror.min.css">
+</head>
+<body>
+<header id="topbar">
+  <a class="brand" href="#/"><span class="logo" aria-hidden="true"></span><span class="brand-text">GPU Dojo</span></a>
+  <nav class="topnav" aria-label="Main">
+    <a class="nav-link" data-nav="puzzles" href="#/puzzles">Puzzles</a>
+    <a class="nav-link" data-nav="triton" href="#/learn/triton">Triton</a>
+    <a class="nav-link" data-nav="metal" href="#/learn/metal">Metal</a>
+    <a class="nav-link" data-nav="arena" href="#/arena">LeetCUDA</a>
+  </nav>
+  <span id="topbar-gpu" class="muted"></span>
+  <button id="theme-toggle" class="btn small" type="button" aria-label="Switch colour theme" title="Switch between dark and light theme">◐</button>
+</header>
+<main id="view"></main>
+<noscript><p style="padding:2rem">This app needs JavaScript.</p></noscript>
+
+<script src="vendor/codemirror/codemirror.min.js"></script>
+<script src="vendor/codemirror/mode/clike.min.js"></script>
+<script src="vendor/codemirror/mode/python.min.js"></script>
+<script src="vendor/codemirror/addon/edit/matchbrackets.min.js"></script>
+<script src="config.js"></script>
+<script src="util.js"></script>
+<script src="system.js"></script>
+<script src="markdown.js"></script>
+<script src="viz/core.js"></script>
+<script src="viz/glossary.js"></script>
+<script src="viz/thread_grid.js"></script>
+<script src="viz/grid_2d.js"></script>
+<script src="viz/step_kernel.js"></script>
+<script src="viz/memory_path.js"></script>
+<script src="viz/tile_walk.js"></script>
+<script src="viz/race.js"></script>
+<script src="viz/scan_tree.js"></script>
+<script src="viz/warp_lanes.js"></script>
+<script src="viz/warp_compact.js"></script>
+<script src="viz/memory_access.js"></script>
+<script src="viz/softmax_numerics.js"></script>
+<script src="viz/fragment_layout.js"></script>
+<script src="viz/chart_measured.js"></script>
+<script src="viz/demo.js"></script>
+<script src="editor.js"></script>
+<script src="results.js"></script>
+<script src="arena_data.js"></script>
+<script src="arena_verdict.js"></script>
+<script src="arena_docs.js"></script>
+<script src="arena_console.js"></script>
+<script src="arena_problem.js"></script>
+<script src="arena_list.js"></script>
+<script src="landing.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+{
+ "id": 111,
+ "slug": "gpu-hash-map",
+ "title": "GPU Hash Map",
+ "difficulty": "Hard",
+ "kind": "design",
+ "tags": ["atomics", "indexing", "memory-management", "batching"],
+ "learn": ["p21_histogram", "p19_filter"],
+ "similar": ["buffer-pool", "vector-index", "histogram"],
+ "perf": true,
+ "hints": [
+  "Open addressing with linear probing and atomicCAS on the key slot is the classic GPU table. Reserve two key values: EMPTY (never used) and TOMB (a deleted entry). A lookup stops at EMPTY, never at a TOMB, or it will miss keys that were inserted behind a deleted one.",
+  "A batch can contain the same key many times and 'the last one wins'. Do not try to make threads agree through the value: let every thread find (or claim) the slot of its key, then use atomicMax on a per-slot array to record the highest batch index that targets the slot; in a second kernel only that thread writes its value.",
+  "Keep an UPPER BOUND of the occupied slots (live keys + tombstones) on the host, and let the device keep exact counters with atomics. Only read the counters back when the bound says a rebuild might be needed. A rebuild is a kernel that moves every live entry of the old table into a new one: no data goes through the host.",
+  "Tombstones are only reclaimed by a rebuild, and a rebuild into a table of the same size can reuse the previous table as a spare (ping-pong), so a workload that inserts and erases forever neither grows without bound nor allocates without bound."
+ ],
+ "limits": {
+  "allocations": "16 + 4*lg",
+  "device_bytes_peak": "160*(peak_live + max_batch) + 4*MB",
+  "h2d_bytes": "in_bytes + 4*KB",
+  "d2h_bytes": "out_bytes + 64*calls + 4*KB",
+  "memcpy_calls": "3*calls + 16"
+ },
+ "tests": [
+  {"name": "Example 1", "example": true,
+   "ops": ["map_create(4)", "insert(keys=[5,7,5], values=[10,20,30])", "lookup([5,7,9]) -> found=[1,1,0], values=[30,20,0]", "size() -> 2"]},
+  {"name": "Example 2", "example": true,
+   "ops": ["map_create(4)", "insert([1,2,3], [100,200,300])", "erase([2,2,9])", "lookup([1,2,3]) -> found=[1,0,1], values=[100,0,300]", "insert([2],[7])", "lookup([2]) -> found=[1], values=[7]", "size() -> 3"]},
+  {"name": "Duplicate keys inside one batch: the last occurrence wins"},
+  {"name": "Key 0 and the largest legal keys"},
+  {"name": "Empty map, empty batches, absent keys"},
+  {"name": "Colliding keys: multiples of 65,536 and of 2^20"},
+  {"name": "Erase every other key, then look everything up (probing past tombstones)"},
+  {"name": "Fuzz: 600 random operations on 300 keys, starting from capacity 2"},
+  {"name": "Growth: from capacity 2 to 300,000 keys in 40 batches"},
+  {"name": "Churn: 1,000 live keys, 300 rounds of erasing the oldest and inserting new ones"},
+  {"name": "Mixed workload: 1.2 million inserts, 3.6 million lookups, erases, re-inserts and churn", "heavy": true}
+ ],
+ "timeout_s": 90
+}

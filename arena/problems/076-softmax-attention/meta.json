@@ -1,0 +1,48 @@
+{
+  "id": 76,
+  "slug": "softmax-attention",
+  "title": "Softmax Attention",
+  "difficulty": "Hard",
+  "tags": ["attention", "softmax", "matmul", "online-algorithm", "shared-memory", "numerics", "llm"],
+  "learn": ["p16_matmul_tiled", "p22_softmax"],
+  "similar": ["causal-attention", "flash-attention", "softmax"],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "O = softmax(Q Kᵀ / √d) V. Each query row is independent: row i of O only needs row i of Q, all of K and all of V. A straightforward plan is three kernels: scores S = QKᵀ/√d (M x N), softmax of every row of S, then O = P V. That is correct but writes and re-reads an M x N matrix.",
+    "Softmax needs the row maximum for numerical stability: the tests include scores of magnitude ~100, where exp() overflows without it.",
+    "To avoid materializing S, process K and V in tiles and keep a running maximum m and running sum l per query row. When a new tile raises the maximum, rescale the accumulated output and l by exp(m_old - m_new) (online softmax).",
+    "Keep a block of query rows (and their partial outputs) on chip, stream tiles of K and V through shared memory, and divide by l once at the very end. Mask keys beyond N in the last tile."
+  ],
+  "params": [
+    {"name": "Q", "type": "float", "role": "in", "size": "M*d", "shape": ["M", "d"], "gen": {"kind": "normal", "mean": 0, "std": 1}},
+    {"name": "K", "type": "float", "role": "in", "size": "N*d", "shape": ["N", "d"], "gen": {"kind": "normal", "mean": 0, "std": 1}},
+    {"name": "V", "type": "float", "role": "in", "size": "N*d", "shape": ["N", "d"], "gen": {"kind": "normal", "mean": 0, "std": 1}},
+    {"name": "output", "type": "float", "role": "out", "size": "M*d", "shape": ["M", "d"]},
+    {"name": "M", "type": "int", "role": "scalar"},
+    {"name": "N", "type": "int", "role": "scalar"},
+    {"name": "d", "type": "int", "role": "scalar"}
+  ],
+  "check": {"mode": "close", "atol": 1e-4, "rtol": 1e-3},
+  "tests": [
+    {"name": "Example 1", "example": true, "scalars": {"M": 2, "N": 3, "d": 2},
+     "data": {"Q": [1, 0, 0, 1], "K": [1, 0, 0, 1, 1, 1], "V": [1, 2, 3, 4, 5, 6]},
+     "expect": {"output": [3.0, 4.0, 3.406673, 4.406673]}},
+    {"name": "Example 2", "example": true, "scalars": {"M": 1, "N": 2, "d": 1},
+     "data": {"Q": [0], "K": [3, -3], "V": [10, 20]}, "expect": {"output": [15]}},
+    {"name": "M = N = d = 1", "scalars": {"M": 1, "N": 1, "d": 1}},
+    {"name": "M = 33, N = 45, d = 17 (nothing is a multiple of a tile size)", "scalars": {"M": 33, "N": 45, "d": 17}},
+    {"name": "M = 70, N = 130, d = 128", "scalars": {"M": 70, "N": 130, "d": 128}},
+    {"name": "M = 48, N = 257, d = 64, large scores (|s| ~ 100: needs the max trick)", "scalars": {"M": 48, "N": 257, "d": 64},
+     "gen": {"Q": {"kind": "normal", "mean": 0, "std": 3.5}, "K": {"kind": "normal", "mean": 0, "std": 3.5}}},
+    {"name": "M = 100, N = 1000, d = 32 (many tiles)", "scalars": {"M": 100, "N": 1000, "d": 32}},
+    {"name": "M = N = 8192, d = 64", "scalars": {"M": 8192, "N": 8192, "d": 64}, "heavy": true, "oracle": "gpu",
+     "bench": {"bytes": "4*d*(2*M + 2*N)", "flops": "4*M*N*d"}}
+  ],
+  "sanitizers": ["memcheck", "racecheck"],
+  "timeout_s": 60,
+  "languages": {
+    "cuda": {"status": "full"},
+    "triton": {"status": "full", "reason": "Flash-style online softmax: tile Q, stream K/V, tl.dot for scores and PV.", "note": "Triton is a natural fit: tl.dot + online rescaling, never materialize the M x N scores."}
+  }
+}

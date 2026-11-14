@@ -1,0 +1,195 @@
+{
+ "id": 35,
+ "slug": "softmax",
+ "title": "Softmax",
+ "difficulty": "Medium",
+ "tags": [
+  "softmax",
+  "reduction",
+  "numerics",
+  "online-algorithm",
+  "multi-kernel",
+  "memory-bound"
+ ],
+ "learn": [
+  "p22_softmax",
+  "p18_reduce_sum"
+ ],
+ "similar": [
+  "log-softmax-rows",
+  "cross-entropy",
+  "softmax-attention"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "`exp(x)` overflows to infinity for x above ~88, so the textbook formula fails on large inputs. Softmax is unchanged if you subtract any constant from all inputs: subtract the maximum first. That makes you need the global maximum and the global sum of `exp(x - max)` before you can write a single output.",
+  "One block cannot do N = 20 million elements efficiently and blocks cannot synchronize. Plan three phases: (1) a reduction for the statistics, (2) combining the per-block results, (3) an elementwise pass that writes `exp(x - max) / sum`. Phases 1 and 2 are the multi-block reductions of Reduction Sum.",
+  "You can compute the maximum and the sum in ONE pass (online softmax): keep a running pair `(m, s)` meaning `s = sum of exp(x_i - m)`. Adding `x`: if `x > m`, then `s = s * exp(m - x) + 1` and `m = x`; else `s += exp(x - m)`. Two pairs combine as `m = max(m1, m2)`, `s = s1 * exp(m1 - m) + s2 * exp(m2 - m)`. Mind `m = -INFINITY` for threads or blocks that saw no data.",
+  "Write per-block pairs to a scratch buffer, combine them with a one-block kernel into the global `(max, sum)`, then launch the elementwise kernel. The input is read twice in total and the output written once: 12 bytes per element is the realistic floor."
+ ],
+ "params": [
+  {
+   "name": "input",
+   "type": "float",
+   "role": "in",
+   "size": "N",
+   "gen": {
+    "kind": "uniform",
+    "lo": -10,
+    "hi": 10
+   }
+  },
+  {
+   "name": "output",
+   "type": "float",
+   "role": "out",
+   "size": "N"
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "close",
+  "atol": 1e-10,
+  "rtol": 0.0002
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "scalars": {
+    "N": 3
+   },
+   "data": {
+    "input": [
+     1,
+     2,
+     3
+    ]
+   },
+   "expect": {
+    "output": [
+     0.09003057,
+     0.2447285,
+     0.665241
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (large values: exp(1000) overflows)",
+   "example": true,
+   "scalars": {
+    "N": 4
+   },
+   "data": {
+    "input": [
+     1000,
+     1001,
+     999,
+     1000
+    ]
+   },
+   "expect": {
+    "output": [
+     0.1966119,
+     0.5344466,
+     0.07232949,
+     0.1966119
+    ]
+   }
+  },
+  {
+   "name": "N = 1",
+   "scalars": {
+    "N": 1
+   }
+  },
+  {
+   "name": "N = 257",
+   "scalars": {
+    "N": 257
+   }
+  },
+  {
+   "name": "N = 100,003",
+   "scalars": {
+    "N": 100003
+   }
+  },
+  {
+   "name": "N = 1,000,003, wide range [-60, 60]",
+   "scalars": {
+    "N": 1000003
+   },
+   "gen": {
+    "input": {
+     "kind": "uniform",
+     "lo": -60,
+     "hi": 60
+    }
+   }
+  },
+  {
+   "name": "N = 500,001, large positive values [900, 1000] (exp overflows)",
+   "scalars": {
+    "N": 500001
+   },
+   "gen": {
+    "input": {
+     "kind": "uniform",
+     "lo": 900,
+     "hi": 1000
+    }
+   }
+  },
+  {
+   "name": "N = 300,001, large negative values [-1000, -900] (exp underflows)",
+   "scalars": {
+    "N": 300001
+   },
+   "gen": {
+    "input": {
+     "kind": "uniform",
+     "lo": -1000,
+     "hi": -900
+    }
+   }
+  },
+  {
+   "name": "N = 200,003, all values equal (every output is 1/N)",
+   "scalars": {
+    "N": 200003
+   },
+   "gen": {
+    "input": {
+     "kind": "const",
+     "value": -3.5
+    }
+   }
+  },
+  {
+   "name": "N = 20,000,000",
+   "scalars": {
+    "N": 20000000
+   },
+   "heavy": true,
+   "bench": {
+    "bytes": "12*N",
+    "flops": "4*N"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck",
+  "racecheck"
+ ],
+ "timeout_s": 40,
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "Stable max + sum of exp + divide; one pass over the data with online statistics or two passes.", "note": "A multi-block array needs two or three launches; each program can use tl.max/tl.sum over its tile."}
+ }
+}

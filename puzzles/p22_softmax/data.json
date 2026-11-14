@@ -1,0 +1,811 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Device properties reported by the CUDA runtime",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2c/softmax22.cu",
+   "peak_gbs": 672.1,
+   "peak_gbs_how": "2 x memory clock x bus width / 8, from the values the driver reports (the theoretical peak, not a measurement)"
+  },
+  "times": {
+   "what": "Time of softmax over a 4096 x 4096 float matrix (scores in [-5, 5]; 64 MiB read, 64 MiB written)",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2c/softmax22.cu",
+   "method": "The GPU is first woken with a busy kernel of about one second. Each value is the median of 15 samples, each sample the time of several back-to-back launches measured with CUDA events. The program is run 5 times; the value is the median of those 5, min and max show the spread. A value is marked not reliable if its 5 results differ by more than 15 percent. Compiled with nvcc -O3. 3 launches per sample for the naive kernel and 20 for the others. 'naive' is puzzles/p22_softmax/naive.cu and 'reference' is solution.cu, both unmodified. 'fast_exp' and 'no_max_pass' are copies of the reference with expf replaced by __expf, or with the maximum pass removed. 'max_diff_vs_reference' is the largest absolute difference of any output from the reference's output. 'gbs' is 8 bytes per element divided by the time.",
+   "series": [
+    {
+     "key": "naive",
+     "label": "Naive: one thread per row (naive.cu)",
+     "value": 2.2192,
+     "min": 2.2121,
+     "max": 2.3026,
+     "reliable": true,
+     "gbs": 60.0,
+     "max_diff_vs_reference": 1.071e-08
+    },
+    {
+     "key": "reference",
+     "label": "Block per row: three passes (the reference)",
+     "value": 0.2339,
+     "min": 0.2335,
+     "max": 0.2343,
+     "reliable": true,
+     "gbs": 574.0,
+     "max_diff_vs_reference": 0
+    },
+    {
+     "key": "fast_exp",
+     "label": "Reference with __expf",
+     "value": 0.2336,
+     "min": 0.2331,
+     "max": 0.234,
+     "reliable": true,
+     "gbs": 575.0,
+     "max_diff_vs_reference": 6.985e-10
+    },
+    {
+     "key": "no_max_pass",
+     "label": "Reference without the maximum pass (wrong for large scores)",
+     "value": 0.234,
+     "min": 0.2337,
+     "max": 0.2341,
+     "reliable": true,
+     "gbs": 574.0,
+     "max_diff_vs_reference": 9.313e-10
+    }
+   ],
+   "n": 4096
+  },
+  "numerics": {
+   "what": "Softmax of the row [1, 2, 3] + s computed on the GPU in float, without subtracting the maximum ('plain') and with it ('stable'), for many values of s",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2c/softmax22.cu",
+   "method": "One thread per row computes e[j] = expf(x[j]), their sum, e[j] / sum; and the same with expf(x[j] - max). All in 32-bit float. The values are printed with 9 significant digits. The 5 program runs gave identical values. 'inf' and 'nan' are strings. 'key' is p<shift> for a shift >= 0 and n<-shift> for a negative one.",
+   "rows": [
+    {
+     "key": "n200",
+     "shift": -200,
+     "exp": [
+      0,
+      0,
+      0
+     ],
+     "sum": 0,
+     "plain": [
+      "nan",
+      "nan",
+      "nan"
+     ],
+     "max": -197,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    },
+    {
+     "key": "n150",
+     "shift": -150,
+     "exp": [
+      0,
+      0,
+      0
+     ],
+     "sum": 0,
+     "plain": [
+      "nan",
+      "nan",
+      "nan"
+     ],
+     "max": -147,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    },
+    {
+     "key": "n110",
+     "shift": -110,
+     "exp": [
+      0,
+      0,
+      0
+     ],
+     "sum": 0,
+     "plain": [
+      "nan",
+      "nan",
+      "nan"
+     ],
+     "max": -107,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    },
+    {
+     "key": "n104",
+     "shift": -104,
+     "exp": [
+      1.40129846e-45,
+      5.60519386e-45,
+      1.40129846e-44
+     ],
+     "sum": 2.1019477e-44,
+     "plain": [
+      0.0666666701,
+      0.266666681,
+      0.666666687
+     ],
+     "max": -101,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    },
+    {
+     "key": "n103",
+     "shift": -103,
+     "exp": [
+      5.60519386e-45,
+      1.40129846e-44,
+      3.78350585e-44
+     ],
+     "sum": 5.7453237e-44,
+     "plain": [
+      0.097560972,
+      0.243902445,
+      0.658536613
+     ],
+     "max": -100,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    },
+    {
+     "key": "n100",
+     "shift": -100,
+     "exp": [
+      1.00893489e-43,
+      2.74654499e-43,
+      7.46892081e-43
+     ],
+     "sum": 1.12244007e-42,
+     "plain": [
+      0.0898876414,
+      0.244694129,
+      0.665418208
+     ],
+     "max": -97,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    },
+    {
+     "key": "n95",
+     "shift": -95,
+     "exp": [
+      1.50079066e-41,
+      4.07960022e-41,
+      1.10894557e-40
+     ],
+     "sum": 1.66698465e-40,
+     "plain": [
+      0.0900302604,
+      0.244729325,
+      0.665240407
+     ],
+     "max": -92,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    },
+    {
+     "key": "n90",
+     "shift": -90,
+     "exp": [
+      2.22736391e-39,
+      6.05460149e-39,
+      1.64581145e-38
+     ],
+     "sum": 2.47400813e-38,
+     "plain": [
+      0.0900305808,
+      0.244728446,
+      0.665240943
+     ],
+     "max": -87,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    },
+    {
+     "key": "n88",
+     "shift": -88,
+     "exp": [
+      1.64581145e-38,
+      4.47377931e-38,
+      1.21609938e-37
+     ],
+     "sum": 1.82805842e-37,
+     "plain": [
+      0.0900305733,
+      0.244728461,
+      0.665241003
+     ],
+     "max": -85,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    },
+    {
+     "key": "n80",
+     "shift": -80,
+     "exp": [
+      4.90609499e-35,
+      1.33361487e-34,
+      3.62514101e-34
+     ],
+     "sum": 5.44936544e-34,
+     "plain": [
+      0.0900305733,
+      0.244728476,
+      0.665240943
+     ],
+     "max": -77,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    },
+    {
+     "key": "n50",
+     "shift": -50,
+     "exp": [
+      5.2428857e-22,
+      1.42516414e-21,
+      3.87399781e-21
+     ],
+     "sum": 5.82345047e-21,
+     "plain": [
+      0.0900305733,
+      0.244728476,
+      0.665240943
+     ],
+     "max": -47,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    },
+    {
+     "key": "n10",
+     "shift": -10,
+     "exp": [
+      0.000123409802,
+      0.000335462624,
+      0.000911881973
+     ],
+     "sum": 0.00137075433,
+     "plain": [
+      0.0900305733,
+      0.244728476,
+      0.665241003
+     ],
+     "max": -7,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p0",
+     "shift": 0,
+     "exp": [
+      2.71828175,
+      7.38905621,
+      20.085537
+     ],
+     "sum": 30.1928749,
+     "plain": [
+      0.0900305733,
+      0.244728476,
+      0.665240943
+     ],
+     "max": 3,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p10",
+     "shift": 10,
+     "exp": [
+      59874.1445,
+      162754.797,
+      442413.406
+     ],
+     "sum": 665042.375,
+     "plain": [
+      0.0900305733,
+      0.244728461,
+      0.665240943
+     ],
+     "max": 13,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p50",
+     "shift": 50,
+     "exp": [
+      1.40934904e+22,
+      3.83100774e+22,
+      1.0413759e+23
+     ],
+     "sum": 1.5654116e+23,
+     "plain": [
+      0.0900305733,
+      0.244728461,
+      0.665240943
+     ],
+     "max": 53,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p80",
+     "shift": 80,
+     "exp": [
+      1.50609736e+35,
+      4.09399685e+35,
+      1.11286373e+36
+     ],
+     "sum": 1.67287318e+36,
+     "plain": [
+      0.0900305733,
+      0.244728461,
+      0.665240943
+     ],
+     "max": 83,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p85",
+     "shift": 85,
+     "exp": [
+      2.23524653e+37,
+      6.07603035e+37,
+      1.65163627e+38
+     ],
+     "sum": 2.48276408e+38,
+     "plain": [
+      0.0900305659,
+      0.244728461,
+      0.665240943
+     ],
+     "max": 88,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p86",
+     "shift": 86,
+     "exp": [
+      6.07603035e+37,
+      1.65163627e+38,
+      "inf"
+     ],
+     "sum": "inf",
+     "plain": [
+      0,
+      0,
+      "nan"
+     ],
+     "max": 89,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p87",
+     "shift": 87,
+     "exp": [
+      1.65163627e+38,
+      "inf",
+      "inf"
+     ],
+     "sum": "inf",
+     "plain": [
+      0,
+      "nan",
+      "nan"
+     ],
+     "max": 90,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p88",
+     "shift": 88,
+     "exp": [
+      "inf",
+      "inf",
+      "inf"
+     ],
+     "sum": "inf",
+     "plain": [
+      "nan",
+      "nan",
+      "nan"
+     ],
+     "max": 91,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p89",
+     "shift": 89,
+     "exp": [
+      "inf",
+      "inf",
+      "inf"
+     ],
+     "sum": "inf",
+     "plain": [
+      "nan",
+      "nan",
+      "nan"
+     ],
+     "max": 92,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p90",
+     "shift": 90,
+     "exp": [
+      "inf",
+      "inf",
+      "inf"
+     ],
+     "sum": "inf",
+     "plain": [
+      "nan",
+      "nan",
+      "nan"
+     ],
+     "max": 93,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p100",
+     "shift": 100,
+     "exp": [
+      "inf",
+      "inf",
+      "inf"
+     ],
+     "sum": "inf",
+     "plain": [
+      "nan",
+      "nan",
+      "nan"
+     ],
+     "max": 103,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p150",
+     "shift": 150,
+     "exp": [
+      "inf",
+      "inf",
+      "inf"
+     ],
+     "sum": "inf",
+     "plain": [
+      "nan",
+      "nan",
+      "nan"
+     ],
+     "max": 153,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    },
+    {
+     "key": "p200",
+     "shift": 200,
+     "exp": [
+      "inf",
+      "inf",
+      "inf"
+     ],
+     "sum": "inf",
+     "plain": [
+      "nan",
+      "nan",
+      "nan"
+     ],
+     "max": 203,
+     "stable": [
+      0.0900305659,
+      0.244728476,
+      0.665240884
+     ]
+    }
+   ]
+  },
+  "checks": {
+   "what": "Wrong solutions run through `python3 pz.py check --file`: how many of the puzzle's tests each passes and what the sanitizers say",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2c/mistakes/ and pz.py check",
+   "method": "Each file in learning/measure/v2c/mistakes/ is a copy of the reference solution with one likely mistake. It was checked with the puzzle's own tests and sanitizers (nvcc -O2 -lineinfo). The check ran once per file; the verdicts of a race can change between runs.",
+   "rows": [
+    {
+     "key": "no_max",
+     "label": "exp of the raw score, no maximum subtracted",
+     "file": "learning/measure/v2c/mistakes/p22_no_max.cu",
+     "tests_passed": 3,
+     "tests_total": 5,
+     "tests": [
+      {
+       "name": "1 row x 4 columns (fewer elements than threads)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "4 x 1000, values in [-100, 100] (exp() overflows without max-subtraction)",
+       "pass": false,
+       "message": "out: 236 of 4000 values are wrong (max error inf). First: out[0][11] expected 0.0118869 but got nan"
+      },
+      {
+       "name": "7 x 257 (one element more than a thread each)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "3 x 300, every value in [-300, -200] (a row where the maximum is negative)",
+       "pass": false,
+       "message": "out: 900 of 900 values are wrong (max error inf). First: out[0][0] expected 2.18799e-41 but got nan"
+      },
+      {
+       "name": "4096 x 4096 (64 MB in, 64 MB out; benchmark)",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 28,
+     "first_report": ""
+    },
+    {
+     "key": "max_from_zero",
+     "label": "The running maximum starts at 0",
+     "file": "learning/measure/v2c/mistakes/p22_max_from_zero.cu",
+     "tests_passed": 4,
+     "tests_total": 5,
+     "tests": [
+      {
+       "name": "1 row x 4 columns (fewer elements than threads)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "4 x 1000, values in [-100, 100] (exp() overflows without max-subtraction)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "7 x 257 (one element more than a thread each)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "3 x 300, every value in [-300, -200] (a row where the maximum is negative)",
+       "pass": false,
+       "message": "out: 900 of 900 values are wrong (max error inf). First: out[0][0] expected 2.18799e-41 but got nan"
+      },
+      {
+       "name": "4096 x 4096 (64 MB in, 64 MB out; benchmark)",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 40,
+     "first_report": ""
+    },
+    {
+     "key": "no_scratch_barrier",
+     "label": "No barrier before the scratch array is reused",
+     "file": "learning/measure/v2c/mistakes/p22_no_scratch_barrier.cu",
+     "tests_passed": 5,
+     "tests_total": 5,
+     "tests": [
+      {
+       "name": "1 row x 4 columns (fewer elements than threads)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "4 x 1000, values in [-100, 100] (exp() overflows without max-subtraction)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "7 x 257 (one element more than a thread each)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "3 x 300, every value in [-300, -200] (a row where the maximum is negative)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "4096 x 4096 (64 MB in, 64 MB out; benchmark)",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "8 shared-memory hazard(s): 596 error(s), 88 warning(s)",
+      "synccheck": "clean"
+     },
+     "score": 80,
+     "first_report": "Error: Potential RAW hazard detected at __shared__ 0x8 in block (0,0,0) :",
+     "perf": [
+      {
+       "name": "4096x4096",
+       "ms": 0.2161,
+       "reference_ms": 0.2219,
+       "tier": "gold"
+      }
+     ]
+    },
+    {
+     "key": "early_return",
+     "label": "Threads without a column return early",
+     "file": "learning/measure/v2c/mistakes/p22_early_return.cu",
+     "tests_passed": 5,
+     "tests_total": 5,
+     "tests": [
+      {
+       "name": "1 row x 4 columns (fewer elements than threads)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "4 x 1000, values in [-100, 100] (exp() overflows without max-subtraction)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "7 x 257 (one element more than a thread each)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "3 x 300, every value in [-300, -200] (a row where the maximum is negative)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "4096 x 4096 (64 MB in, 64 MB out; benchmark)",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 100,
+     "first_report": "",
+     "perf": [
+      {
+       "name": "4096x4096",
+       "ms": 0.2169,
+       "reference_ms": 0.2219,
+       "tier": "gold"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

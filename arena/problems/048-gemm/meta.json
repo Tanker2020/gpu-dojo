@@ -1,0 +1,349 @@
+{
+ "id": 48,
+ "slug": "gemm",
+ "title": "GEMM",
+ "difficulty": "Medium",
+ "tags": [
+  "matmul",
+  "tiling",
+  "shared-memory",
+  "compute-bound",
+  "coalescing"
+ ],
+ "learn": [
+  "p15_matmul_naive",
+  "p16_matmul_tiled"
+ ],
+ "similar": [
+  "batched-matmul",
+  "matmul-fp16",
+  "linear-relu"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "`C[i][j] = alpha * (sum over k of A[i][k] * B[k][j]) + beta * C[i][j]`. One thread per output element, each running the k loop in global memory, is correct, but every element of A and B is then re-read from memory M or N times. This kernel is limited by memory traffic and instruction issue, not by the FP32 units.",
+  "Tile it like in the tiled-matmul puzzle: a thread block computes a BM x BN tile of C, marching over K in steps of BK, staging a BM x BK tile of A and a BK x BN tile of B in shared memory. Do not assume M, N, K are multiples of the tile: guard the loads (store 0 outside the matrix) and the final stores.",
+  "Shared-memory tiling alone leaves the FP32 pipes starved (each FMA needs two shared-memory loads). Register blocking fixes that: each thread computes a small TM x TN patch of C (for example 8 x 8) from TM values of A and TN values of B loaded once per k step, so the FMA : load ratio becomes 64 : 16 instead of 1 : 2. A 128 x 128 block tile with 256 threads of 8 x 8 outputs is a classic starting point.",
+  "The epilogue: when `beta == 0` do NOT read `C` at all (BLAS semantics: its contents, even NaN, are ignored); otherwise `C = alpha * acc + beta * C`. Pad the shared tile of A (for example `BM + 4` columns) so the transposed stores do not hit the same bank, and read shared memory as `float4`."
+ ],
+ "params": [
+  {
+   "name": "A",
+   "type": "float",
+   "role": "in",
+   "size": "M*K",
+   "shape": [
+    "M",
+    "K"
+   ],
+   "gen": {
+    "kind": "uniform",
+    "lo": -1,
+    "hi": 1
+   }
+  },
+  {
+   "name": "B",
+   "type": "float",
+   "role": "in",
+   "size": "K*N",
+   "shape": [
+    "K",
+    "N"
+   ],
+   "gen": {
+    "kind": "uniform",
+    "lo": -1,
+    "hi": 1
+   }
+  },
+  {
+   "name": "C",
+   "type": "float",
+   "role": "inout",
+   "size": "M*N",
+   "shape": [
+    "M",
+    "N"
+   ],
+   "gen": {
+    "kind": "uniform",
+    "lo": -1,
+    "hi": 1
+   }
+  },
+  {
+   "name": "M",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "K",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "alpha",
+   "type": "float",
+   "role": "scalar"
+  },
+  {
+   "name": "beta",
+   "type": "float",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "C": {
+   "mode": "close",
+   "atol": 0.001,
+   "rtol": 0.0001
+  }
+ },
+ "tests": [
+  {
+   "name": "Example 1 (2 x 2 x 2, alpha = 2, beta = 1)",
+   "example": true,
+   "scalars": {
+    "M": 2,
+    "N": 2,
+    "K": 2,
+    "alpha": 2,
+    "beta": 1
+   },
+   "data": {
+    "A": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "B": [
+     5,
+     6,
+     7,
+     8
+    ],
+    "C": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   "expect": {
+    "C": [
+     39,
+     45,
+     87,
+     101
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (beta = 0: the old contents of C are ignored)",
+   "example": true,
+   "scalars": {
+    "M": 2,
+    "N": 3,
+    "K": 1,
+    "alpha": 2,
+    "beta": 0
+   },
+   "data": {
+    "A": [
+     1,
+     2
+    ],
+    "B": [
+     1,
+     2,
+     3
+    ],
+    "C": [
+     5,
+     5,
+     5,
+     5,
+     5,
+     5
+    ]
+   },
+   "expect": {
+    "C": [
+     2,
+     4,
+     6,
+     4,
+     8,
+     12
+    ]
+   }
+  },
+  {
+   "name": "M = N = K = 1",
+   "scalars": {
+    "M": 1,
+    "N": 1,
+    "K": 1,
+    "alpha": 1.5,
+    "beta": 0.5
+   }
+  },
+  {
+   "name": "K = 5 (shorter than one k tile)",
+   "scalars": {
+    "M": 33,
+    "N": 47,
+    "K": 5,
+    "alpha": 1,
+    "beta": 1
+   }
+  },
+  {
+   "name": "M = 1: a vector times a matrix",
+   "scalars": {
+    "M": 1,
+    "N": 4097,
+    "K": 33,
+    "alpha": 0.5,
+    "beta": 0
+   }
+  },
+  {
+   "name": "N = 1: a matrix times a vector",
+   "scalars": {
+    "M": 130,
+    "N": 1,
+    "K": 65,
+    "alpha": -2,
+    "beta": 1
+   }
+  },
+  {
+   "name": "127 x 129 x 131 (nothing is a multiple of a tile size)",
+   "scalars": {
+    "M": 127,
+    "N": 129,
+    "K": 131,
+    "alpha": 1,
+    "beta": 1
+   }
+  },
+  {
+   "name": "128 x 128 x 8 (exactly one block tile)",
+   "scalars": {
+    "M": 128,
+    "N": 128,
+    "K": 8,
+    "alpha": 1,
+    "beta": 0.5
+   }
+  },
+  {
+   "name": "300 x 257 x 513, alpha = -0.75, beta = 0.25",
+   "scalars": {
+    "M": 300,
+    "N": 257,
+    "K": 513,
+    "alpha": -0.75,
+    "beta": 0.25
+   }
+  },
+  {
+   "name": "alpha = 0: C = beta * C",
+   "scalars": {
+    "M": 70,
+    "N": 90,
+    "K": 40,
+    "alpha": 0,
+    "beta": 2
+   }
+  },
+  {
+   "name": "beta = 0 and C is full of NaN (must not be read)",
+   "scalars": {
+    "M": 100,
+    "N": 70,
+    "K": 50,
+    "alpha": 1.25,
+    "beta": 0
+   },
+   "gen": {
+    "C": {
+     "kind": "custom",
+     "name": "nan_fill"
+    }
+   }
+  },
+  {
+   "name": "K = 2048, long sums (all entries positive)",
+   "scalars": {
+    "M": 96,
+    "N": 100,
+    "K": 2048,
+    "alpha": 1,
+    "beta": 1
+   },
+   "gen": {
+    "A": {
+     "kind": "uniform",
+     "lo": 0,
+     "hi": 1
+    },
+    "B": {
+     "kind": "uniform",
+     "lo": 0,
+     "hi": 1
+    }
+   }
+  },
+  {
+   "name": "2048 x 2048 x 2048",
+   "scalars": {
+    "M": 2048,
+    "N": 2048,
+    "K": 2048,
+    "alpha": 1,
+    "beta": 0.5
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "4*(M*K+K*N+2*M*N)",
+    "flops": "2*M*N*K"
+   }
+  },
+  {
+   "name": "4000 x 1500 x 2500 (not multiples of the tile)",
+   "scalars": {
+    "M": 4000,
+    "N": 1500,
+    "K": 2500,
+    "alpha": 1,
+    "beta": 0.5
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "4*(M*K+K*N+2*M*N)",
+    "flops": "2*M*N*K"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck",
+  "racecheck"
+ ],
+ "timeout_s": 60,
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "adapted", "reason": "Same task, but the CUDA register-blocked shared-memory SGEMM is replaced by tl.dot.", "note": "Use tl.dot with input_precision='ieee' (TF32 fails the 1e-3 check) and tune BLOCK_M/N/K; you cannot write the shared-memory/register-blocked SIMT kernel.", "perf": true}
+ }
+}

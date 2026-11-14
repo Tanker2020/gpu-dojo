@@ -1,0 +1,18 @@
+{
+  "title": "Blocks",
+  "number": 6,
+  "chapter": "Threads & Indexing",
+  "summary": "Use many blocks to process arrays of any size.",
+  "concepts": [
+    "blockIdx",
+    "blockDim",
+    "global index",
+    "grid"
+  ],
+  "hints": [
+    "One block holds at most 1024 threads, so big arrays need many blocks. A thread's index within its block is no longer its index in the array.",
+    "Block b covers the elements b * blockDim.x through b * blockDim.x + blockDim.x - 1. Add the thread's offset inside the block.",
+    "int i = blockIdx.x * blockDim.x + threadIdx.x; then guard with if (i < size), because the last block is usually partly empty."
+  ],
+  "standard": 2
+}

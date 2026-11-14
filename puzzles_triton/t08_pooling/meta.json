@@ -1,0 +1,79 @@
+{
+  "title": "Pooling",
+  "number": 8,
+  "chapter": "Reductions and scans",
+  "summary": "Sum pooling: sliding-window sums from three shifted masked loads of one block; neighbouring programs read overlapping data.",
+  "concepts": [
+    "stencil",
+    "sliding window",
+    "shifted loads",
+    "mask with other=",
+    "edge rule"
+  ],
+  "hints": [
+    "One program handles BLOCK_SIZE neighbouring outputs. Build offsets = tl.program_id(0) * BLOCK_SIZE + tl.arange(0, BLOCK_SIZE) and mask = offsets < n.",
+    "Load a[offsets] three times: once as it is, once shifted one place left, and once two places left. Each load needs the end mask, and the shifted loads also need offsets >= 1 or offsets >= 2.",
+    "Pass other=0.0 to all three loads. At the start of the array the missing term is a negative index, and at the end of the array the extra lanes fall past n; both must add 0."
+  ],
+  "standard": 2,
+  "scoring": {
+    "tests": 50,
+    "memory": 20,
+    "perf": 30
+  },
+  "rules": [
+    {
+      "kind": "jit_kernel",
+      "names": [
+        "pool3_kernel"
+      ],
+      "desc": "The kernel pool3_kernel is a @triton.jit function"
+    },
+    {
+      "kind": "requires_calls",
+      "scope": "jit",
+      "calls": [
+        "tl.program_id",
+        "tl.arange",
+        "tl.load",
+        "tl.store"
+      ],
+      "desc": "The kernel uses tl.program_id, tl.arange, tl.load and tl.store"
+    },
+    {
+      "kind": "masked_memory",
+      "desc": "Every tl.load and tl.store in the kernel has a mask"
+    },
+    {
+      "kind": "load_other",
+      "desc": "Every masked tl.load passes other= (the value masked lanes get)"
+    },
+    {
+      "kind": "forbid_calls",
+      "scope": "host",
+      "calls": [
+        "torch.*",
+        "@tensor_methods",
+        "@escapes"
+      ],
+      "desc": "No torch operation computes the answer"
+    },
+    {
+      "kind": "host_tensor_math",
+      "tensors": [
+        "out",
+        "a"
+      ],
+      "desc": "The launch function does no arithmetic on the tensors"
+    },
+    {
+      "kind": "forbid_imports",
+      "allow": [
+        "triton",
+        "torch",
+        "math"
+      ],
+      "desc": "Only triton, torch and math are imported"
+    }
+  ]
+}

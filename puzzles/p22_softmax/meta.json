@@ -1,0 +1,16 @@
+{
+  "title": "Softmax",
+  "number": 22,
+  "standard": 2,
+  "chapter": "Real Kernels",
+  "summary": "A numerically stable row-wise softmax: block reductions for the max and the sum, then normalize.",
+  "concepts": ["softmax", "numerical stability", "block reduction", "expf vs __expf", "online softmax"],
+  "hints": [
+    "Softmax of a row x: y[j] = exp(x[j] - m) / sum_k exp(x[k] - m), where m = max_k x[k]. Subtracting m changes nothing mathematically but keeps exp() from overflowing.",
+    "One block per row: row = blockIdx.x. Each thread walks the row with a block-stride loop (for (j = threadIdx.x; j < cols; j += blockDim.x)) and keeps a private running max, using -INFINITY for threads that see nothing.",
+    "Write one block-reduction helper (warp shuffle with __shfl_xor_sync or __shfl_down_sync, then 8 warp results in __shared__, then the first warp combines them) and reuse it twice: once with fmaxf for the max, once with + for the sum of exp(x - m). Broadcast the answer through shared memory and a __syncthreads() so every thread can read it.",
+    "Pass 3: out[j] = expf(x[j] - m) / sum. To avoid computing expf twice, you can store the exponentials in out during pass 2 and scale them in pass 3. Reusing a shared scratch array for two reductions needs a __syncthreads() between uses."
+  ],
+  "sanitizers": ["racecheck", "synccheck"],
+  "scoring": {"tests": 50, "sanitizer": 20, "perf": 30}
+}

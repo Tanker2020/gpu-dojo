@@ -1,0 +1,39 @@
+{
+  "id": 1,
+  "slug": "vector-add",
+  "title": "Vector Addition",
+  "difficulty": "Easy",
+  "tags": ["elementwise", "memory-bound"],
+  "learn": ["p02_zip", "p06_blocks"],
+  "similar": ["saxpy", "matrix-addition"],
+  "inspired_by": "LeetGPU",
+  "perf": false,
+  "hints": [
+    "Every output element depends on exactly one element of A and one of B, so give each thread one index.",
+    "The global index of a thread is blockIdx.x * blockDim.x + threadIdx.x. Launch enough blocks to cover N elements: ceil(N / threads).",
+    "N is rarely a multiple of the block size. The last block has threads whose index is >= N: guard the access with `if (i < N)`."
+  ],
+  "params": [
+    {"name": "A", "type": "float", "role": "in", "size": "N", "gen": {"kind": "uniform", "lo": -1000, "hi": 1000}},
+    {"name": "B", "type": "float", "role": "in", "size": "N", "gen": {"kind": "uniform", "lo": -1000, "hi": 1000}},
+    {"name": "C", "type": "float", "role": "out", "size": "N"},
+    {"name": "N", "type": "int", "role": "scalar"}
+  ],
+  "check": {"mode": "close", "atol": 1e-5, "rtol": 1e-5},
+  "tests": [
+    {"name": "Example 1", "example": true, "scalars": {"N": 4},
+     "data": {"A": [1, 2, 3, 4], "B": [5, 6, 7, 8]}, "expect": {"C": [6, 8, 10, 12]}},
+    {"name": "Example 2", "example": true, "scalars": {"N": 3},
+     "data": {"A": [1.5, -1, 0], "B": [0.5, 1, 0]}, "expect": {"C": [2, 0, 0]}},
+    {"name": "N = 1", "scalars": {"N": 1}},
+    {"name": "N = 257 (one full block of 256 plus one element)", "scalars": {"N": 257}},
+    {"name": "N = 1,000,003 (not a multiple of any block size)", "scalars": {"N": 1000003}},
+    {"name": "N = 25,000,000", "scalars": {"N": 25000000}, "heavy": true,
+     "bench": {"bytes": "12*N", "flops": "N"}}
+  ],
+  "sanitizers": ["memcheck"],
+  "languages": {
+    "cuda": {"status": "full"},
+    "triton": {"status": "full", "reason": "Elementwise map over N floats; tl.load/tl.store with a tail mask covers every test.", "perf": false}
+  }
+}

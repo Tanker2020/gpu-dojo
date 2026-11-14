@@ -1,0 +1,272 @@
+{
+ "id": 46,
+ "slug": "kl-divergence",
+ "title": "KL Divergence",
+ "difficulty": "Medium",
+ "tags": [
+  "reduction",
+  "loss",
+  "numerics",
+  "warp-shuffle",
+  "memory-bound"
+ ],
+ "learn": [
+  "p14_row_sum",
+  "p17_warp_sum"
+ ],
+ "similar": [
+  "cross-entropy",
+  "softmax",
+  "rms-norm"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "For each row, `KL(P || Q) = sum_j P[j] * log(P[j] / Q[j])`. It is a row reduction over TWO inputs, like a dot product of `P` with a per-element term. Each row is independent, so there is no cross-row combination at all.",
+  "Watch the zeros: wherever `P[j] == 0` the term is defined as 0, but `0 * log(0 / q)` evaluates to `0 * -inf = NaN`, and if `Q[j]` is also 0 you get `0 * log(0/0)`. Test `P[j] > 0` before taking the log (the problem guarantees `Q[j] > 0` wherever `P[j] > 0`).",
+  "Map the shape to threads: a row of 100,000 entries wants a whole block cooperating on it (each thread a private sum over a stride, then shuffles and one shared-memory step), while a row of 64 entries wants a single warp, or you waste 7/8 of every block.",
+  "Use `float4` loads of `P` and `Q` only when the row start is 16-byte aligned, i.e. `C % 4 == 0`; otherwise load scalars (or handle the head and tail separately). Use `__logf`/`logf` freely: the tolerance allows both."
+ ],
+ "params": [
+  {
+   "name": "P",
+   "type": "float",
+   "role": "in",
+   "size": "N*C",
+   "shape": [
+    "N",
+    "C"
+   ],
+   "gen": {
+    "kind": "custom",
+    "name": "dists"
+   }
+  },
+  {
+   "name": "Q",
+   "type": "float",
+   "role": "in",
+   "size": "N*C",
+   "shape": [
+    "N",
+    "C"
+   ],
+   "gen": {
+    "kind": "custom",
+    "name": "dists"
+   }
+  },
+  {
+   "name": "out",
+   "type": "float",
+   "role": "out",
+   "size": "N"
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "C",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "out": {
+   "mode": "close",
+   "atol": 0.0001,
+   "rtol": 0.001
+  }
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "scalars": {
+    "N": 2,
+    "C": 4
+   },
+   "data": {
+    "P": [
+     0.5,
+     0.25,
+     0.25,
+     0,
+     1,
+     0,
+     0,
+     0
+    ],
+    "Q": [
+     0.25,
+     0.25,
+     0.5,
+     0,
+     0.5,
+     0.25,
+     0.25,
+     0
+    ]
+   },
+   "expect": {
+    "out": [
+     0.1732868,
+     0.6931472
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (identical distributions give 0)",
+   "example": true,
+   "scalars": {
+    "N": 1,
+    "C": 3
+   },
+   "data": {
+    "P": [
+     0.2,
+     0.3,
+     0.5
+    ],
+    "Q": [
+     0.2,
+     0.3,
+     0.5
+    ]
+   },
+   "expect": {
+    "out": [
+     0
+    ]
+   }
+  },
+  {
+   "name": "N = 1, C = 1",
+   "scalars": {
+    "N": 1,
+    "C": 1
+   }
+  },
+  {
+   "name": "N = 7, C = 5",
+   "scalars": {
+    "N": 7,
+    "C": 5
+   }
+  },
+  {
+   "name": "N = 33, C = 1000",
+   "scalars": {
+    "N": 33,
+    "C": 1000
+   }
+  },
+  {
+   "name": "N = 100,003, C = 3 (many tiny rows)",
+   "scalars": {
+    "N": 100003,
+    "C": 3
+   }
+  },
+  {
+   "name": "N = 3, C = 100,003 (very long rows, odd length)",
+   "scalars": {
+    "N": 3,
+    "C": 100003
+   }
+  },
+  {
+   "name": "N = 64, C = 4099 (row starts are not 16-byte aligned)",
+   "scalars": {
+    "N": 64,
+    "C": 4099
+   }
+  },
+  {
+   "name": "N = 500, C = 96, Q = P (every row is exactly 0)",
+   "scalars": {
+    "N": 500,
+    "C": 96
+   },
+   "gen": {
+    "P": {
+     "kind": "custom",
+     "name": "dists_equal"
+    },
+    "Q": {
+     "kind": "custom",
+     "name": "dists_equal"
+    }
+   }
+  },
+  {
+   "name": "N = 300, C = 777, P is mostly exact zeros (0 * log 0 must be 0, not NaN)",
+   "scalars": {
+    "N": 300,
+    "C": 777
+   },
+   "gen": {
+    "P": {
+     "kind": "custom",
+     "name": "dists_sparse"
+    },
+    "Q": {
+     "kind": "custom",
+     "name": "dists_sparse"
+    }
+   }
+  },
+  {
+   "name": "N = 1000, C = 4, P = (almost) one-hot",
+   "scalars": {
+    "N": 1000,
+    "C": 4
+   },
+   "gen": {
+    "P": {
+     "kind": "custom",
+     "name": "dists_onehot"
+    },
+    "Q": {
+     "kind": "custom",
+     "name": "dists_onehot"
+    }
+   }
+  },
+  {
+   "name": "N = 2048, C = 16,384 (long rows)",
+   "scalars": {
+    "N": 2048,
+    "C": 16384
+   },
+   "heavy": true,
+   "bench": {
+    "bytes": "8*N*C+4*N",
+    "flops": "4*N*C"
+   }
+  },
+  {
+   "name": "N = 524,288, C = 64 (many short rows)",
+   "scalars": {
+    "N": 524288,
+    "C": 64
+   },
+   "heavy": true,
+   "bench": {
+    "bytes": "8*N*C+4*N",
+    "flops": "4*N*C"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck",
+  "racecheck"
+ ],
+ "timeout_s": 60,
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "Per-row sum of P*log(P/Q) with the 0*log(0) guard; tl.sum per row.", "note": "One program per row; mask P==0 so Q=0 contributes exactly 0."}
+ }
+}

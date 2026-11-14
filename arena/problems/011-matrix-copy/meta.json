@@ -1,0 +1,179 @@
+{
+ "id": 11,
+ "slug": "matrix-copy",
+ "title": "Matrix Copy",
+ "difficulty": "Easy",
+ "tags": [
+  "2d-indexing",
+  "coalescing",
+  "memory-bound"
+ ],
+ "learn": [
+  "p04_map_2d",
+  "p07_blocks_2d"
+ ],
+ "similar": [
+  "matrix-transpose",
+  "matrix-addition"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "Use a 2D launch with `x` as the column and `y` as the row; element `(row, col)` is at `in[row * N + col]` and goes to `out[row * N + col]`.",
+  "Which of `threadIdx.x` / `threadIdx.y` is the column matters a lot for speed: the 32 threads of a warp are consecutive in `x`. If they walk down a column, every access lands in a different cache line.",
+  "Guard both dimensions with `row < M && col < N`. The tests include odd sizes in both directions."
+ ],
+ "params": [
+  {
+   "name": "input",
+   "type": "float",
+   "role": "in",
+   "size": "M*N",
+   "shape": [
+    "M",
+    "N"
+   ],
+   "gen": {
+    "kind": "uniform",
+    "lo": -1000,
+    "hi": 1000
+   }
+  },
+  {
+   "name": "output",
+   "type": "float",
+   "role": "out",
+   "size": "M*N",
+   "shape": [
+    "M",
+    "N"
+   ]
+  },
+  {
+   "name": "M",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "exact"
+ },
+ "tests": [
+  {
+   "name": "Example 1 (2 x 3)",
+   "example": true,
+   "scalars": {
+    "M": 2,
+    "N": 3
+   },
+   "data": {
+    "input": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ]
+   },
+   "expect": {
+    "output": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (3 x 1)",
+   "example": true,
+   "scalars": {
+    "M": 3,
+    "N": 1
+   },
+   "data": {
+    "input": [
+     7.5,
+     -2,
+     0
+    ]
+   },
+   "expect": {
+    "output": [
+     7.5,
+     -2,
+     0
+    ]
+   }
+  },
+  {
+   "name": "1 x 1",
+   "scalars": {
+    "M": 1,
+    "N": 1
+   }
+  },
+  {
+   "name": "1 x 100 (single row)",
+   "scalars": {
+    "M": 1,
+    "N": 100
+   }
+  },
+  {
+   "name": "100 x 1 (single column)",
+   "scalars": {
+    "M": 100,
+    "N": 1
+   }
+  },
+  {
+   "name": "31 x 67 (odd, not multiples of 32)",
+   "scalars": {
+    "M": 31,
+    "N": 67
+   }
+  },
+  {
+   "name": "257 x 129",
+   "scalars": {
+    "M": 257,
+    "N": 129
+   }
+  },
+  {
+   "name": "1001 x 999",
+   "scalars": {
+    "M": 1001,
+    "N": 999
+   }
+  },
+  {
+   "name": "4096 x 6144",
+   "scalars": {
+    "M": 4096,
+    "N": 6144
+   },
+   "heavy": true,
+   "bench": {
+    "bytes": "8*M*N",
+    "flops": "0"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck"
+ ],
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "Pure 2D copy; tl.load/tl.store of a block with masks."}
+ }
+}

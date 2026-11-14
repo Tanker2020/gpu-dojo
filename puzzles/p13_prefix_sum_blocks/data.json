@@ -1,0 +1,268 @@
+{
+ "schema": 1,
+ "measurements": {
+  "kernels": {
+   "what": "Time of the three launches of the two-level scan of 65536 numbers (the largest size the two-level scheme handles), one by one and together",
+   "unit": "\u00b5s",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2b/scan_blocks.cu",
+   "method": "The GPU is first woken with a busy kernel of about one second. Each value is the median of 15 samples, each sample the time of several back-to-back launches measured with CUDA events. The program is run 5 times; the value is the median of those 5, min and max show the spread. A value is marked not reliable if its 5 results differ by more than 15 percent. Compiled with nvcc -O3. 200 launches per sample for the single kernels and 100 sequences of three launches per sample for the total. The kernels are puzzles/p13_prefix_sum_blocks/solution.cu, unmodified. The result was compared with a running sum on the CPU and agrees.",
+   "series": [
+    {
+     "key": "k1",
+     "label": "scan_blocks, 256 blocks",
+     "value": 2.25,
+     "min": 2.25,
+     "max": 2.27,
+     "reliable": true
+    },
+    {
+     "key": "k2",
+     "label": "scan_blocks, 1 block (the totals)",
+     "value": 1.65,
+     "min": 1.64,
+     "max": 1.66,
+     "reliable": true
+    },
+    {
+     "key": "k3",
+     "label": "add_offsets, 256 blocks",
+     "value": 1.49,
+     "min": 1.46,
+     "max": 1.5,
+     "reliable": true
+    },
+    {
+     "key": "all",
+     "label": "All three, one after the other",
+     "value": 5.39,
+     "min": 5.34,
+     "max": 5.47,
+     "reliable": true
+    }
+   ],
+   "n": 65536,
+   "blocks": 256
+  },
+  "checks": {
+   "what": "Wrong solutions run through `python3 pz.py check --file`: how many of the puzzle's tests each passes and what the sanitizers say",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2b/mistakes/ and pz.py check",
+   "method": "Each file in learning/measure/v2b/mistakes/ is a copy of a likely mistake. It was checked with the puzzle's own tests and sanitizers (nvcc -O2 -lineinfo). The check ran once per file; the verdicts of a race can change between runs.",
+   "rows": [
+    {
+     "key": "adds_own_total",
+     "label": "add_offsets adds scanned_sums[b], not [b - 1]",
+     "file": "learning/measure/v2b/mistakes/p13_adds_own_total.cu",
+     "tests_passed": 1,
+     "tests_total": 4,
+     "tests": [
+      {
+       "name": "size = 256 (one block, no second pass)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 1000 (4 blocks, last one partial)",
+       "pass": false,
+       "message": "out: 744 of 1000 values are wrong (max error 1216). First: out[256] expected 1107 but got 2264"
+      },
+      {
+       "name": "size = 3000 (12 blocks)",
+       "pass": false,
+       "message": "out: 2744 of 3000 values are wrong (max error 1240). First: out[256] expected 1210 but got 2399"
+      },
+      {
+       "name": "size = 65536 (256 blocks)",
+       "pass": false,
+       "message": "out: 65280 of 65536 values are wrong (max error 1297). First: out[256] expected 1153 but got 2327"
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "calls __syncthreads()"
+      },
+      {
+       "ok": true,
+       "rule": "does not use atomics"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 14,
+     "first_report": ""
+    },
+    {
+     "key": "block_zero_adds",
+     "label": "Block 0 also adds",
+     "file": "learning/measure/v2b/mistakes/p13_block_zero_adds.cu",
+     "tests_passed": 1,
+     "tests_total": 4,
+     "tests": [
+      {
+       "name": "size = 256 (one block, no second pass)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 1000 (4 blocks, last one partial)",
+       "pass": false,
+       "message": "runtime: CUDA error after add_offsets: cudaErrorIllegalAddress (an illegal memory access was encountered). Hint: some thread read or wrote memory outside of an allocation. Check your bounds guards (compute-sanitizer below will usually tell you the exact line and thread)."
+      },
+      {
+       "name": "size = 3000 (12 blocks)",
+       "pass": false,
+       "message": "not run"
+      },
+      {
+       "name": "size = 65536 (256 blocks)",
+       "pass": false,
+       "message": "not run"
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "calls __syncthreads()"
+      },
+      {
+       "ok": true,
+       "rule": "does not use atomics"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "44 error(s)",
+      "racecheck": "program hit a fatal CUDA error",
+      "synccheck": "program hit a fatal CUDA error"
+     },
+     "score": 14,
+     "first_report": "Invalid __global__ read of size 4 bytes"
+    },
+    {
+     "key": "no_chunk_total",
+     "label": "scan_blocks never writes the chunk total",
+     "file": "learning/measure/v2b/mistakes/p13_no_chunk_total.cu",
+     "tests_passed": 1,
+     "tests_total": 4,
+     "tests": [
+      {
+       "name": "size = 256 (one block, no second pass)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 1000 (4 blocks, last one partial)",
+       "pass": false,
+       "message": "out: 744 of 1000 values are wrong (max error 3475). First: out[256] expected 1107 but got 5"
+      },
+      {
+       "name": "size = 3000 (12 blocks)",
+       "pass": false,
+       "message": "out: 2744 of 3000 values are wrong (max error 12893). First: out[256] expected 1210 but got 9"
+      },
+      {
+       "name": "size = 65536 (256 blocks)",
+       "pass": false,
+       "message": "out: 65280 of 65536 values are wrong (max error 293671). First: out[256] expected 1153 but got 9"
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "calls __syncthreads()"
+      },
+      {
+       "ok": true,
+       "rule": "does not use atomics"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 14,
+     "first_report": ""
+    },
+    {
+     "key": "unguarded_add",
+     "label": "add_offsets has no i < size guard",
+     "file": "learning/measure/v2b/mistakes/p13_unguarded_add.cu",
+     "tests_passed": 2,
+     "tests_total": 4,
+     "tests": [
+      {
+       "name": "size = 256 (one block, no second pass)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "size = 1000 (4 blocks, last one partial)",
+       "pass": false,
+       "message": "out bounds: Out-of-bounds write! Something wrote after the end of `out` (about 1 element(s) past the end). On a real program this silently corrupts other data. Guard your index with a bounds check."
+      },
+      {
+       "name": "size = 3000 (12 blocks)",
+       "pass": false,
+       "message": "out bounds: Out-of-bounds write! Something wrote after the end of `out` (about 1 element(s) past the end). On a real program this silently corrupts other data. Guard your index with a bounds check."
+      },
+      {
+       "name": "size = 65536 (256 blocks)",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "calls __syncthreads()"
+      },
+      {
+       "ok": true,
+       "rule": "does not use atomics"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "36 error(s)",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 35,
+     "first_report": "Invalid __global__ read of size 4 bytes"
+    }
+   ]
+  }
+ }
+}

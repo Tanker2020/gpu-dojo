@@ -1,0 +1,494 @@
+{
+ "id": 86,
+ "slug": "kmeans",
+ "title": "K-Means Clustering",
+ "difficulty": "Hard",
+ "tags": [
+  "clustering",
+  "reduction",
+  "atomics",
+  "shared-memory",
+  "multi-kernel",
+  "compute-bound"
+ ],
+ "learn": [
+  "p18_reduce_sum",
+  "p21_histogram",
+  "p17_warp_sum"
+ ],
+ "similar": [
+  "nearest-neighbor",
+  "histogram",
+  "scatter-add"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "One iteration has two phases. Assign: for each point, find the nearest of K centroids (N*K*D multiply-adds, the expensive part). Update: for each cluster, the new centroid is the mean of its points. The update is a 'segmented sum' where the segment of a point is its label: a histogram with D+1 values per point (D coordinates and a count of 1).",
+  "Everything is exact integer arithmetic. Distances are sums of squared differences of ints (up to 32 * 2000^2 fits a 32-bit int, but NOT a float exactly: float has 24 bits of mantissa, so near-ties would be decided wrongly). The sums of coordinates of a big cluster can exceed 2^31, so accumulate in 64-bit. The mean is sum / count with C integer division (truncates toward zero, also for negative sums).",
+  "Ties go to the smallest cluster index: keep the first minimum with a strict '<' while looping k = 0 .. K-1. A cluster that no point chose keeps its old centroid (do not divide by zero, do not reset it to 0).",
+  "The centroids are tiny (K*D ints) and every thread reads all of them: put them in shared memory (or constant memory). Global atomics on only K*D distinct addresses are a bottleneck, so accumulate the sums per block in shared memory first and add them to the global sums once per block."
+ ],
+ "params": [
+  {
+   "name": "points",
+   "type": "int",
+   "role": "in",
+   "size": "N*D",
+   "shape": [
+    "N",
+    "D"
+   ],
+   "gen": {
+    "kind": "custom",
+    "name": "blobs"
+   }
+  },
+  {
+   "name": "centroids_init",
+   "type": "int",
+   "role": "in",
+   "size": "K*D",
+   "shape": [
+    "K",
+    "D"
+   ],
+   "gen": {
+    "kind": "custom",
+    "name": "blobs"
+   }
+  },
+  {
+   "name": "labels",
+   "type": "int",
+   "role": "out",
+   "size": "N"
+  },
+  {
+   "name": "centroids",
+   "type": "int",
+   "role": "out",
+   "size": "K*D",
+   "shape": [
+    "K",
+    "D"
+   ]
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "K",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "D",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "iters",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "exact"
+ },
+ "tests": [
+  {
+   "name": "Example 1 (integer division of the means)",
+   "example": true,
+   "scalars": {
+    "N": 4,
+    "K": 2,
+    "D": 1,
+    "iters": 1
+   },
+   "data": {
+    "points": [
+     1,
+     2,
+     9,
+     10
+    ],
+    "centroids_init": [
+     0,
+     10
+    ]
+   },
+   "expect": {
+    "labels": [
+     0,
+     0,
+     1,
+     1
+    ],
+    "centroids": [
+     1,
+     9
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (ties and an empty cluster)",
+   "example": true,
+   "scalars": {
+    "N": 5,
+    "K": 3,
+    "D": 2,
+    "iters": 2
+   },
+   "data": {
+    "points": [
+     0,
+     0,
+     10,
+     0,
+     5,
+     3,
+     5,
+     -3,
+     5,
+     0
+    ],
+    "centroids_init": [
+     0,
+     0,
+     10,
+     0,
+     100,
+     100
+    ]
+   },
+   "expect": {
+    "labels": [
+     0,
+     1,
+     0,
+     0,
+     0
+    ],
+    "centroids": [
+     3,
+     0,
+     10,
+     0,
+     100,
+     100
+    ]
+   }
+  },
+  {
+   "name": "N = 1, K = 1, D = 1",
+   "scalars": {
+    "N": 1,
+    "K": 1,
+    "D": 1,
+    "iters": 3
+   },
+   "gen": {
+    "points": {
+     "kind": "custom",
+     "name": "blobs"
+    },
+    "centroids_init": {
+     "kind": "custom",
+     "name": "blobs"
+    }
+   }
+  },
+  {
+   "name": "N = 1, K = 4, D = 3 (three clusters stay empty)",
+   "scalars": {
+    "N": 1,
+    "K": 4,
+    "D": 3,
+    "iters": 2
+   },
+   "gen": {
+    "points": {
+     "kind": "custom",
+     "name": "blobs"
+    },
+    "centroids_init": {
+     "kind": "custom",
+     "name": "blobs"
+    }
+   }
+  },
+  {
+   "name": "N = 7, K = 7, D = 2 (every point is its own centroid)",
+   "scalars": {
+    "N": 7,
+    "K": 7,
+    "D": 2,
+    "iters": 2
+   },
+   "gen": {
+    "points": {
+     "kind": "custom",
+     "name": "uniform"
+    },
+    "centroids_init": {
+     "kind": "custom",
+     "name": "uniform"
+    }
+   }
+  },
+  {
+   "name": "N = 1000, K = 5, D = 2, 1 iteration",
+   "scalars": {
+    "N": 1000,
+    "K": 5,
+    "D": 2,
+    "iters": 1
+   },
+   "gen": {
+    "points": {
+     "kind": "custom",
+     "name": "blobs"
+    },
+    "centroids_init": {
+     "kind": "custom",
+     "name": "blobs"
+    }
+   }
+  },
+  {
+   "name": "N = 1000, K = 5, D = 2, 10 iterations",
+   "scalars": {
+    "N": 1000,
+    "K": 5,
+    "D": 2,
+    "iters": 10
+   },
+   "gen": {
+    "points": {
+     "kind": "custom",
+     "name": "blobs"
+    },
+    "centroids_init": {
+     "kind": "custom",
+     "name": "blobs"
+    }
+   }
+  },
+  {
+   "name": "N = 5000, K = 8, D = 3, 7 iterations (negative coordinates: truncating division)",
+   "scalars": {
+    "N": 5000,
+    "K": 8,
+    "D": 3,
+    "iters": 7
+   },
+   "gen": {
+    "points": {
+     "kind": "custom",
+     "name": "blobs"
+    },
+    "centroids_init": {
+     "kind": "custom",
+     "name": "blobs"
+    }
+   }
+  },
+  {
+   "name": "N = 3000, K = 6, D = 5, duplicate initial centroids (ties on every point) and a far-away empty cluster",
+   "scalars": {
+    "N": 3000,
+    "K": 6,
+    "D": 5,
+    "iters": 4
+   },
+   "gen": {
+    "points": {
+     "kind": "custom",
+     "name": "dup"
+    },
+    "centroids_init": {
+     "kind": "custom",
+     "name": "dup"
+    }
+   }
+  },
+  {
+   "name": "N = 4099, K = 13, D = 7 (D not a multiple of 4), 5 iterations",
+   "scalars": {
+    "N": 4099,
+    "K": 13,
+    "D": 7,
+    "iters": 5
+   },
+   "gen": {
+    "points": {
+     "kind": "custom",
+     "name": "blobs"
+    },
+    "centroids_init": {
+     "kind": "custom",
+     "name": "blobs"
+    }
+   }
+  },
+  {
+   "name": "N = 20000, K = 128, D = 32 (largest K and D), 3 iterations",
+   "scalars": {
+    "N": 20000,
+    "K": 128,
+    "D": 32,
+    "iters": 3
+   },
+   "gen": {
+    "points": {
+     "kind": "custom",
+     "name": "blobs"
+    },
+    "centroids_init": {
+     "kind": "custom",
+     "name": "blobs"
+    }
+   }
+  },
+  {
+   "name": "N = 30000, K = 16, D = 1, 6 iterations",
+   "scalars": {
+    "N": 30000,
+    "K": 16,
+    "D": 1,
+    "iters": 6
+   },
+   "gen": {
+    "points": {
+     "kind": "custom",
+     "name": "blobs"
+    },
+    "centroids_init": {
+     "kind": "custom",
+     "name": "blobs"
+    }
+   }
+  },
+  {
+   "name": "N = 20,000, K = 2, D = 32: the two squared distances (about 4e7) differ by 1 for half of the points",
+   "scalars": {
+    "N": 20000,
+    "K": 2,
+    "D": 32,
+    "iters": 1
+   },
+   "gen": {
+    "points": {
+     "kind": "custom",
+     "name": "near"
+    },
+    "centroids_init": {
+     "kind": "custom",
+     "name": "near"
+    }
+   }
+  },
+  {
+   "name": "N = 150,000, K = 128, D = 32, uniform data (distances above 2^24: float arithmetic gets near-ties wrong), 2 iterations",
+   "scalars": {
+    "N": 150000,
+    "K": 128,
+    "D": 32,
+    "iters": 2
+   },
+   "gen": {
+    "points": {
+     "kind": "custom",
+     "name": "uniform"
+    },
+    "centroids_init": {
+     "kind": "custom",
+     "name": "uniform"
+    }
+   },
+   "heavy": true
+  },
+  {
+   "name": "N = 3,000,000, K = 2, D = 2, coordinates 999/1000 (a coordinate sum above 2^31), 3 iterations",
+   "scalars": {
+    "N": 3000000,
+    "K": 2,
+    "D": 2,
+    "iters": 3
+   },
+   "gen": {
+    "points": {
+     "kind": "custom",
+     "name": "huge"
+    },
+    "centroids_init": {
+     "kind": "custom",
+     "name": "huge"
+    }
+   },
+   "heavy": true
+  },
+  {
+   "name": "N = 2,000,000, K = 64, D = 16, 10 iterations",
+   "scalars": {
+    "N": 2000000,
+    "K": 64,
+    "D": 16,
+    "iters": 10
+   },
+   "gen": {
+    "points": {
+     "kind": "custom",
+     "name": "blobs"
+    },
+    "centroids_init": {
+     "kind": "custom",
+     "name": "blobs"
+    }
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "4*N*D*iters",
+    "flops": "3*N*K*D*iters"
+   }
+  },
+  {
+   "name": "N = 1,000,000, K = 8, D = 4, 20 iterations",
+   "scalars": {
+    "N": 1000000,
+    "K": 8,
+    "D": 4,
+    "iters": 20
+   },
+   "gen": {
+    "points": {
+     "kind": "custom",
+     "name": "blobs"
+    },
+    "centroids_init": {
+     "kind": "custom",
+     "name": "blobs"
+    }
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "4*N*D*iters",
+    "flops": "3*N*K*D*iters"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck",
+  "racecheck"
+ ],
+ "timeout_s": 90,
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "Lloyd iterations: assign with exact int32 distances, accumulate int64 sums, update centroids.", "note": "Use tl.sum/tl.atomic_add for the segmented sums; int32 distances (<1.3e8) are exact, int64 coordinate sums are needed."}
+ }
+}

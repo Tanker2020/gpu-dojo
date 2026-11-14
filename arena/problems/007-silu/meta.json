@@ -1,0 +1,158 @@
+{
+ "id": 7,
+ "slug": "silu",
+ "title": "SiLU (Swish)",
+ "difficulty": "Easy",
+ "tags": [
+  "elementwise",
+  "activation",
+  "numerics",
+  "memory-bound"
+ ],
+ "learn": [
+  "p06_blocks"
+ ],
+ "similar": [
+  "gelu",
+  "swiglu"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": false,
+ "hints": [
+  "One thread per element: `out = x * sigmoid(x) = x / (1 + exp(-x))`.",
+  "Write it as a single division `v / (1.0f + expf(-v))`. The form `v * expf(v) / (1 + expf(v))` overflows for large positive v.",
+  "For very negative v, `expf(-v)` is infinity and `v / inf` is `-0.0`, the correct limit."
+ ],
+ "params": [
+  {
+   "name": "x",
+   "type": "float",
+   "role": "in",
+   "size": "N",
+   "gen": {
+    "kind": "uniform",
+    "lo": -100,
+    "hi": 100
+   }
+  },
+  {
+   "name": "out",
+   "type": "float",
+   "role": "out",
+   "size": "N"
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "close",
+  "atol": 1e-05,
+  "rtol": 0.0001
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "scalars": {
+    "N": 4
+   },
+   "data": {
+    "x": [
+     0,
+     1,
+     -1,
+     2
+    ]
+   },
+   "expect": {
+    "out": [
+     0.0,
+     0.7310586,
+     -0.2689414,
+     1.761594
+    ]
+   }
+  },
+  {
+   "name": "Example 2",
+   "example": true,
+   "scalars": {
+    "N": 3
+   },
+   "data": {
+    "x": [
+     -5,
+     3.5,
+     10
+    ]
+   },
+   "expect": {
+    "out": [
+     -0.03346425,
+     3.397407,
+     9.999546
+    ]
+   }
+  },
+  {
+   "name": "N = 1",
+   "scalars": {
+    "N": 1
+   }
+  },
+  {
+   "name": "Extreme magnitudes (|x| up to 100)",
+   "scalars": {
+    "N": 11
+   },
+   "data": {
+    "x": [
+     -100,
+     -88.7,
+     -30,
+     -1e-08,
+     0,
+     1e-08,
+     30,
+     88.7,
+     100,
+     90,
+     -90
+    ]
+   }
+  },
+  {
+   "name": "N = 257 (one full block of 256 plus one element)",
+   "scalars": {
+    "N": 257
+   }
+  },
+  {
+   "name": "N = 1,000,003 (not a multiple of any block size)",
+   "scalars": {
+    "N": 1000003
+   }
+  },
+  {
+   "name": "N = 25,000,000",
+   "scalars": {
+    "N": 25000000
+   },
+   "heavy": true,
+   "bench": {
+    "bytes": "8*N",
+    "flops": "5*N"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck"
+ ],
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "Elementwise x*sigmoid(x); one masked load/store."}
+ }
+}

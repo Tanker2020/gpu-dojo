@@ -1,0 +1,19 @@
+{
+  "title": "Map",
+  "number": 1,
+  "chapter": "Programs and blocks",
+  "summary": "Your first Triton kernel: each program handles a block of elements.",
+  "concepts": ["@triton.jit", "tl.program_id", "tl.arange", "tl.load / tl.store"],
+  "hints": [
+    "Each program needs to know which block it owns. tl.program_id(0) is the block number: 0 for the first program, 1 for the next.",
+    "The element numbers of a block are pid * BLOCK_SIZE + tl.arange(0, BLOCK_SIZE). Add them to a pointer to get the addresses.",
+    "x = tl.load(a_ptr + offsets), then tl.store(out_ptr + offsets, x + 10.0)."
+  ],
+  "standard": 2,
+  "rules": [
+    {"kind": "jit_kernel", "names": ["add_ten_kernel"], "desc": "The kernel add_ten_kernel is a @triton.jit function"},
+    {"kind": "requires_calls", "scope": "jit", "calls": ["tl.program_id", "tl.arange", "tl.load", "tl.store"], "desc": "The kernel uses tl.program_id, tl.arange, tl.load and tl.store"},
+    {"kind": "forbid_calls", "scope": "host", "calls": ["torch.*", "@tensor_methods", "@escapes"], "desc": "No torch operation computes the answer"},
+    {"kind": "forbid_imports", "allow": ["triton", "torch", "math"], "desc": "Only triton, torch and math are imported"}
+  ]
+}

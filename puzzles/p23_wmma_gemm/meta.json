@@ -1,0 +1,18 @@
+{
+  "title": "Tensor Core GEMM",
+  "number": 23,
+  "standard": 2,
+  "chapter": "Real Kernels",
+  "summary": "Multiply half-precision matrices on the tensor cores with the WMMA API: fragments, load, mma_sync, store.",
+  "concepts": ["tensor cores", "nvcuda::wmma", "fragments", "mixed precision", "warp-level matrix multiply"],
+  "hints": [
+    "The block has 128 threads = 4 warps, arranged 2x2. Warp w = threadIdx.x / 32 covers the C tile at tile-row 2*blockIdx.y + w/2 and tile-col 2*blockIdx.x + w%2 (each tile is 16x16, so multiply by 16 for element coordinates).",
+    "If the tile's first row >= M or first column >= N, that warp must do nothing. Use a plain `return` or an `if` around the whole warp's work: the WMMA calls are warp-wide and there is no __syncthreads() here, so skipping a whole warp is safe.",
+    "Declare wmma::fragment<wmma::matrix_a, 16, 16, 16, __half, wmma::row_major> a; the same for matrix_b, and wmma::fragment<wmma::accumulator, 16, 16, 16, float> acc; then wmma::fill_fragment(acc, 0.0f).",
+    "Loop k0 = 0; k0 < K; k0 += 16: wmma::load_matrix_sync(a, A + row0*K + k0, K); wmma::load_matrix_sync(b, B + k0*N + col0, N); wmma::mma_sync(acc, a, b, acc); Finally wmma::store_matrix_sync(C + row0*N + col0, acc, N, wmma::mem_row_major)."
+  ],
+  "rules": [
+    {"desc": "uses the tensor cores (mma_sync)", "pattern": "mma_sync\\s*\\(", "require": true}
+  ],
+  "scoring": {"tests": 50, "sanitizer": 20, "perf": 30}
+}

@@ -1,0 +1,86 @@
+{
+  "title": "Tiled matmul",
+  "number": 11,
+  "chapter": "Matrix multiplication",
+  "summary": "A 2D grid of programs, each owning a BLOCK_M x BLOCK_N tile of C and looping along K with masked tl.dot steps.",
+  "concepts": [
+    "2D grid",
+    "tile",
+    "K loop",
+    "strides",
+    "masked edge tiles",
+    "tl.dot with ieee precision"
+  ],
+  "hints": [
+    "pid_m = tl.program_id(0) counts row tiles down C and pid_n = tl.program_id(1) counts column tiles across it. rm = pid_m * BLOCK_M + tl.arange(0, BLOCK_M) and rn = pid_n * BLOCK_N + tl.arange(0, BLOCK_N) are the rows of A and the columns of B that this program needs.",
+    "The K loop runs range(0, tl.cdiv(K, BLOCK_K)). In step k, kk = k * BLOCK_K + tl.arange(0, BLOCK_K) and the two loads are a_ptr + rm[:, None] * stride_am + kk[None, :] * stride_ak and b_ptr + kk[:, None] * stride_bk + rn[None, :] * stride_bn. Both masks include the edge test and pass other=0.0.",
+    "acc = tl.zeros((BLOCK_M, BLOCK_N), dtype=tl.float32) grows with acc += tl.dot(a, b, input_precision=\"ieee\") inside the loop. The store of acc uses stride_cm and stride_cn and the same 2D mask: (rm[:, None] < M) & (rn[None, :] < N)."
+  ],
+  "standard": 2,
+  "scoring": {
+    "tests": 50,
+    "memory": 20,
+    "perf": 30
+  },
+  "rules": [
+    {
+      "kind": "jit_kernel",
+      "names": [
+        "matmul_tiled_kernel"
+      ],
+      "desc": "The kernel matmul_tiled_kernel is a @triton.jit function"
+    },
+    {
+      "kind": "requires_calls",
+      "scope": "jit",
+      "calls": [
+        "tl.program_id",
+        "tl.arange",
+        "tl.load",
+        "tl.store",
+        "tl.dot"
+      ],
+      "desc": "The kernel uses tl.program_id, tl.arange, tl.load, tl.store and tl.dot"
+    },
+    {
+      "kind": "masked_memory",
+      "desc": "Every tl.load and tl.store in the kernel has a mask"
+    },
+    {
+      "kind": "load_other",
+      "desc": "Every masked tl.load passes other= (the value masked lanes get)"
+    },
+    {
+      "kind": "forbid_calls",
+      "scope": "host",
+      "calls": [
+        "torch.*",
+        "@tensor_methods",
+        "@escapes"
+      ],
+      "desc": "No torch operation computes the answer"
+    },
+    {
+      "kind": "host_tensor_math",
+      "tensors": [
+        "out",
+        "a",
+        "b"
+      ],
+      "desc": "The launch function does no arithmetic on the tensors"
+    },
+    {
+      "kind": "forbid_imports",
+      "allow": [
+        "triton",
+        "torch",
+        "math"
+      ],
+      "desc": "Only triton, torch and math are imported"
+    },
+    {
+      "kind": "dot_ieee",
+      "desc": "Every tl.dot passes input_precision=\"ieee\""
+    }
+  ]
+}

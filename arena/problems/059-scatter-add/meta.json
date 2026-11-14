@@ -1,0 +1,317 @@
+{
+ "id": 59,
+ "slug": "scatter-add",
+ "title": "Scatter Add",
+ "difficulty": "Medium",
+ "tags": [
+  "atomics",
+  "gather-scatter",
+  "memory-bound",
+  "shared-memory",
+  "histogram"
+ ],
+ "learn": [
+  "p18_reduce_sum",
+  "p21_histogram"
+ ],
+ "similar": [
+  "histogram",
+  "embedding-lookup",
+  "gather"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "`out[idx[i]] += val[i]` for every `i`, ON TOP of the values already in `out` (it is an in/out array). Many `i` can share one `idx`, so the updates race: `out[j] += v` from several threads needs `atomicAdd`.",
+  "A global `atomicAdd` per element is correct. How fast it is depends on the data: updates to many different addresses run in parallel in the L2 cache, updates to the same few addresses queue up one behind another. Test it with a few hot bins before you believe it is fast.",
+  "When `M` is small enough (up to about 12,000 floats = 48 KB), give every block a PRIVATE copy of `out` in shared memory: shared-memory atomics are fast and local, then add the private copy into `out` with `M` atomics per block. For a large `M` private copies do not fit, so go back to global atomics, and consider letting a thread add up runs of equal indices before it issues an atomic."
+ ],
+ "params": [
+  {
+   "name": "idx",
+   "type": "int",
+   "role": "in",
+   "size": "N",
+   "gen": {
+    "kind": "custom",
+    "name": "uniform_idx"
+   }
+  },
+  {
+   "name": "val",
+   "type": "float",
+   "role": "in",
+   "size": "N",
+   "gen": {
+    "kind": "uniform",
+    "lo": -1,
+    "hi": 1
+   }
+  },
+  {
+   "name": "out",
+   "type": "float",
+   "role": "inout",
+   "size": "M",
+   "gen": {
+    "kind": "uniform",
+    "lo": -5,
+    "hi": 5
+   }
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "M",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "out": {
+   "mode": "custom"
+  }
+ },
+ "tests": [
+  {
+   "name": "Example 1 (index 1 appears twice; out starts at zero)",
+   "example": true,
+   "scalars": {
+    "N": 4,
+    "M": 3
+   },
+   "data": {
+    "idx": [
+     1,
+     0,
+     1,
+     2
+    ],
+    "val": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "out": [
+     0,
+     0,
+     0
+    ]
+   },
+   "expect": {
+    "out": [
+     2,
+     4,
+     4
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (the update ADDS to what is already in out)",
+   "example": true,
+   "scalars": {
+    "N": 3,
+    "M": 2
+   },
+   "data": {
+    "idx": [
+     0,
+     0,
+     0
+    ],
+    "val": [
+     0.5,
+     0.25,
+     0.25
+    ],
+    "out": [
+     10,
+     20
+    ]
+   },
+   "expect": {
+    "out": [
+     11,
+     20
+    ]
+   }
+  },
+  {
+   "name": "N = 1, M = 1",
+   "scalars": {
+    "N": 1,
+    "M": 1
+   }
+  },
+  {
+   "name": "all updates to bin 0 (M = 1), N = 100000",
+   "scalars": {
+    "N": 100000,
+    "M": 1
+   }
+  },
+  {
+   "name": "all updates to the same bin of a larger array: M = 1000, N = 50000",
+   "scalars": {
+    "N": 50000,
+    "M": 1000
+   },
+   "gen": {
+    "idx": {
+     "kind": "const",
+     "value": 999
+    }
+   }
+  },
+  {
+   "name": "two bins, N = 70001",
+   "scalars": {
+    "N": 70001,
+    "M": 2
+   },
+   "gen": {
+    "idx": {
+     "kind": "randint",
+     "lo": 0,
+     "hi": 1
+    }
+   }
+  },
+  {
+   "name": "M = 100, N = 100000, uniform",
+   "scalars": {
+    "N": 100000,
+    "M": 100
+   }
+  },
+  {
+   "name": "M = 5000, N = 200003, uniform",
+   "scalars": {
+    "N": 200003,
+    "M": 5000
+   }
+  },
+  {
+   "name": "M = 12288 (exactly the largest private copy)",
+   "scalars": {
+    "N": 300007,
+    "M": 12288
+   }
+  },
+  {
+   "name": "M = 13000 (just over the shared-memory size), N = 300001",
+   "scalars": {
+    "N": 300001,
+    "M": 13000
+   }
+  },
+  {
+   "name": "M = 20000, N = 400000, skewed: 90% of the updates hit 8 hot bins",
+   "scalars": {
+    "N": 400000,
+    "M": 20000
+   },
+   "gen": {
+    "idx": {
+     "kind": "custom",
+     "name": "skew"
+    }
+   }
+  },
+  {
+   "name": "M = 1,000,003, N = 1,000,000 (most bins untouched), uniform",
+   "scalars": {
+    "N": 1000000,
+    "M": 1000003
+   }
+  },
+  {
+   "name": "N = 2,000,000, M = 1000, out starts at zero (const)",
+   "scalars": {
+    "N": 2000000,
+    "M": 1000
+   },
+   "gen": {
+    "out": {
+     "kind": "const",
+     "value": 0
+    }
+   }
+  },
+  {
+   "name": "N = 1,000,000, M = 100,000, skewed, out starts large (1000 +- 1)",
+   "scalars": {
+    "N": 1000000,
+    "M": 100000
+   },
+   "gen": {
+    "idx": {
+     "kind": "custom",
+     "name": "skew"
+    },
+    "out": {
+     "kind": "uniform",
+     "lo": 999,
+     "hi": 1001
+    }
+   }
+  },
+  {
+   "name": "N = 32M updates into M = 1,000,000 bins (uniform)",
+   "scalars": {
+    "N": 32000000,
+    "M": 1000000
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "8*N+8*M",
+    "flops": "N"
+   }
+  },
+  {
+   "name": "N = 32M updates into M = 4096 bins (uniform)",
+   "scalars": {
+    "N": 32000000,
+    "M": 4096
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "8*N+8*M",
+    "flops": "N"
+   }
+  },
+  {
+   "name": "N = 32M updates into M = 1,000,000 bins, 90% into 8 hot bins",
+   "scalars": {
+    "N": 32000000,
+    "M": 1000000
+   },
+   "gen": {
+    "idx": {
+     "kind": "custom",
+     "name": "skew"
+    }
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "8*N+8*M",
+    "flops": "N"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck"
+ ],
+ "timeout_s": 70,
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "adapted", "reason": "Same task, but the CUDA shared-memory privatised histogram has no Triton equivalent; contention must be handled with atomics or by binning.", "note": "tl.atomic_add works, but there is no per-block shared copy of out: use global atomics, or sort/tile updates by bin to reduce contention.", "perf": true}
+ }
+}

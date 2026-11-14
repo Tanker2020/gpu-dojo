@@ -1,0 +1,49 @@
+{
+  "id": 66,
+  "slug": "dequantize-int4",
+  "title": "Dequantize INT4 Weights",
+  "difficulty": "Medium",
+  "tags": ["quantization", "elementwise", "memory-bound", "coalescing", "llm"],
+  "learn": ["p06_blocks", "p02_zip"],
+  "similar": ["quantize-int8", "embedding-lookup", "saxpy"],
+  "perf": true,
+  "hints": [
+    "Two int4 values share one byte. Element `i` lives in byte `i / 2`: the LOW nibble (`byte & 15`) when `i` is even, the HIGH nibble (`byte >> 4`) when `i` is odd. The stored number is unsigned 0..15 with a zero point of 8: the value is `nibble - 8`, not a sign-extended 4-bit integer.",
+    "A thread per output element works, but each packed byte is read twice and each store is a lone 4-byte float. The output is 8 times larger than the input, so the stores dominate the traffic: let one thread decode several elements and write them with wide stores.",
+    "Read the packed array as 32-bit words: one `unsigned int` holds 8 values and produces two `float4` stores (32 aligned output bytes). Then handle the last partial word element by element, and remember that `G` is arbitrary (1, 3, 7, ...), so a group may start in the middle of a word.",
+    "Index the scales with the ELEMENT index (`i / G`), never with the byte index."
+  ],
+  "params": [
+    {"name": "packed", "type": "uint8_t", "role": "in", "size": "(N+1)/2", "gen": {"kind": "randint", "lo": 0, "hi": 255}},
+    {"name": "scales", "type": "float", "role": "in", "size": "(N+G-1)/G", "gen": {"kind": "uniform", "lo": -2, "hi": 2}},
+    {"name": "out", "type": "float", "role": "out", "size": "N"},
+    {"name": "N", "type": "int", "role": "scalar"},
+    {"name": "G", "type": "int", "role": "scalar"}
+  ],
+  "check": {"mode": "close", "atol": 1e-6, "rtol": 1e-6},
+  "tests": [
+    {"name": "Example 1 (G = 2: low nibble first, zero point 8)", "example": true, "scalars": {"N": 4, "G": 2},
+     "data": {"packed": [154, 7], "scales": [0.5, 2]}, "expect": {"out": [1, 0.5, -2, -16]}},
+    {"name": "Example 2 (N odd: the high nibble of the last byte is ignored)", "example": true, "scalars": {"N": 3, "G": 2},
+     "data": {"packed": [56, 255], "scales": [1, 0.25]}, "expect": {"out": [0, -5, 1.75]}},
+    {"name": "N = 1, G = 1", "scalars": {"N": 1, "G": 1}},
+    {"name": "N = 9, G = 3 (groups straddle bytes and words)", "scalars": {"N": 9, "G": 3}},
+    {"name": "N = 1001, G = 7", "scalars": {"N": 1001, "G": 7}},
+    {"name": "N = 4099, G = 1 (one scale per element)", "scalars": {"N": 4099, "G": 1}},
+    {"name": "N = 5000, G = 10000 (a single group larger than N)", "scalars": {"N": 5000, "G": 10000}},
+    {"name": "N = 100,000, G = 64", "scalars": {"N": 100000, "G": 64}},
+    {"name": "N = 1,000,003, G = 128", "scalars": {"N": 1000003, "G": 128}},
+    {"name": "N = 65,537, G = 5, all nibbles 0 and 15 (extreme values -8 and +7)", "scalars": {"N": 65537, "G": 5},
+     "gen": {"packed": {"kind": "choice", "values": [0, 255, 15, 240]}}},
+    {"name": "N = 67,108,864, G = 128", "scalars": {"N": 67108864, "G": 128}, "heavy": true,
+     "bench": {"bytes": "N/2 + 4*N + N/32", "flops": "N"}},
+    {"name": "N = 50,000,001 (odd), G = 32", "scalars": {"N": 50000001, "G": 32}, "heavy": true,
+     "bench": {"bytes": "N/2 + 4*N + N/8", "flops": "N"}}
+  ],
+  "sanitizers": ["memcheck"],
+  "timeout_s": 60,
+  "languages": {
+    "cuda": {"status": "full"},
+    "triton": {"status": "full", "reason": "Nibble unpack with zero point 8, multiply by the group scale; one program per element or per 8-element word.", "note": "Triton can load uint8 and extract low/high nibbles; the scale index is i//G."}
+  }
+}

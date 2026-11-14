@@ -1,0 +1,322 @@
+{
+ "id": 84,
+ "slug": "radix-sort",
+ "title": "Radix Sort",
+ "difficulty": "Hard",
+ "tags": [
+  "sorting",
+  "scan",
+  "histogram",
+  "memory-bound",
+  "multi-kernel",
+  "shared-memory",
+  "warp-shuffle"
+ ],
+ "learn": [
+  "p13_prefix_sum_blocks",
+  "p21_histogram"
+ ],
+ "similar": [
+  "merge-sorted",
+  "sort-floats",
+  "prefix-sum",
+  "histogram"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "Do not compare keys. A least-significant-digit (LSD) radix sort sorts by the lowest digit of the key first, then by the next digit, and so on, always with a STABLE sort per digit (keys with equal digits stay in their previous order). After the last digit the keys are fully sorted. With 8-bit digits a 32-bit key needs 4 passes.",
+  "One pass is a counting sort: histogram of the digit, exclusive scan of the 256 counts (where does each digit's block of the output start?), then every key goes to start[digit] + (number of EARLIER keys with the same digit). The hard part on a GPU is that last term: computing a key's rank among earlier equal digits in parallel without losing the order.",
+  "Split the input into tiles. Count the digits per tile, scan the counts in digit-major order (all tiles' counts for digit 0, then for digit 1, ...) and each tile learns where its keys of every digit start in the output. Inside a tile, rank the keys with warp-level tools (__match_any_sync gives the lanes that hold the same digit, __popc of the lower ones is the rank among equals).",
+  "Per pass the data is read twice (count, then scatter) and the scanned table adds more traffic. A single-kernel pass is possible: every tile publishes its digit counts and 'looks back' at the tiles before it to find the start of its digits (the same decoupled look-back as in a single-pass prefix sum). Process tiles in the order blocks start, otherwise a block can wait for one that never runs."
+ ],
+ "params": [
+  {
+   "name": "input",
+   "type": "unsigned int",
+   "role": "in",
+   "size": "N",
+   "gen": {
+    "kind": "custom",
+    "name": "keys_random"
+   }
+  },
+  {
+   "name": "output",
+   "type": "unsigned int",
+   "role": "out",
+   "size": "N"
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "exact"
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "scalars": {
+    "N": 3
+   },
+   "data": {
+    "input": [
+     3,
+     1,
+     2
+    ]
+   },
+   "expect": {
+    "output": [
+     1,
+     2,
+     3
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (byte boundaries, duplicates, 0 and 4294967295)",
+   "example": true,
+   "scalars": {
+    "N": 8
+   },
+   "data": {
+    "input": [
+     4294967295,
+     0,
+     65536,
+     255,
+     256,
+     0,
+     16777216,
+     255
+    ]
+   },
+   "expect": {
+    "output": [
+     0,
+     0,
+     255,
+     255,
+     256,
+     65536,
+     16777216,
+     4294967295
+    ]
+   }
+  },
+  {
+   "name": "N = 1",
+   "scalars": {
+    "N": 1
+   }
+  },
+  {
+   "name": "N = 2, reversed",
+   "scalars": {
+    "N": 2
+   }
+  },
+  {
+   "name": "N = 100 (a tile that is almost empty)",
+   "scalars": {
+    "N": 100
+   }
+  },
+  {
+   "name": "N = 4096 (exactly one 4096-key tile)",
+   "scalars": {
+    "N": 4096
+   }
+  },
+  {
+   "name": "N = 4097 (one key in the second tile)",
+   "scalars": {
+    "N": 4097
+   }
+  },
+  {
+   "name": "N = 100,000, already sorted",
+   "scalars": {
+    "N": 100000
+   },
+   "gen": {
+    "input": {
+     "kind": "custom",
+     "name": "keys_sorted"
+    }
+   }
+  },
+  {
+   "name": "N = 100,000, reverse sorted",
+   "scalars": {
+    "N": 100000
+   },
+   "gen": {
+    "input": {
+     "kind": "custom",
+     "name": "keys_reverse"
+    }
+   }
+  },
+  {
+   "name": "N = 70,001, all keys equal to 4294967295",
+   "scalars": {
+    "N": 70001
+   },
+   "gen": {
+    "input": {
+     "kind": "custom",
+     "name": "keys_same"
+    }
+   }
+  },
+  {
+   "name": "N = 100,000, only the top byte differs",
+   "scalars": {
+    "N": 100000
+   },
+   "gen": {
+    "input": {
+     "kind": "custom",
+     "name": "keys_top"
+    }
+   }
+  },
+  {
+   "name": "N = 100,000, only the low byte differs",
+   "scalars": {
+    "N": 100000
+   },
+   "gen": {
+    "input": {
+     "kind": "custom",
+     "name": "keys_low"
+    }
+   }
+  },
+  {
+   "name": "N = 100,000, only the keys 0 and 4294967295",
+   "scalars": {
+    "N": 100000
+   },
+   "gen": {
+    "input": {
+     "kind": "custom",
+     "name": "keys_ends"
+    }
+   }
+  },
+  {
+   "name": "N = 300,000, 90% of the keys are equal (heavy skew)",
+   "scalars": {
+    "N": 300000
+   },
+   "gen": {
+    "input": {
+     "kind": "custom",
+     "name": "keys_skew"
+    }
+   }
+  },
+  {
+   "name": "N = 200,000, five distinct values",
+   "scalars": {
+    "N": 200000
+   },
+   "gen": {
+    "input": {
+     "kind": "custom",
+     "name": "keys_few"
+    }
+   }
+  },
+  {
+   "name": "N = 150,000, keys below 1000 (three zero bytes)",
+   "scalars": {
+    "N": 150000
+   },
+   "gen": {
+    "input": {
+     "kind": "custom",
+     "name": "keys_small"
+    }
+   }
+  },
+  {
+   "name": "N = 1,000,003, uniform 32-bit keys",
+   "scalars": {
+    "N": 1000003
+   },
+   "gen": {
+    "input": {
+     "kind": "custom",
+     "name": "keys_random"
+    }
+   },
+   "heavy": true
+  },
+  {
+   "name": "N = 2,500,000, 90% of the keys are equal",
+   "scalars": {
+    "N": 2500000
+   },
+   "gen": {
+    "input": {
+     "kind": "custom",
+     "name": "keys_skew"
+    }
+   },
+   "heavy": true
+  },
+  {
+   "name": "N = 50,000,000, uniform 32-bit keys",
+   "scalars": {
+    "N": 50000000
+   },
+   "gen": {
+    "input": {
+     "kind": "custom",
+     "name": "keys_random"
+    }
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "8*N",
+    "flops": "N"
+   }
+  },
+  {
+   "name": "N = 50,000,000, 90% of the keys are equal",
+   "scalars": {
+    "N": 50000000
+   },
+   "gen": {
+    "input": {
+     "kind": "custom",
+     "name": "keys_skew"
+    }
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "8*N",
+    "flops": "N"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck",
+  "racecheck"
+ ],
+ "timeout_s": 90,
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "adapted", "reason": "Same task; Triton has tl.sort/tl.histogram/tl.cumsum, not the warp-match radix ranking.", "note": "Implement a stable counting-sort pass per digit with tl.histogram + tl.cumsum (or a per-tile tl.sort and merge); no __match_any/__popc ranking."}
+ }
+}

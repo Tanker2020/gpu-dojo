@@ -1,0 +1,143 @@
+{
+ "id": 102,
+ "slug": "image-pipeline",
+ "title": "Image Pipeline",
+ "difficulty": "Medium",
+ "kind": "program",
+ "host_memory": "pageable",
+ "tags": [
+  "image",
+  "host-device",
+  "memory-management",
+  "stencil",
+  "pipeline"
+ ],
+ "learn": [
+  "p07_blocks_2d",
+  "p09_pooling",
+  "p11_conv1d"
+ ],
+ "similar": [
+  "e2e-vector-add",
+  "gaussian-blur",
+  "overlapped-transform"
+ ],
+ "perf": false,
+ "hints": [
+  "Count the bytes: the RGB image is 3 bytes per pixel, each intermediate image is 1 byte per pixel. The judge allows you to upload the RGB image once and download the final 0/255 image once, nothing else crosses PCIe.",
+  "Each stage reads a neighbourhood of the previous stage's output, so a stage cannot start before the previous one has finished for the whole image: use one kernel launch per stage (kernel boundaries are global barriers) and keep every intermediate in its own device buffer.",
+  "The 5x5 blur window is read from the gray image with clamp-to-edge: index with min(max(i, 0), size-1) in both directions. The weights are the outer product of {1,4,6,4,1}; add 128 and shift right by 8 once, at the end.",
+  "You can fuse the last two stages (Sobel and threshold) into one kernel so the magnitude image never exists, and use a 2D grid of 32x8 blocks so that a warp reads consecutive pixels of a row."
+ ],
+ "limits": {
+  "allocations": "8",
+  "device_bytes_peak": "8*H*W + 1*MB",
+  "h2d_bytes": "1.02*rgb_bytes",
+  "d2h_bytes": "1.02*out_bytes"
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "scalars": {
+    "H": 3,
+    "W": 4,
+    "T": 300
+   },
+   "data": {
+    "h_rgb": [
+     10,
+     10,
+     10,
+     10,
+     10,
+     10,
+     250,
+     250,
+     250,
+     250,
+     250,
+     250,
+     10,
+     10,
+     10,
+     10,
+     10,
+     10,
+     250,
+     250,
+     250,
+     250,
+     250,
+     250,
+     10,
+     10,
+     10,
+     10,
+     10,
+     10,
+     250,
+     250,
+     250,
+     250,
+     250,
+     250
+    ]
+   },
+   "expect": {
+    "h_out": [
+     0,
+     255,
+     255,
+     0,
+     0,
+     255,
+     255,
+     0,
+     0,
+     255,
+     255,
+     0
+    ]
+   }
+  },
+  {
+   "name": "Example 2",
+   "example": true,
+   "scalars": {
+    "H": 1,
+    "W": 1,
+    "T": 0
+   },
+   "data": {
+    "h_rgb": [
+     100,
+     100,
+     100
+    ]
+   },
+   "expect": {
+    "h_out": [
+     0
+    ]
+   }
+  },
+  {
+   "name": "1 x 7"
+  },
+  {
+   "name": "5 x 1"
+  },
+  {
+   "name": "33 x 65 (not multiples of the block size)"
+  },
+  {
+   "name": "301 x 517"
+  },
+  {
+   "name": "8192 x 8192 (192 MB image)",
+   "heavy": true
+  }
+ ],
+ "timeout_s": 60
+}

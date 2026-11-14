@@ -1,0 +1,165 @@
+{
+ "id": 25,
+ "slug": "threshold",
+ "title": "Image Threshold",
+ "difficulty": "Easy",
+ "tags": [
+  "image",
+  "elementwise",
+  "memory-bound"
+ ],
+ "learn": [
+  "p06_blocks"
+ ],
+ "similar": [
+  "color-inversion",
+  "value-clipping"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "One thread per byte is correct: `out[i] = image[i] > T ? 255 : 0`. Note the comparison is strictly greater than, so a pixel equal to `T` becomes 0.",
+  "A byte-sized access per thread wastes most of each memory transaction. Process four pixels per thread through a 32-bit word (`unsigned int` / `uchar4`) and handle the last `N % 4` pixels separately.",
+  "`T = 0` turns every nonzero pixel white; `T = 255` turns everything black. Both must work."
+ ],
+ "params": [
+  {
+   "name": "image",
+   "type": "uint8_t",
+   "role": "in",
+   "size": "N",
+   "gen": {
+    "kind": "randint",
+    "lo": 0,
+    "hi": 255
+   }
+  },
+  {
+   "name": "out",
+   "type": "uint8_t",
+   "role": "out",
+   "size": "N"
+  },
+  {
+   "name": "T",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "exact"
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "scalars": {
+    "T": 100,
+    "N": 6
+   },
+   "data": {
+    "image": [
+     0,
+     99,
+     100,
+     101,
+     200,
+     255
+    ]
+   },
+   "expect": {
+    "out": [
+     0,
+     0,
+     0,
+     255,
+     255,
+     255
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (T = 0)",
+   "example": true,
+   "scalars": {
+    "T": 0,
+    "N": 4
+   },
+   "data": {
+    "image": [
+     0,
+     1,
+     0,
+     255
+    ]
+   },
+   "expect": {
+    "out": [
+     0,
+     255,
+     0,
+     255
+    ]
+   }
+  },
+  {
+   "name": "N = 1",
+   "scalars": {
+    "T": 128,
+    "N": 1
+   }
+  },
+  {
+   "name": "T = 255 (everything black)",
+   "scalars": {
+    "T": 255,
+    "N": 1000
+   }
+  },
+  {
+   "name": "N = 4099, T = 127 (tail of 3 bytes)",
+   "scalars": {
+    "T": 127,
+    "N": 4099
+   }
+  },
+  {
+   "name": "N = 4101, T = 200 (tail of 1 byte)",
+   "scalars": {
+    "T": 200,
+    "N": 4101
+   }
+  },
+  {
+   "name": "N = 1,000,003, T = 1",
+   "scalars": {
+    "T": 1,
+    "N": 1000003
+   }
+  },
+  {
+   "name": "N = 100,000,000, T = 128",
+   "scalars": {
+    "T": 128,
+    "N": 100000000
+   },
+   "heavy": true,
+   "bench": {
+    "bytes": "2*N",
+    "flops": "N"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck"
+ ],
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "Byte-wise compare with a scalar T."}
+ }
+}

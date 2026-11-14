@@ -1,0 +1,74 @@
+{
+  "title": "2D map",
+  "number": 4,
+  "chapter": "Programs and blocks",
+  "summary": "A grid of programs over a matrix: two block indices, a length-1 axis, and one 2D mask.",
+  "concepts": [
+    "2D grid",
+    "tl.program_id(0) and tl.program_id(1)",
+    "row stride",
+    "2D mask"
+  ],
+  "hints": [
+    "tl.program_id(0) returns the index of this program's block of columns, and tl.program_id(1) returns the index of its block of rows. Each needs its own base offset.",
+    "cols and rows are 1D vectors of column and row numbers. rows[:, None] inserts a length-1 axis to make a column, and cols[None, :] makes a row. Their combination rows[:, None] * n_cols + cols[None, :] gives every offset. The tl.arange length must be a power of two.",
+    "The mask is 2D: (rows[:, None] < n_rows) & (cols[None, :] < n_cols). Use it on tl.load and tl.store, and round the grid up in both directions with triton.cdiv. Pass the tensors straight into the launch, with the block sizes as keyword arguments."
+  ],
+  "standard": 2,
+  "scoring": {
+    "tests": 50,
+    "memory": 20,
+    "perf": 30
+  },
+  "rules": [
+    {
+      "kind": "jit_kernel",
+      "names": [
+        "add_ten_2d_kernel"
+      ],
+      "desc": "The kernel add_ten_2d_kernel is a @triton.jit function"
+    },
+    {
+      "kind": "requires_calls",
+      "scope": "jit",
+      "calls": [
+        "tl.program_id",
+        "tl.arange",
+        "tl.load",
+        "tl.store"
+      ],
+      "desc": "The kernel uses tl.program_id, tl.arange, tl.load and tl.store"
+    },
+    {
+      "kind": "masked_memory",
+      "desc": "Every tl.load and tl.store in the kernel has a mask"
+    },
+    {
+      "kind": "forbid_calls",
+      "scope": "host",
+      "calls": [
+        "torch.*",
+        "@tensor_methods",
+        "@escapes"
+      ],
+      "desc": "No torch operation computes the answer"
+    },
+    {
+      "kind": "host_tensor_math",
+      "tensors": [
+        "out",
+        "a"
+      ],
+      "desc": "The launch function does no arithmetic on the tensors"
+    },
+    {
+      "kind": "forbid_imports",
+      "allow": [
+        "triton",
+        "torch",
+        "math"
+      ],
+      "desc": "Only triton, torch and math are imported"
+    }
+  ]
+}

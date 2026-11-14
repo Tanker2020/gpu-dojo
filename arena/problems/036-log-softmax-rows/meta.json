@@ -1,0 +1,223 @@
+{
+ "id": 36,
+ "slug": "log-softmax-rows",
+ "title": "Row-wise Log-Softmax",
+ "difficulty": "Medium",
+ "tags": [
+  "softmax",
+  "reduction",
+  "numerics",
+  "online-algorithm",
+  "warp-shuffle",
+  "memory-bound"
+ ],
+ "learn": [
+  "p14_row_sum",
+  "p22_softmax"
+ ],
+ "similar": [
+  "softmax",
+  "cross-entropy",
+  "row-argmax"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "`log_softmax(x)_j = x_j - log(sum_k exp(x_k))`. Do NOT compute `log(softmax(x))`: for entries far below the maximum the softmax underflows to 0 and its log is `-inf`, while the true answer is a perfectly ordinary number like -2000. Also `exp(x)` alone overflows above ~88.",
+  "Use the log-sum-exp trick: `lse = m + log(sum_k exp(x_k - m))` with `m` the row maximum; then `out_j = x_j - lse` (or `(x_j - m) - log(s)`). The row maximum and the sum can be computed in one pass with a running pair `(m, s)`.",
+  "Rows are independent and contiguous. Give each row to one block (or one warp): the threads read consecutive elements (coalesced), keep a private `(m, s)`, and merge the pairs with `__shfl_down_sync`. Merging: `m = max(m1, m2)`, `s = s1*exp(m1-m) + s2*exp(m2-m)`.",
+  "The second pass (writing the outputs) re-reads the row. For rows of a few thousand floats that re-read is served by the cache, so the kernel stays close to the cost of one read and one write per element."
+ ],
+ "params": [
+  {
+   "name": "input",
+   "type": "float",
+   "role": "in",
+   "size": "M*N",
+   "shape": [
+    "M",
+    "N"
+   ],
+   "gen": {
+    "kind": "uniform",
+    "lo": -10,
+    "hi": 10
+   }
+  },
+  {
+   "name": "output",
+   "type": "float",
+   "role": "out",
+   "size": "M*N",
+   "shape": [
+    "M",
+    "N"
+   ]
+  },
+  {
+   "name": "M",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "close",
+  "atol": 0.0001,
+  "rtol": 0.0001
+ },
+ "tests": [
+  {
+   "name": "Example 1 (1 x 3)",
+   "example": true,
+   "scalars": {
+    "M": 1,
+    "N": 3
+   },
+   "data": {
+    "input": [
+     1,
+     2,
+     3
+    ]
+   },
+   "expect": {
+    "output": [
+     -2.407606,
+     -1.407606,
+     -0.407606
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (2 x 2, large values)",
+   "example": true,
+   "scalars": {
+    "M": 2,
+    "N": 2
+   },
+   "data": {
+    "input": [
+     0,
+     0,
+     1000,
+     -1000
+    ]
+   },
+   "expect": {
+    "output": [
+     -0.6931472,
+     -0.6931472,
+     0,
+     -2000
+    ]
+   }
+  },
+  {
+   "name": "1 x 1 (the output is 0)",
+   "scalars": {
+    "M": 1,
+    "N": 1
+   }
+  },
+  {
+   "name": "1 x 100,001 (a single long row)",
+   "scalars": {
+    "M": 1,
+    "N": 100001
+   }
+  },
+  {
+   "name": "100,001 x 1 (single column: every output is 0)",
+   "scalars": {
+    "M": 100001,
+    "N": 1
+   }
+  },
+  {
+   "name": "33 x 65",
+   "scalars": {
+    "M": 33,
+    "N": 65
+   }
+  },
+  {
+   "name": "1000 x 777, range [-30, 30]",
+   "scalars": {
+    "M": 1000,
+    "N": 777
+   },
+   "gen": {
+    "input": {
+     "kind": "uniform",
+     "lo": -30,
+     "hi": 30
+    }
+   }
+  },
+  {
+   "name": "257 x 513, range [-1000, 1000] (outputs down to -2000)",
+   "scalars": {
+    "M": 257,
+    "N": 513
+   },
+   "gen": {
+    "input": {
+     "kind": "uniform",
+     "lo": -1000,
+     "hi": 1000
+    }
+   }
+  },
+  {
+   "name": "64 x 1000, all values equal (every output is -log N)",
+   "scalars": {
+    "M": 64,
+    "N": 1000
+   },
+   "gen": {
+    "input": {
+     "kind": "const",
+     "value": 7.5
+    }
+   }
+  },
+  {
+   "name": "128 x 999, large positive values [900, 1000]",
+   "scalars": {
+    "M": 128,
+    "N": 999
+   },
+   "gen": {
+    "input": {
+     "kind": "uniform",
+     "lo": 900,
+     "hi": 1000
+    }
+   }
+  },
+  {
+   "name": "16384 x 4096",
+   "scalars": {
+    "M": 16384,
+    "N": 4096
+   },
+   "heavy": true,
+   "bench": {
+    "bytes": "8*M*N",
+    "flops": "4*M*N"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck"
+ ],
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "Per-row stable log-sum-exp, then subtract; one program per row tile.", "note": "Use an online (m,s) pair or two passes over the row; Triton reductions handle either."}
+ }
+}

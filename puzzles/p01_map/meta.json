@@ -1,0 +1,16 @@
+{
+  "title": "Map",
+  "number": 1,
+  "chapter": "Threads & Indexing",
+  "summary": "Your first kernel: one thread per element.",
+  "concepts": [
+    "__global__",
+    "threadIdx",
+    "kernel launch"
+  ],
+  "hints": [
+    "Each thread needs to know which element it owns. In a single block, that's just threadIdx.x.",
+    "The body is one line: out[i] = a[i] + 10.0f, where i is the thread's index."
+  ],
+  "standard": 2
+}

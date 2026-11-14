@@ -1,0 +1,221 @@
+{
+ "id": 44,
+ "slug": "mean-squared-error",
+ "title": "Mean Squared Error",
+ "difficulty": "Medium",
+ "tags": [
+  "reduction",
+  "loss",
+  "memory-bound",
+  "warp-shuffle",
+  "atomics"
+ ],
+ "learn": [
+  "p18_reduce_sum"
+ ],
+ "similar": [
+  "dot-product",
+  "reduction-sum",
+  "cross-entropy"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "`mse = (1/N) * sum_i (pred[i] - target[i])^2`. It is a sum reduction like the dot product, with `(p - t)^2` instead of `p * t`. Do NOT expand the square into `p^2 - 2pt + t^2` and reduce the three sums separately: when `p` and `t` are large and close, that cancels catastrophically in float.",
+  "You do not need an `N`-sized temporary: compute the squared difference inside the reduction loop. Each thread accumulates a private sum over a grid-stride loop, a block reduces its threads (warp shuffles, then one shared-memory step), and the block partials still have to be combined.",
+  "Combine the partials without a second launch and without a global atomic per element: write the block partial to a scratch array, `__threadfence()`, take a ticket with `atomicAdd` on a counter; the block that gets the LAST ticket sums all the partials and writes `sum / N`. (A single `atomicAdd` of the partial per block also works and costs almost nothing here.)",
+  "Load with `float4` where the pointer allows it and handle the `N % 4` tail separately. A float running total updated with one `atomicAdd` per ELEMENT is slow and, for tens of millions of elements, inaccurate: it fails the large tests. If you keep a counter for the ticket, make sure it is zero again for the next call."
+ ],
+ "params": [
+  {
+   "name": "pred",
+   "type": "float",
+   "role": "in",
+   "size": "N",
+   "gen": {
+    "kind": "uniform",
+    "lo": -10,
+    "hi": 10
+   }
+  },
+  {
+   "name": "target",
+   "type": "float",
+   "role": "in",
+   "size": "N",
+   "gen": {
+    "kind": "uniform",
+    "lo": -10,
+    "hi": 10
+   }
+  },
+  {
+   "name": "out",
+   "type": "float",
+   "role": "out",
+   "size": "1"
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "out": {
+   "mode": "close",
+   "atol": 1e-06,
+   "rtol": 0.0001
+  }
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "scalars": {
+    "N": 4
+   },
+   "data": {
+    "pred": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "target": [
+     1,
+     3,
+     2,
+     6
+    ]
+   },
+   "expect": {
+    "out": [
+     1.5
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (N = 1)",
+   "example": true,
+   "scalars": {
+    "N": 1
+   },
+   "data": {
+    "pred": [
+     5
+    ],
+    "target": [
+     2
+    ]
+   },
+   "expect": {
+    "out": [
+     9
+    ]
+   }
+  },
+  {
+   "name": "N = 3",
+   "scalars": {
+    "N": 3
+   }
+  },
+  {
+   "name": "N = 1023",
+   "scalars": {
+    "N": 1023
+   }
+  },
+  {
+   "name": "N = 4097 (a tail after the last float4)",
+   "scalars": {
+    "N": 4097
+   }
+  },
+  {
+   "name": "N = 100,003",
+   "scalars": {
+    "N": 100003
+   }
+  },
+  {
+   "name": "N = 100,003, pred == target (the answer is exactly 0)",
+   "scalars": {
+    "N": 100003
+   },
+   "gen": {
+    "pred": {
+     "kind": "uniform",
+     "lo": -5,
+     "hi": 5
+    },
+    "target": {
+     "kind": "custom",
+     "name": "copy_pred"
+    }
+   }
+  },
+  {
+   "name": "N = 1,000,003, large values with a tiny spread (about 1000 +- 1): the expanded form p^2 - 2pt + t^2 fails",
+   "scalars": {
+    "N": 1000003
+   },
+   "gen": {
+    "pred": {
+     "kind": "normal",
+     "mean": 1000,
+     "std": 1
+    },
+    "target": {
+     "kind": "normal",
+     "mean": 1000,
+     "std": 1
+    }
+   }
+  },
+  {
+   "name": "N = 1,000,001, every difference is 1 (a missing element changes the mean)",
+   "scalars": {
+    "N": 1000001
+   },
+   "gen": {
+    "pred": {
+     "kind": "const",
+     "value": 3
+    },
+    "target": {
+     "kind": "const",
+     "value": 2
+    }
+   }
+  },
+  {
+   "name": "N = 20,000,017 (larger than the L2 cache)",
+   "scalars": {
+    "N": 20000017
+   },
+   "heavy": true
+  },
+  {
+   "name": "N = 40,000,000",
+   "scalars": {
+    "N": 40000000
+   },
+   "heavy": true,
+   "bench": {
+    "bytes": "8*N",
+    "flops": "3*N"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck",
+  "racecheck"
+ ],
+ "timeout_s": 40,
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "Two-input reduction with a fused square difference, then a mean.", "note": "Per-program tl.sum of (pred-target)^2; combine partials in a second pass."}
+ }
+}

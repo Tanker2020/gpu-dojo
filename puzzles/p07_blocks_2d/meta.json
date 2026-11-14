@@ -1,0 +1,18 @@
+{
+  "title": "Blocks 2D",
+  "number": 7,
+  "chapter": "Threads & Indexing",
+  "summary": "Tile a non-square matrix with a 2D grid of 2D blocks.",
+  "concepts": [
+    "2D grid",
+    "ceil_div",
+    "row-major",
+    "rows vs cols"
+  ],
+  "hints": [
+    "Compute a global column from the x-coordinates and a global row from the y-coordinates, each with the same formula as Puzzle 6.",
+    "col = blockIdx.x * blockDim.x + threadIdx.x and row = blockIdx.y * blockDim.y + threadIdx.y. The matrix has `cols` columns, so a row is `cols` elements wide.",
+    "Guard with row < rows && col < cols, then use the flat index row * cols + col (multiply by cols, not rows)."
+  ],
+  "standard": 2
+}

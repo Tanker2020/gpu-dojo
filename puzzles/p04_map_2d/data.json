@@ -1,0 +1,55 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Device properties reported by the CUDA runtime",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/indexing.cu",
+   "sms": 66,
+   "l2_bytes": 50331648,
+   "max_threads_per_block": 1024,
+   "memory_bus_bits": 256,
+   "peak_gbs": 672.1,
+   "peak_gbs_how": "2 x memory clock x bus width / 8, from the values the driver reports (the theoretical peak, not a measurement)"
+  },
+  "xy": {
+   "what": "Time of out[idx] = a[idx] + 10 over an 8192 x 8192 float matrix (256 MB each way), with x as the column or x as the row",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/indexing.cu",
+   "method": "The GPU is first woken with a busy kernel of about one second. Each value is the median of 15 samples, each sample the time of several back-to-back launches measured with CUDA events. The program is run 5 times; the value is the median of those 5, min and max show the spread. A value is marked not reliable if its 5 results differ by more than 15 percent. Compiled with nvcc -O3. 16 x 16 threads per block. 'x is the column' is puzzle 7's reference kernel. 'x is the row' is the same kernel with the roles of threadIdx.x and threadIdx.y swapped. 'GB/s' counts 8 bytes per element.",
+   "series": [
+    {
+     "key": "x_col",
+     "label": "x is the column (the convention)",
+     "value": 0.9202,
+     "min": 0.9184,
+     "max": 0.9212,
+     "reliable": true,
+     "gbs": 583.4
+    },
+    {
+     "key": "x_row",
+     "label": "x is the row",
+     "value": 1.4251,
+     "min": 1.4223,
+     "max": 1.4312,
+     "reliable": true,
+     "gbs": 376.7
+    }
+   ]
+  }
+ }
+}

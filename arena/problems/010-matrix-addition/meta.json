@@ -1,0 +1,218 @@
+{
+ "id": 10,
+ "slug": "matrix-addition",
+ "title": "Matrix Addition",
+ "difficulty": "Easy",
+ "tags": [
+  "elementwise",
+  "2d-indexing",
+  "memory-bound"
+ ],
+ "learn": [
+  "p04_map_2d",
+  "p07_blocks_2d"
+ ],
+ "similar": [
+  "vector-add",
+  "matrix-copy"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": false,
+ "hints": [
+  "Use a 2D launch: `x` indexes columns, `y` indexes rows. Element `(row, col)` lives at `A[row * N + col]`, `B` and `C` use the same layout.",
+  "Make `threadIdx.x` the column. Consecutive threads of a warp then touch consecutive addresses (coalesced). Swapping the roles of x and y makes every access strided.",
+  "Guard BOTH dimensions: `if (row < M && col < N)`. The matrix is generally not a multiple of the block size in either direction, and M and N are different."
+ ],
+ "params": [
+  {
+   "name": "A",
+   "type": "float",
+   "role": "in",
+   "size": "M*N",
+   "shape": [
+    "M",
+    "N"
+   ],
+   "gen": {
+    "kind": "uniform",
+    "lo": -1000,
+    "hi": 1000
+   }
+  },
+  {
+   "name": "B",
+   "type": "float",
+   "role": "in",
+   "size": "M*N",
+   "shape": [
+    "M",
+    "N"
+   ],
+   "gen": {
+    "kind": "uniform",
+    "lo": -1000,
+    "hi": 1000
+   }
+  },
+  {
+   "name": "C",
+   "type": "float",
+   "role": "out",
+   "size": "M*N",
+   "shape": [
+    "M",
+    "N"
+   ]
+  },
+  {
+   "name": "M",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "close",
+  "atol": 1e-05,
+  "rtol": 1e-05
+ },
+ "tests": [
+  {
+   "name": "Example 1 (2 x 3)",
+   "example": true,
+   "scalars": {
+    "M": 2,
+    "N": 3
+   },
+   "data": {
+    "A": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "B": [
+     10,
+     20,
+     30,
+     40,
+     50,
+     60
+    ]
+   },
+   "expect": {
+    "C": [
+     11,
+     22,
+     33,
+     44,
+     55,
+     66
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (3 x 2)",
+   "example": true,
+   "scalars": {
+    "M": 3,
+    "N": 2
+   },
+   "data": {
+    "A": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "B": [
+     -1,
+     -2,
+     -3,
+     -4,
+     -5,
+     -6
+    ]
+   },
+   "expect": {
+    "C": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "name": "1 x 1",
+   "scalars": {
+    "M": 1,
+    "N": 1
+   }
+  },
+  {
+   "name": "1 x 100 (single row)",
+   "scalars": {
+    "M": 1,
+    "N": 100
+   }
+  },
+  {
+   "name": "100 x 1 (single column)",
+   "scalars": {
+    "M": 100,
+    "N": 1
+   }
+  },
+  {
+   "name": "33 x 65 (not multiples of the block size)",
+   "scalars": {
+    "M": 33,
+    "N": 65
+   }
+  },
+  {
+   "name": "65 x 33 (tall)",
+   "scalars": {
+    "M": 65,
+    "N": 33
+   }
+  },
+  {
+   "name": "1000 x 777",
+   "scalars": {
+    "M": 1000,
+    "N": 777
+   }
+  },
+  {
+   "name": "4096 x 6144",
+   "scalars": {
+    "M": 4096,
+    "N": 6144
+   },
+   "heavy": true,
+   "bench": {
+    "bytes": "12*M*N",
+    "flops": "M*N"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck"
+ ],
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "2D elementwise add over a flattened M*N array; 2D grid or 1D with div/mod.", "perf": false}
+ }
+}

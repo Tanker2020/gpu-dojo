@@ -1,0 +1,19 @@
+{
+  "title": "Transpose",
+  "number": 20,
+  "standard": 2,
+  "chapter": "Memory Performance",
+  "summary": "Transpose a matrix at near copy speed: coalesced reads and writes through a padded shared-memory tile.",
+  "concepts": ["coalescing", "memory transactions", "shared-memory tiling", "bank conflicts", "padding"],
+  "hints": [
+    "Each block handles one 32x32 tile of `in`. The block is only 32x8, so each thread loops over 4 rows of the tile: for (int j = 0; j < TILE; j += BLOCK_ROWS) use row = tile_row0 + threadIdx.y + j.",
+    "Phase 1: read the tile with threadIdx.x as the COLUMN (consecutive threads read consecutive addresses) and store it in `__shared__ float tile[TILE][TILE]` at [threadIdx.y + j][threadIdx.x]. Guard the global read: rows/cols are not multiples of 32. Then __syncthreads().",
+    "Phase 2: the OUTPUT tile starts at out-row = blockIdx.x*32, out-col = blockIdx.y*32. Again let threadIdx.x be the fastest-varying output column, so writes are coalesced, and read the shared tile TRANSPOSED: tile[threadIdx.x][threadIdx.y + j]. Guard the global write using the output shape (cols x rows).",
+    "Reading tile[threadIdx.x][...] makes the 32 lanes of a warp hit the same shared-memory bank (stride 32 floats). Declare the tile as tile[TILE][TILE + 1]: one column of padding shifts every row to a different bank. Keep __syncthreads() outside any `if`."
+  ],
+  "rules": [
+    {"desc": "uses shared memory (__shared__)", "pattern": "__shared__", "require": true}
+  ],
+  "sanitizers": ["racecheck", "synccheck"],
+  "scoring": {"tests": 50, "sanitizer": 20, "perf": 30}
+}

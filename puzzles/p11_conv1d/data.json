@@ -1,0 +1,269 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Device properties reported by the CUDA runtime",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2b/conv.cu",
+   "peak_gbs": 672.1,
+   "peak_gbs_how": "2 x memory clock x bus width / 8, from the values the driver reports (the theoretical peak, not a measurement)"
+  },
+  "conv": {
+   "what": "Time of conv1d over 67108864 floats with an 8-tap filter: the puzzle's shared-memory version against a version that reads the signal and the filter from global memory",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2b/conv.cu",
+   "method": "The GPU is first woken with a busy kernel of about one second. Each value is the median of 15 samples, each sample the time of several back-to-back launches measured with CUDA events. The program is run 5 times; the value is the median of those 5, min and max show the spread. A value is marked not reliable if its 5 results differ by more than 15 percent. Compiled with nvcc -O3. 5 launches per sample. The tile version is puzzles/p11_conv1d/solution.cu, unmodified, compiled with TPB = 8 (the puzzle's value) and TPB = 256. The global version has no __shared__ and no barrier. The outputs of the two versions were compared on every element and agree. 'gbs' counts 8 bytes per element (one read, one write) and ignores the repeated reads of neighbouring windows.",
+   "series": [
+    {
+     "key": "tile_8",
+     "label": "Shared tile, 8 threads per block",
+     "value": 4.1234,
+     "min": 4.1171,
+     "max": 4.1277,
+     "reliable": true,
+     "gbs": 130.0
+    },
+    {
+     "key": "global_8",
+     "label": "Global memory only, 8 threads per block",
+     "value": 4.2453,
+     "min": 4.2424,
+     "max": 4.248,
+     "reliable": true,
+     "gbs": 126.0
+    },
+    {
+     "key": "tile_256",
+     "label": "Shared tile, 256 threads per block",
+     "value": 0.8714,
+     "min": 0.8712,
+     "max": 0.8716,
+     "reliable": true,
+     "gbs": 616.0
+    },
+    {
+     "key": "global_256",
+     "label": "Global memory only, 256 threads per block",
+     "value": 0.8718,
+     "min": 0.8718,
+     "max": 0.872,
+     "reliable": true,
+     "gbs": 616.0
+    }
+   ],
+   "n": 67108864,
+   "b_size": 8
+  },
+  "checks": {
+   "what": "Wrong solutions run through `python3 pz.py check --file`: how many of the puzzle's tests each passes and what the sanitizers say",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "615.71.09",
+    "max_sm_clock": "3120 MHz",
+    "nvcc": "13.4",
+    "date": "2026-11-01"
+   },
+   "source": "learning/measure/v2b/mistakes/ and pz.py check",
+   "method": "Each file in learning/measure/v2b/mistakes/ is a copy of a likely mistake. It was checked with the puzzle's own tests and sanitizers (nvcc -O2 -lineinfo). The check ran once per file; the verdicts of a race can change between runs.",
+   "rows": [
+    {
+     "key": "no_halo",
+     "label": "No right halo",
+     "file": "learning/measure/v2b/mistakes/p11_no_halo.cu",
+     "tests_passed": 1,
+     "tests_total": 4,
+     "tests": [
+      {
+       "name": "a_size = 6, b_size = 3 (1 partial block)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "a_size = 15, b_size = 4 (2 blocks)",
+       "pass": false,
+       "message": "out: 3 of 15 values are wrong (max error 27). First: out[5] expected -7 but got 20"
+      },
+      {
+       "name": "a_size = 40, b_size = 8 (longest filter, 5 blocks)",
+       "pass": false,
+       "message": "out: 27 of 40 values are wrong (max error 84). First: out[1] expected -64 but got -61"
+      },
+      {
+       "name": "a_size = 10000, b_size = 7",
+       "pass": false,
+       "message": "out: 7274 of 10000 values are wrong (max error 96). First: out[2] expected -40 but got -28"
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "calls __syncthreads()"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 14,
+     "first_report": ""
+    },
+    {
+     "key": "no_guard",
+     "label": "Loads past the end of a are not guarded",
+     "file": "learning/measure/v2b/mistakes/p11_no_guard.cu",
+     "tests_passed": 3,
+     "tests_total": 4,
+     "tests": [
+      {
+       "name": "a_size = 6, b_size = 3 (1 partial block)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "a_size = 15, b_size = 4 (2 blocks)",
+       "pass": false,
+       "message": "out: 1 of 15 values are wrong (max error 5.74704e-16). First: out[14] expected 0 but got -5.74704e-16"
+      },
+      {
+       "name": "a_size = 40, b_size = 8 (longest filter, 5 blocks)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "a_size = 10000, b_size = 7",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "calls __syncthreads()"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "12 error(s)",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 52,
+     "first_report": "Invalid __global__ read of size 4 bytes"
+    },
+    {
+     "key": "no_barrier",
+     "label": "No __syncthreads()",
+     "file": "learning/measure/v2b/mistakes/p11_no_barrier.cu",
+     "tests_passed": 4,
+     "tests_total": 4,
+     "tests": [
+      {
+       "name": "a_size = 6, b_size = 3 (1 partial block)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "a_size = 15, b_size = 4 (2 blocks)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "a_size = 40, b_size = 8 (longest filter, 5 blocks)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "a_size = 10000, b_size = 7",
+       "pass": true,
+       "message": ""
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": false,
+       "rule": "calls __syncthreads()"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "clean",
+      "racecheck": "8 shared-memory hazard(s): 0 error(s), 596 warning(s)",
+      "synccheck": "clean"
+     },
+     "score": 35,
+     "first_report": "Warning: (Warp Level Programming) Potential RAW hazard detected at __shared__ 0x3c in block (0,0,0) :"
+    },
+    {
+     "key": "loop_to_max",
+     "label": "The loop runs to 8, not to b_size",
+     "file": "learning/measure/v2b/mistakes/p11_loop_to_max.cu",
+     "tests_passed": 2,
+     "tests_total": 4,
+     "tests": [
+      {
+       "name": "a_size = 6, b_size = 3 (1 partial block)",
+       "pass": false,
+       "message": "out: 1 of 6 values are wrong (max error 1.14941e-15). First: out[0] expected 0 but got 1.14941e-15"
+      },
+      {
+       "name": "a_size = 15, b_size = 4 (2 blocks)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "a_size = 40, b_size = 8 (longest filter, 5 blocks)",
+       "pass": true,
+       "message": ""
+      },
+      {
+       "name": "a_size = 10000, b_size = 7",
+       "pass": false,
+       "message": "out: 192 of 10000 values are wrong (max error 2.58617e-15). First: out[0] expected 0 but got -2.87352e-16 (the harness's fill pattern for uninitialized memory: never written?)"
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "uses shared memory (__shared__)"
+      },
+      {
+       "ok": true,
+       "rule": "calls __syncthreads()"
+      }
+     ],
+     "sanitizer": {
+      "memcheck": "15 error(s)",
+      "racecheck": "clean",
+      "synccheck": "clean"
+     },
+     "score": 35,
+     "first_report": "Invalid __global__ read of size 4 bytes"
+    }
+   ]
+  }
+ }
+}

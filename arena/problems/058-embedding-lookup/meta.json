@@ -1,0 +1,290 @@
+{
+ "id": 58,
+ "slug": "embedding-lookup",
+ "title": "Embedding Lookup",
+ "difficulty": "Medium",
+ "tags": [
+  "gather-scatter",
+  "memory-bound",
+  "llm",
+  "coalescing",
+  "indexing"
+ ],
+ "learn": [
+  "p07_blocks_2d",
+  "p06_blocks"
+ ],
+ "similar": [
+  "gather",
+  "rope",
+  "one-hot"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": true,
+ "hints": [
+  "`out[t]` is row `ids[t]` of `table` (a row is `D` consecutive floats). A negative id is a padding token and gives a row of zeros. Ids are never `>= V`.",
+  "Which thread copies which element decides the speed. If thread `t` copies row `t` on its own, the 32 threads of a warp read from 32 different rows at once (uncoalesced). Make the threads of a warp copy neighbouring floats of the SAME row: one block (or one warp) per token, threads stepping along `D`.",
+  "Read the id once per token, not once per element. When `D` is a multiple of 4 you can copy rows with `float4` loads and stores (rows are then 16-byte aligned because the base pointers are); otherwise fall back to scalar copies for the row, and always handle the padding case without reading `table` at all."
+ ],
+ "params": [
+  {
+   "name": "ids",
+   "type": "int",
+   "role": "in",
+   "size": "T",
+   "gen": {
+    "kind": "custom",
+    "name": "ids"
+   }
+  },
+  {
+   "name": "table",
+   "type": "float",
+   "role": "in",
+   "size": "V*D",
+   "shape": [
+    "V",
+    "D"
+   ],
+   "gen": {
+    "kind": "uniform",
+    "lo": -1,
+    "hi": 1
+   }
+  },
+  {
+   "name": "out",
+   "type": "float",
+   "role": "out",
+   "size": "T*D",
+   "shape": [
+    "T",
+    "D"
+   ]
+  },
+  {
+   "name": "T",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "V",
+   "type": "int",
+   "role": "scalar"
+  },
+  {
+   "name": "D",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "out": {
+   "mode": "exact"
+  }
+ },
+ "tests": [
+  {
+   "name": "Example 1 (a repeated id and a padding id)",
+   "example": true,
+   "scalars": {
+    "T": 4,
+    "V": 3,
+    "D": 2
+   },
+   "data": {
+    "ids": [
+     2,
+     0,
+     2,
+     -1
+    ],
+    "table": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ]
+   },
+   "expect": {
+    "out": [
+     5,
+     6,
+     1,
+     2,
+     5,
+     6,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "name": "Example 2 (D = 1)",
+   "example": true,
+   "scalars": {
+    "T": 3,
+    "V": 4,
+    "D": 1
+   },
+   "data": {
+    "ids": [
+     3,
+     3,
+     1
+    ],
+    "table": [
+     10,
+     20,
+     30,
+     40
+    ]
+   },
+   "expect": {
+    "out": [
+     40,
+     40,
+     20
+    ]
+   }
+  },
+  {
+   "name": "single token, V = 1, D = 1",
+   "scalars": {
+    "T": 1,
+    "V": 1,
+    "D": 1
+   }
+  },
+  {
+   "name": "D = 3 (odd, not a multiple of 4)",
+   "scalars": {
+    "T": 100,
+    "V": 50,
+    "D": 3
+   }
+  },
+  {
+   "name": "D = 7 and ids hitting the last row",
+   "scalars": {
+    "T": 257,
+    "V": 31,
+    "D": 7
+   }
+  },
+  {
+   "name": "D = 4, V = 1000 (float4 rows)",
+   "scalars": {
+    "T": 1000,
+    "V": 1000,
+    "D": 4
+   }
+  },
+  {
+   "name": "D = 6: even but not a multiple of 4 (rows are not 16-byte aligned)",
+   "scalars": {
+    "T": 1001,
+    "V": 77,
+    "D": 6
+   }
+  },
+  {
+   "name": "D = 130 (even, not a multiple of 4)",
+   "scalars": {
+    "T": 513,
+    "V": 99,
+    "D": 130
+   }
+  },
+  {
+   "name": "D = 128, T = 5000, V = 3000 (typical)",
+   "scalars": {
+    "T": 5000,
+    "V": 3000,
+    "D": 128
+   }
+  },
+  {
+   "name": "D = 129 (one past a nice size)",
+   "scalars": {
+    "T": 300,
+    "V": 200,
+    "D": 129
+   }
+  },
+  {
+   "name": "D = 1000, T = 64 (rows longer than a block)",
+   "scalars": {
+    "T": 64,
+    "V": 100,
+    "D": 1000
+   }
+  },
+  {
+   "name": "D = 4096, T = 33 (long rows)",
+   "scalars": {
+    "T": 33,
+    "V": 40,
+    "D": 4096
+   }
+  },
+  {
+   "name": "padding ids: about half of the tokens are -1",
+   "scalars": {
+    "T": 2000,
+    "V": 500,
+    "D": 32
+   },
+   "gen": {
+    "ids": {
+     "kind": "choice",
+     "values": [
+      -1,
+      -1,
+      0,
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "name": "T = 262144 random tokens, V = 200000, D = 256",
+   "scalars": {
+    "T": 262144,
+    "V": 200000,
+    "D": 256
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "8*T*D+4*T",
+    "flops": "0"
+   }
+  },
+  {
+   "name": "T = 1,000,000 tokens, V = 400000, D = 64",
+   "scalars": {
+    "T": 1000000,
+    "V": 400000,
+    "D": 64
+   },
+   "heavy": true,
+   "oracle": "gpu",
+   "bench": {
+    "bytes": "8*T*D+4*T",
+    "flops": "0"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck"
+ ],
+ "timeout_s": 60,
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "Row gather: one program per token (or per row tile) copies D floats with a mask.", "note": "Triton pointer arithmetic handles table + id*D; negative ids write a zero row without reading the table.", "perf": true}
+ }
+}

@@ -1,0 +1,192 @@
+{
+ "id": 8,
+ "slug": "value-clipping",
+ "title": "Value Clipping",
+ "difficulty": "Easy",
+ "tags": [
+  "elementwise",
+  "memory-bound"
+ ],
+ "learn": [
+  "p06_blocks"
+ ],
+ "similar": [
+  "relu",
+  "leaky-relu"
+ ],
+ "inspired_by": "LeetGPU",
+ "perf": false,
+ "hints": [
+  "One thread per element. Clamp means: below `lo` becomes `lo`, above `hi` becomes `hi`, otherwise unchanged.",
+  "`fminf(fmaxf(v, lo), hi)` does it in two instructions. `lo` and `hi` are float scalar arguments passed by value.",
+  "The constraints guarantee `lo ≤ hi`, so the order of `fmaxf`/`fminf` does not matter."
+ ],
+ "params": [
+  {
+   "name": "x",
+   "type": "float",
+   "role": "in",
+   "size": "N",
+   "gen": {
+    "kind": "uniform",
+    "lo": -10,
+    "hi": 10
+   }
+  },
+  {
+   "name": "out",
+   "type": "float",
+   "role": "out",
+   "size": "N"
+  },
+  {
+   "name": "lo",
+   "type": "float",
+   "role": "scalar"
+  },
+  {
+   "name": "hi",
+   "type": "float",
+   "role": "scalar"
+  },
+  {
+   "name": "N",
+   "type": "int",
+   "role": "scalar"
+  }
+ ],
+ "check": {
+  "mode": "exact"
+ },
+ "tests": [
+  {
+   "name": "Example 1",
+   "example": true,
+   "scalars": {
+    "lo": -1,
+    "hi": 1,
+    "N": 5
+   },
+   "data": {
+    "x": [
+     -3,
+     -1,
+     0.25,
+     1,
+     7
+    ]
+   },
+   "expect": {
+    "out": [
+     -1,
+     -1,
+     0.25,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "name": "Example 2",
+   "example": true,
+   "scalars": {
+    "lo": 0,
+    "hi": 2.5,
+    "N": 4
+   },
+   "data": {
+    "x": [
+     -0.5,
+     1.5,
+     2.5,
+     100
+    ]
+   },
+   "expect": {
+    "out": [
+     0,
+     1.5,
+     2.5,
+     2.5
+    ]
+   }
+  },
+  {
+   "name": "N = 1",
+   "scalars": {
+    "lo": -2.5,
+    "hi": 4,
+    "N": 1
+   }
+  },
+  {
+   "name": "lo = hi (every output is the same value)",
+   "scalars": {
+    "lo": 1.5,
+    "hi": 1.5,
+    "N": 4
+   },
+   "data": {
+    "x": [
+     -5,
+     0,
+     5,
+     1.25
+    ]
+   }
+  },
+  {
+   "name": "All values already inside [lo, hi]",
+   "scalars": {
+    "lo": -2,
+    "hi": 2,
+    "N": 5
+   },
+   "data": {
+    "x": [
+     -1,
+     0,
+     0.5,
+     1,
+     0.99
+    ]
+   }
+  },
+  {
+   "name": "N = 257 (one full block of 256 plus one element)",
+   "scalars": {
+    "lo": -2.5,
+    "hi": 4,
+    "N": 257
+   }
+  },
+  {
+   "name": "N = 1,000,003 (not a multiple of any block size)",
+   "scalars": {
+    "lo": -2.5,
+    "hi": 4,
+    "N": 1000003
+   }
+  },
+  {
+   "name": "N = 25,000,000",
+   "scalars": {
+    "lo": -2.5,
+    "hi": 4,
+    "N": 25000000
+   },
+   "heavy": true,
+   "bench": {
+    "bytes": "8*N",
+    "flops": "N"
+   }
+  }
+ ],
+ "sanitizers": [
+  "memcheck"
+ ],
+ "languages": {
+  "cuda": {"status": "full"},
+  "triton": {"status": "full", "reason": "Elementwise min(max(x,lo),hi); exact."}
+ }
+}

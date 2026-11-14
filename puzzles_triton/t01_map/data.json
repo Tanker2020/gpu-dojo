@@ -1,0 +1,76 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Software and GPU the Triton lessons were measured with",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/measure_triton.py",
+   "method": "Versions read from the Triton environment; the GPU and driver from nvidia-smi."
+  },
+  "first_launch": {
+   "what": "Time of the first launch of a kernel (Triton compiles it then) and of later launches of the same kernel, n = 4096, BLOCK_SIZE 256",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/bench.py first_launch",
+   "method": "Each round is a fresh Python process with an empty Triton cache directory. First launch: wall-clock time of the call plus torch.cuda.synchronize. Later: the mean of 100 launches. 7 rounds; the value is the median, min and max show the spread.",
+   "default_num_warps": 4,
+   "default_threads": 128,
+   "series": [
+    {
+     "key": "first_ms",
+     "label": "First launch (compiles)",
+     "value": 605.028,
+     "min": 594.6743,
+     "max": 623.1513,
+     "reliable": true
+    },
+    {
+     "key": "later_ms",
+     "label": "Later launch",
+     "value": 0.0078,
+     "min": 0.0068,
+     "max": 0.0315,
+     "reliable": true
+    }
+   ]
+  },
+  "checks": {
+   "what": "Wrong solutions run through python3 pz.py check --track triton --file; the lessons quote these messages",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/mistakes/t01_map",
+   "runs": {
+    "no_constexpr": {
+     "message": "your_code.py:12:34: error: arange's arguments must be of type tl.constexpr",
+     "verdict": "Compile Error",
+     "output": "Checking t01_map ...\n\nCompile error\n\nTriton could not compile your kernel (the error is found when the kernel is first launched):\nyour_code.py:12:34: error: arange's arguments must be of type tl.constexpr\n    offsets = pid * BLOCK_SIZE + tl.arange(0, BLOCK_SIZE)   # the BLOCK_SIZE element numbers of this program"
+    },
+    "no_program_number": {
+     "message": "out: 384 of 512 values are wrong (max error 3.39615e+38). First: out[128] expected 138 but got 3.39615e+38 (the harness's fill pattern for uninitialized memory: never written?)",
+     "verdict": "Wrong Answer",
+     "output": "Checking t01_map ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel add_ten_kernel is a @triton.jit function\n  \u2714 rule: The kernel uses tl.program_id, tl.arange, tl.load and tl.store\n  \u2714 rule: No torch operation computes the answer\n  \u2714 rule: Only triton, torch and math are imported\n  PASS n = 64, BLOCK_SIZE = 64 (1 program)  (30 pts)\n  FAIL n = 512, BLOCK_SIZE = 128 (4 programs)  (30 pts)\n       out: 384 of 512 values are wrong (max error 3.39615e+38). First: out[128] expected 138 but got 3.39615e+38 (the harness's fill pattern for uninitialized memory: never written?)\n  FAIL n = 4096, BLOCK_SIZE = 256 (16 programs)  (40 pts)\n       out: 3840 of 4096 values are wrong (max error 3.39615e+38). First: out[256] expected 266 but got 3.39615e+38 (the harness's fill pattern for uninitialized memory: never written?)\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n\nVerdict: Wrong Answer\n\nScore 21/100  tests 21.0/70  memory 0/30\nNot solved yet."
+    }
+   }
+  }
+ }
+}

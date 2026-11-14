@@ -1,0 +1,35 @@
+{
+  "id": 101,
+  "slug": "e2e-vector-add",
+  "title": "End-to-End Vector Add",
+  "difficulty": "Easy",
+  "kind": "program",
+  "host_memory": "pageable",
+  "tags": ["host-device", "memory-management", "elementwise"],
+  "learn": ["p02_zip", "p06_blocks"],
+  "similar": ["vector-add", "image-pipeline"],
+  "perf": false,
+  "hints": [
+    "Everything you did in the kernel problems still applies, but now nobody has put the data on the GPU for you: you need three device buffers (two inputs, one output).",
+    "The order is: cudaMalloc x3, cudaMemcpy the two inputs host-to-device, launch the kernel, cudaMemcpy the result device-to-host (a blocking cudaMemcpy on the default stream also waits for the kernel), then cudaFree x3.",
+    "Check the return value of every CUDA call and call cudaGetLastError() right after the launch: a bad launch configuration only shows up there.",
+    "Free the buffers on every path out of solve(), including the error paths."
+  ],
+  "limits": {
+    "allocations": "3",
+    "device_bytes_peak": "12*N + 1*MB",
+    "h2d_bytes": "8*N",
+    "d2h_bytes": "4*N"
+  },
+  "tests": [
+    {"name": "Example 1", "example": true, "scalars": {"N": 4},
+     "data": {"h_A": [1, 2, 3, 4], "h_B": [5, 6, 7, 8]}, "expect": {"h_C": [6, 8, 10, 12]}},
+    {"name": "Example 2", "example": true, "scalars": {"N": 3},
+     "data": {"h_A": [1.5, -1, 0], "h_B": [0.5, 1, 0]}, "expect": {"h_C": [2, 0, 0]}},
+    {"name": "N = 1"},
+    {"name": "N = 257 (not a multiple of the block size)"},
+    {"name": "N = 1,000,003"},
+    {"name": "N = 25,000,000", "heavy": true}
+  ],
+  "timeout_s": 40
+}

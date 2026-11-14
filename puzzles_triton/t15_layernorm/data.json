@@ -1,0 +1,195 @@
+{
+ "schema": 1,
+ "measurements": {
+  "device": {
+   "what": "Software and GPU the Triton lessons were measured with",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/measure_triton.py",
+   "method": "Versions read from the Triton environment; the GPU and driver from nvidia-smi."
+  },
+  "accuracy": {
+   "what": "Largest absolute error over the nine test shapes of the reference and four wrong versions, against a float64 layer norm",
+   "unit": "absolute error",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/bench.py layernorm",
+   "method": "Each version is run on the test's own inputs and compared with the float64 mean, biased variance, sqrt(var + 1e-5), per-column weight and bias, rounded to float32. The value is the largest error over all nine shapes. The GPU is first kept busy for 0.3 s, because it idles at a low clock. Each sample times enough back-to-back launches to last at least 5 ms (CUDA events, torch.cuda.synchronize), and a value is the median of 15 samples. The benchmark is run 5 times, each in a fresh Python process; the stored value is the median of those 5, min and max show the spread. A value is marked not reliable if its median is more than 15 percent above its fastest round (interference only ever makes a round slower). Compile time is outside every timed region (the kernel is launched once before the warm-up), except in first_launch.",
+   "series": [
+    {
+     "key": "ref_max",
+     "label": "Reference",
+     "value": 4.768e-07,
+     "min": 4.768e-07,
+     "max": 4.768e-07,
+     "reliable": true
+    },
+    {
+     "key": "block_max",
+     "label": "Divided by BLOCK_SIZE",
+     "value": 690.6415405273,
+     "min": 690.6415405273,
+     "max": 690.6415405273,
+     "reliable": true
+    },
+    {
+     "key": "unmasked_max",
+     "label": "Empty lanes counted in the variance",
+     "value": 1.0135371685,
+     "min": 1.0135371685,
+     "max": 1.0135371685,
+     "reliable": true
+    },
+    {
+     "key": "unbiased_max",
+     "label": "Unbiased variance",
+     "value": 0.1393193007,
+     "min": 0.1393193007,
+     "max": 0.1393193007,
+     "reliable": true
+    },
+    {
+     "key": "scaled_max",
+     "label": "Correct answer x 1.0001",
+     "value": 0.0002727509,
+     "min": 0.0002727509,
+     "max": 0.0002727509,
+     "reliable": true
+    }
+   ]
+  },
+  "times": {
+   "what": "Time of layer norm over 2048 rows of 4096 float values: one block of 4096 lanes per row, and block-stride loops of 16 to 1024 lanes",
+   "unit": "ms",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/bench.py layernorm",
+   "method": "The GPU is first kept busy for 0.3 s, because it idles at a low clock. Each sample times enough back-to-back launches to last at least 5 ms (CUDA events, torch.cuda.synchronize), and a value is the median of 15 samples. The benchmark is run 5 times, each in a fresh Python process; the stored value is the median of those 5, min and max show the spread. A value is marked not reliable if its median is more than 15 percent above its fastest round (interference only ever makes a round slower). Compile time is outside every timed region (the kernel is launched once before the warm-up), except in first_launch.",
+   "n": 8388608,
+   "rows": 2048,
+   "cols": 4096,
+   "series": [
+    {
+     "key": "ref_ms",
+     "label": "Block of 4096 lanes",
+     "value": 0.112,
+     "min": 0.1116,
+     "max": 0.1124,
+     "reliable": true
+    },
+    {
+     "key": "b16_ms",
+     "label": "BLOCK 16 loop",
+     "value": 0.2404,
+     "min": 0.24,
+     "max": 0.2418,
+     "reliable": true
+    },
+    {
+     "key": "b32_ms",
+     "label": "BLOCK 32 loop",
+     "value": 0.1545,
+     "min": 0.1543,
+     "max": 0.1553,
+     "reliable": true
+    },
+    {
+     "key": "b64_ms",
+     "label": "BLOCK 64 loop",
+     "value": 0.1239,
+     "min": 0.1234,
+     "max": 0.1244,
+     "reliable": true
+    },
+    {
+     "key": "b128_ms",
+     "label": "BLOCK 128 loop",
+     "value": 0.1184,
+     "min": 0.1177,
+     "max": 0.1185,
+     "reliable": true
+    },
+    {
+     "key": "b256_ms",
+     "label": "BLOCK 256 loop",
+     "value": 0.1157,
+     "min": 0.1152,
+     "max": 0.1166,
+     "reliable": true
+    },
+    {
+     "key": "b1024_ms",
+     "label": "BLOCK 1024 loop",
+     "value": 0.1155,
+     "min": 0.1151,
+     "max": 0.1157,
+     "reliable": true
+    }
+   ]
+  },
+  "checks": {
+   "what": "Wrong solutions run through python3 pz.py check --track triton --file; the lessons quote these messages",
+   "machine": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "driver": "620.70.06",
+    "max_sm_clock": "3120 MHz",
+    "torch": "2.15.0+cu134",
+    "triton": "3.9.0",
+    "date": "2026-11-12"
+   },
+   "source": "learning/measure/triton/mistakes/t15_layernorm",
+   "runs": {
+    "divide_by_block": {
+     "message": "out: 4 of 4 values are wrong (max error 42.4303). First: out[0][0] expected -0.374634 but got -42.8049",
+     "verdict": "Wrong Answer",
+     "score": 6,
+     "tier": "",
+     "perf": "perf layer norm, 2048 x 4096: 0.1142 ms, 1175.8 GB/s",
+     "output": "Checking t15_layernorm ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel layer_norm_kernel is a @triton.jit function\n  \u2714 rule: The kernel uses tl.program_id, tl.arange, tl.load, tl.store, tl.sum and tl.sqrt\n  \u2714 rule: Every tl.load and tl.store in the kernel has a mask\n  \u2714 rule: Every masked tl.load passes other= (the value masked lanes get)\n  \u2714 rule: No torch operation computes the answer\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  FAIL 4 x 1 (one column: variance 0)  (6 pts)\n       out: 4 of 4 values are wrong (max error 42.4303). First: out[0][0] expected -0.374634 but got -42.8049\n  FAIL 3 x 3 (odd and small)  (5 pts)\n       out: 9 of 9 values are wrong (max error 30.7053). First: out[0][0] expected 1.17269 but got 17.3849\n  FAIL 5 x 7 (not a multiple of a block)  (6 pts)\n       out: 35 of 35 values are wrong (max error 25.8396). First: out[0][0] expected 0.0659889 but got -9.54868\n  FAIL 4 x 300 (a row that spans several small blocks)  (6 pts)\n       out: 1200 of 1200 values are wrong (max error 4.57185). First: out[0][0] expected 1.28339 but got 2.18553\n  FAIL 2 x 1000 (not a power of two)  (5 pts)\n       out: 2000 of 2000 values are wrong (max error 1.79241). First: out[0][0] expected 0.810753 but got 1.25167\n  FAIL 2 x 5000 (a row longer than a small block)  (5 pts)\n       out: 10000 of 10000 values are wrong (max error 0.160445). First: out[0][0] expected 1.20685 but got 1.16001\n  FAIL 3 x 512, every value 2.5 (variance 0)  (5 pts)\n       out: 1536 of 1536 values are wrong (max error 2.82388). First: out[0][0] expected 0.0874845 but got 2.10127\n  FAIL 3 x 1000, every value in [-2.5, 2.5] (variance about 2)  (6 pts)\n       out: 3000 of 3000 values are wrong (max error 1.76165). First: out[0][0] expected -0.56125 but got -0.428781\n  PASS 2048 x 4096 (also timed)  (6 pts)\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n  perf layer norm, 2048 x 4096: 0.1142 ms, 1175.8 GB/s\n\nVerdict: Wrong Answer\n\nScore 6/100  tests 6.0/50  memory 0/20  perf 0.0/30\nNot solved yet."
+    },
+    "largevar_eps": {
+     "message": "out: 600 of 3000 values are wrong (max error 4.29153e-06). First: out[0][5] expected -1.57447 but got -1.57447",
+     "verdict": "Wrong Answer",
+     "score": 44,
+     "tier": "",
+     "perf": "perf layer norm, 2048 x 4096: 0.1150 ms, 1167.2 GB/s",
+     "output": "Checking t15_layernorm ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel layer_norm_kernel is a @triton.jit function\n  \u2714 rule: The kernel uses tl.program_id, tl.arange, tl.load, tl.store, tl.sum and tl.sqrt\n  \u2714 rule: Every tl.load and tl.store in the kernel has a mask\n  \u2714 rule: Every masked tl.load passes other= (the value masked lanes get)\n  \u2714 rule: No torch operation computes the answer\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  PASS 4 x 1 (one column: variance 0)  (6 pts)\n  PASS 3 x 3 (odd and small)  (5 pts)\n  PASS 5 x 7 (not a multiple of a block)  (6 pts)\n  PASS 4 x 300 (a row that spans several small blocks)  (6 pts)\n  PASS 2 x 1000 (not a power of two)  (5 pts)\n  PASS 2 x 5000 (a row longer than a small block)  (5 pts)\n  PASS 3 x 512, every value 2.5 (variance 0)  (5 pts)\n  FAIL 3 x 1000, every value in [-2.5, 2.5] (variance about 2)  (6 pts)\n       out: 600 of 3000 values are wrong (max error 4.29153e-06). First: out[0][5] expected -1.57447 but got -1.57447\n  PASS 2048 x 4096 (also timed)  (6 pts)\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n  perf layer norm, 2048 x 4096: 0.1150 ms, 1167.2 GB/s\n\nVerdict: Wrong Answer\n\nScore 44/100  tests 44.0/50  memory 0/20  perf 0.0/30\nNot solved yet."
+    },
+    "unbiased_variance": {
+     "message": "out: 4 of 4 values are wrong (max error inf). First: out[0][0] expected -0.374634 but got nan",
+     "verdict": "Wrong Answer",
+     "score": 5,
+     "tier": "",
+     "perf": "",
+     "output": "Checking t15_layernorm ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel layer_norm_kernel is a @triton.jit function\n  \u2714 rule: The kernel uses tl.program_id, tl.arange, tl.load, tl.store, tl.sum and tl.sqrt\n  \u2714 rule: Every tl.load and tl.store in the kernel has a mask\n  \u2714 rule: Every masked tl.load passes other= (the value masked lanes get)\n  \u2714 rule: No torch operation computes the answer\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  FAIL 4 x 1 (one column: variance 0)  (6 pts)\n       out: 4 of 4 values are wrong (max error inf). First: out[0][0] expected -0.374634 but got nan\n  FAIL 3 x 3 (odd and small)  (5 pts)\n       out: 9 of 9 values are wrong (max error 0.139319). First: out[0][0] expected 1.17269 but got 1.08176\n  FAIL 5 x 7 (not a multiple of a block)  (6 pts)\n       out: 35 of 35 values are wrong (max error 0.0860386). First: out[0][0] expected 0.0659889 but got 0.0815961\n  FAIL 4 x 300 (a row that spans several small blocks)  (6 pts)\n       out: 1196 of 1200 values are wrong (max error 0.00277066). First: out[0][0] expected 1.28339 but got 1.28285\n  FAIL 2 x 1000 (not a power of two)  (5 pts)\n       out: 1972 of 2000 values are wrong (max error 0.000870585). First: out[0][0] expected 0.810753 but got 0.810496\n  FAIL 2 x 5000 (a row longer than a small block)  (5 pts)\n       out: 9400 of 10000 values are wrong (max error 0.000169039). First: out[0][0] expected 1.20685 but got 1.2068\n  PASS 3 x 512, every value 2.5 (variance 0)  (5 pts)\n  FAIL 3 x 1000, every value in [-2.5, 2.5] (variance about 2)  (6 pts)\n       out: 2951 of 3000 values are wrong (max error 0.000857353). First: out[0][0] expected -0.56125 but got -0.561316\n  FAIL 2048 x 4096 (also timed)  (6 pts)\n       out: 7970628 of 8388608 values are wrong (max error 0.000217676). First: out[0][0] expected 0.968038 but got 0.968025\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n\nVerdict: Wrong Answer\n\nScore 5/100  tests 5.0/50  memory 0/20  perf 0.0/30\nNot solved yet."
+    },
+    "unmasked_variance": {
+     "message": "out: 9 of 9 values are wrong (max error 0.747396). First: out[0][0] expected 1.17269 but got 0.828028",
+     "verdict": "Wrong Answer",
+     "score": 17,
+     "tier": "",
+     "perf": "perf layer norm, 2048 x 4096: 0.1157 ms, 1160.0 GB/s",
+     "output": "Checking t15_layernorm ...\n\ntriton on NVIDIA GeForce RTX 4070 Ti SUPER (sm_89)\n  \u2714 rule: The kernel layer_norm_kernel is a @triton.jit function\n  \u2714 rule: The kernel uses tl.program_id, tl.arange, tl.load, tl.store, tl.sum and tl.sqrt\n  \u2714 rule: Every tl.load and tl.store in the kernel has a mask\n  \u2714 rule: Every masked tl.load passes other= (the value masked lanes get)\n  \u2714 rule: No torch operation computes the answer\n  \u2714 rule: The launch function does no arithmetic on the tensors\n  \u2714 rule: Only triton, torch and math are imported\n  PASS 4 x 1 (one column: variance 0)  (6 pts)\n  FAIL 3 x 3 (odd and small)  (5 pts)\n       out: 9 of 9 values are wrong (max error 0.747396). First: out[0][0] expected 1.17269 but got 0.828028\n  FAIL 5 x 7 (not a multiple of a block)  (6 pts)\n       out: 35 of 35 values are wrong (max error 1.01354). First: out[0][0] expected 0.0659889 but got 0.249842\n  FAIL 4 x 300 (a row that spans several small blocks)  (6 pts)\n       out: 1164 of 1200 values are wrong (max error 0.0232654). First: out[0][0] expected 1.28339 but got 1.27892\n  FAIL 2 x 1000 (not a power of two)  (5 pts)\n       out: 1916 of 2000 values are wrong (max error 0.0086112). First: out[0][0] expected 0.810753 but got 0.808191\n  FAIL 2 x 5000 (a row longer than a small block)  (5 pts)\n       out: 4717 of 10000 values are wrong (max error 0.000106812). First: out[0][12] expected -1.68429 but got -1.68429\n  PASS 3 x 512, every value 2.5 (variance 0)  (5 pts)\n  FAIL 3 x 1000, every value in [-2.5, 2.5] (variance about 2)  (6 pts)\n       out: 2240 of 3000 values are wrong (max error 0.00521898). First: out[0][5] expected -1.57447 but got -1.57446\n  PASS 2048 x 4096 (also timed)  (6 pts)\n  Memory check (partial): clean\n       checked: writes just before or after each output buffer (a guard zone of 4 MiB on each side, filled with a known pattern); reads and writes just outside each input buffer (1 MiB zones; a write there is reported, a read shows only if the answer changes); writes far outside every buffer, when they end in an illegal-address error (reported as a Runtime Error); inputs that your kernel changed\n       NOT checked: out-of-bounds reads (a read past the end returns whatever is there and changes nothing in memory); small overruns that stay inside a block the allocator reserved, and writes that skip over the guard zones; data races: Triton has no race checker, so a race shows up only as a wrong answer\n  perf layer norm, 2048 x 4096: 0.1157 ms, 1160.0 GB/s\n\nVerdict: Wrong Answer\n\nScore 17/100  tests 17.0/50  memory 0/20  perf 0.0/30\nNot solved yet."
+    }
+   }
+  }
+ }
+}
