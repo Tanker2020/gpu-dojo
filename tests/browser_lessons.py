@@ -57,6 +57,18 @@ def triton_lessons():
 TRITON_LESSONS = triton_lessons()
 
 
+def metal_lessons():
+    """Every Metal lesson at standard 2 (puzzles_metal/*)."""
+    out = []
+    for d in sorted((ROOT / "puzzles_metal").glob("*/meta.json")):
+        if int(json.loads(d.read_text()).get("standard", 1)) >= 2 and (d.parent / "lesson.md").exists():
+            out.append(d.parent.name)
+    return out
+
+
+METAL_LESSONS = metal_lessons()
+
+
 def grid2d_expected(variant, rows, cols, bx, by):
     """Independent re-computation of the grid-2d memory summary: (written once, never written, written more than once, writes past the end)."""
     import math
@@ -522,6 +534,21 @@ class Run:
         self.check(all(a <= b + 1 for a, b in code), f"{tag}: a step-kernel code panel scrolls sideways {code}")
         colw = c.eval("(document.querySelector('.lesson-scroll')||document.body).clientWidth")
         self.col_width = colw
+        if getattr(self, "lang", None) == "metal":
+            can = c.eval("fetch('/api/system').then(r => r.json()).then(j => j.languages.metal.can_run)")
+            guard = c.eval("(document.querySelector('.run-guard')||{}).innerText||''")
+            for _ in range(30):
+                if (can is False and "Metal runs only on macOS" in guard) or (can is True and guard == ""):
+                    break
+                time.sleep(0.2)
+                can = c.eval("fetch('/api/system').then(r => r.json()).then(j => j.languages.metal.can_run)")
+                guard = c.eval("(document.querySelector('.run-guard')||{}).innerText||''")
+            if can is False:
+                self.check("Metal runs only on macOS" in guard, f"{tag}: the Metal page does not show the detector reason in the run guard")
+                self.check(c.eval("(document.querySelector('.toolbar .run')||{}).disabled") is True,
+                           f"{tag}: the Metal Run button is not disabled")
+            else:
+                self.check(guard == "", f"{tag}: Metal runs here but the page shows a run guard")
 
     def step_visuals(self, tag, w, theme):
         """Step every visual; check its text changes; one real key press; screenshot before and after."""
@@ -1078,8 +1105,10 @@ class Run:
             counts[pid] = len(re.findall(r"^```viz\s*$", md, re.M))
         demo_viz = 21
         tcounts = {pid: len(re.findall(r"^```viz\s*$", (ROOT / "puzzles_triton" / pid / "lesson.md").read_text(), re.M)) for pid in TRITON_LESSONS}
+        mcounts = {pid: len(re.findall(r"^```viz\s*$", (ROOT / "puzzles_metal" / pid / "lesson.md").read_text(), re.M)) for pid in METAL_LESSONS}
         pages = [(f"lesson_{pid[:3]}", f"#/puzzles/{pid}", counts[pid], 0) for pid in LESSONS] + \
-                [(f"lesson_{pid[:3]}", f"#/learn/triton/{pid}", tcounts[pid], 0) for pid in TRITON_LESSONS] + [("viz-demo", "#/viz-demo", demo_viz, 3)]
+                [(f"lesson_{pid[:3]}", f"#/learn/triton/{pid}", tcounts[pid], 0) for pid in TRITON_LESSONS] + \
+                [(f"lesson_m{pid[1:3]}", f"#/learn/metal/{pid}", mcounts[pid], 0) for pid in METAL_LESSONS] + [("viz-demo", "#/viz-demo", demo_viz, 3)]
         if a.only:
             keep = set(a.only.split(","))
             pages = [p for p in pages if p[0] == "viz-demo" and "demo" in keep or p[0][-3:] in keep]
@@ -1094,7 +1123,7 @@ class Run:
                     for theme in themes:
                         if reduced and (w != 1280 or theme != "dark"):
                             continue
-                        self.lang = "triton" if tag.startswith("lesson_t") else "cuda"
+                        self.lang = "metal" if tag.startswith("lesson_m") else ("triton" if tag.startswith("lesson_t") else "cuda")
                         name = f"{tag}{'_reduced' if reduced else ''}"
                         print(f"{name} {w}px {theme} ...", flush=True)
                         self.open(route, w, theme, reduced)

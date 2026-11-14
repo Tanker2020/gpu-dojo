@@ -197,8 +197,9 @@ def lint_lesson(pdir: Path, glossary: dict, viz_types: set[str], compile_code: b
                 errors.append(f"{{{{{expr.strip()}}}}}: '{name}' is not a number in data.json")
     for m in PERF_NUMBER.finditer(plain(alltext)):
         errors.append(f'performance number "{m.group(0)}" is typed in the text; use {{{{path}}}} from data.json')
-    # glossary
-    for term in re.findall(r"\[\[([^\]|]+)(?:\|[^\]]+)?\]\]", md):
+    # glossary (fenced code is code: MSL attributes such as [[buffer(0)]] are not term links)
+    link_src = re.sub(r"```.*?```", "", md, flags=re.S)
+    for term in re.findall(r"\[\[([^\]|]+)(?:\|[^\]]+)?\]\]", link_src):
         key = term.strip().lower()
         if not any(key == t.lower() or key in [a.lower() for a in v.get("aliases", [])] for t, v in glossary.items()):
             errors.append(f"[[{term}]] is not in learning/glossary.json")

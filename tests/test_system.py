@@ -94,11 +94,21 @@ class LinuxNvidia(unittest.TestCase):
 
 
 class Mac(unittest.TestCase):
+    CLANG = "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++"
+    METAL = "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/metal"
+
     def mac(self, **kw):
-        profiler = CmdResult(0, "Graphics/Displays:\n\n    Apple M3 Pro:\n\n      Chipset Model: Apple M3 Pro\n      Metal Support: Metal 3\n")
-        cmds = {"xcrun": CmdResult(0, "/Applications/Xcode.app/.../usr/bin/metal\n"), "system_profiler": profiler}
+        profiler = CmdResult(0, json.dumps({"SPDisplaysDataType": [
+            {"sppci_model": "Apple M3 Pro", "_name": "Apple M3 Pro"}]}))
+        def xcrun(cmd):
+            return CmdResult(0, (self.CLANG if "clang++" in cmd else self.METAL) + "\n")
+        def sysctl(cmd):
+            return CmdResult(0, "1\n" if "hw.optional.arm64" in cmd else "Apple M3 Pro\n")
+        cmds = {"xcrun": xcrun, "clang++": CmdResult(0, "Apple clang version 16.0.0 (clang-1600.0.26.4)\n"),
+                "system_profiler": profiler, "sw_vers": CmdResult(0, "14.5\n"), "sysctl": sysctl}
         cmds.update(kw.pop("cmds", {}))
-        return make_env("Darwin", "arm64", tools=("xcrun", "system_profiler", "gcc"), cmds=cmds, **kw)
+        machine = kw.pop("machine", "arm64")
+        return make_env("Darwin", machine, tools=("xcrun", "system_profiler", "gcc", "sw_vers", "sysctl"), cmds=cmds, **kw)
 
     def test_metal_runs_cuda_and_triton_do_not(self):
         L = system.detect(self.mac())["languages"]
@@ -122,14 +132,53 @@ class Mac(unittest.TestCase):
         self.assertIn("xcode-select", r["fix"])
 
     def test_compiler_missing(self):
-        r = system.probe_metal(self.mac(cmds={"xcrun": CmdResult(1, "xcrun: error: unable to find utility \"metal\"")}))
+        r = system.probe_metal(self.mac(cmds={"xcrun": CmdResult(1, "xcrun: error: unable to find utility \"clang++\"")}))
         self.assertFalse(r["can_run"])
-        self.assertIn("Xcode", r["fix"])
+        self.assertIn("xcode-select", r["fix"])
 
-    def test_no_metal_device(self):
-        r = system.probe_metal(self.mac(cmds={"system_profiler": CmdResult(0, "Graphics/Displays:\n")}))
+    def test_metal_details_are_pasteable(self):
+        r = system.probe_metal(self.mac())
+        self.assertTrue(r["can_run"], r["reason"])
+        self.assertEqual(r["details"]["macos"], "14.5")
+        self.assertEqual(r["details"]["chip"], "Apple M3 Pro")
+        self.assertEqual(r["details"]["clangxx"], self.CLANG)
+        self.assertEqual(r["details"]["device"], "Apple M3 Pro")
+
+    def test_profiler_without_a_name_uses_the_fallback(self):
+        r = system.probe_metal(self.mac(cmds={"system_profiler": CmdResult(0, json.dumps({"SPDisplaysDataType": [{}]}))}))
+        self.assertTrue(r["can_run"], r["reason"])
+        self.assertEqual(r["device"], "Apple GPU")
+        self.assertIn("fallback", r["reason"])
+
+    def test_localized_profiler_labels_do_not_matter(self):
+        # system_profiler's human labels are localized; only the JSON keys are stable.
+        r = system.probe_metal(self.mac(cmds={"system_profiler": CmdResult(0, json.dumps(
+            {"SPDisplaysDataType": [{"sppci_model": "Apple M3 Max"}]}))}))
+        self.assertTrue(r["can_run"], r["reason"])
+        self.assertEqual(r["device"], "Apple M3 Max")
+
+    def test_profiler_timeout_does_not_block_the_track(self):
+        r = system.probe_metal(self.mac(cmds={"system_profiler": CmdResult(None, "", True)}))
+        self.assertTrue(r["can_run"], r["reason"])
+        self.assertEqual(r["device"], "Apple GPU")
+        self.assertIn("timed out", r["details"]["system_profiler"])
+        self.assertIn("fallback", r["reason"])
+
+    def test_rosetta_x86_64_python_on_apple_silicon(self):
+        env = self.mac(machine="x86_64")
+        r = system.probe_metal(env)
+        self.assertTrue(r["can_run"], r["reason"])
+        self.assertEqual(r["details"]["arch"], "x86_64")
+        self.assertTrue(r["details"]["apple_silicon"])
+
+    def test_intel_mac_is_rejected(self):
+        env = self.mac(machine="x86_64")
+        old = env.run
+        env.run = lambda cmd, timeout, env=None: (CmdResult(0, "0\n")
+            if os.path.basename(cmd[0]) == "sysctl" and "hw.optional.arm64" in cmd else old(cmd, timeout, env))
+        r = system.probe_metal(env)
         self.assertFalse(r["can_run"])
-        self.assertIn("Metal device", r["reason"])
+        self.assertIn("Apple Silicon", r["reason"])
 
     def test_mac_never_runs_linux_only_commands(self):
         env = self.mac()

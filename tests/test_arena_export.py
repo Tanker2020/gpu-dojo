@@ -3,6 +3,8 @@
 CPU-only where possible; the export-binary tests need nvcc but no GPU (the
 fixtures use the CPU oracle).  Run with PZ_WORKSPACE set, as the suite does.
 """
+from __future__ import annotations
+
 import array
 import json
 import os

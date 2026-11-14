@@ -1944,3 +1944,159 @@ solutions.
 - Open item (pre-existing CUDA naives, not A2 work): two CUDA naive ratios sit on a tier limit and flipped tier
   between runs: 034 row-argmax (2.49x vs 2.50x, bronze/slow) and 066 dequantize-int4 (4.99x vs 5.01x, slow/very
   slow). Verify still passes (naive below gold); fix the margin in phase Z.
+
+
+## Phase M0 (2026-11-14)
+
+The Metal runner, the M01 template puzzle and the Mac setup path are in place.
+Metal itself has **not been run**: this machine is Linux + NVIDIA, so the
+Objective-C++ driver and M01 are unverified until the owner runs
+`python3 pz.py verify --track metal` on the Mac.
+
+### What was built
+
+- `checker/harness_metal.h`: a header-only Objective-C++ host harness. It mirrors
+  `harness.cuh`'s `@@PZ` event protocol (device, plan, test, perf, fatal,
+  compile_error, done), compiles the learner's `.metal` file at run time with
+  `-[MTLDevice newLibraryWithSource:options:error:]`, binds shared-storage
+  buffers with `setBuffer:offset:atIndex:`, and dispatches with
+  `dispatchThreads:threadsPerThreadgroup:`. Outputs have 1024-element guard
+  zones filled with 0xA5. GPU time comes from
+  `MTLCommandBuffer.GPUStartTime/GPUEndTime`; benchmarks use a warm-up and the
+  median. Compiler lines `program_source:L:C: error: ...` are rewritten to
+  `your_code.metal:L:C` and parsed into diagnostics.
+- `checker/runner.py`: `compile_metal` (one cached `xcrun clang++` build of
+  `test.mm`), `run_metal` (child process, same timeout/capture rules as the
+  other runners), `check_metal` (Compile Error, Time Limit Exceeded, Runtime
+  Error, Wrong Answer, Memory Error, Rule Violated, Accepted), reference timing
+  cached per Mac device, and an optional validation pass with
+  `MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1`. Memory points come from the
+  guard zones (partial check); races are reported as **not checked**.
+- `checker/system.py`: the Metal probe now needs macOS arm64, `xcrun` and
+  `clang++` from the command line tools, and a Metal device. The offline
+  `metal` compiler is optional. Details include the macOS version, chip,
+  `xcrun`, `clang++`, offline compiler and device. `metal_selftest` compiles
+  and runs one tiny kernel and returns one step per action.
+- `pz.py`: `doctor` prints the Metal details, `doctor --metal-selftest` prints
+  the step list (and exits 1 when Metal is unavailable), and startup now
+  requires Python 3.9 or newer with a one-line fix. The device line for
+  non-CUDA tracks no longer assumes `sm_`.
+- `checker/lint.py`: fenced code blocks are excluded from the `[[term]]`
+  glossary-link scan, so MSL's `[[buffer(0)]]` attributes are not mistaken for
+  term links. All three tracks' lint still passes.
+- `puzzles_metal/m01_map/`: `meta.json`, standard-2 `lesson.md`, `starter.metal`,
+  `solution.metal` and `test.mm` for Map. Tests: 4, 32, 1000 (a
+  non-multiple of the threadgroup size) and 65537 elements, plus a 4,194,304
+  element benchmark. Rules require `kernel void add_ten(` and
+  `thread_position_in_grid`.
+- `docs/METAL_SETUP.md`, linked from `README.md` and `docs/README.md`.
+- `tests/test_metal.py`: build-command construction, compiler-line mapping,
+  a fake child that prints the protocol (accepted, compile error, crash,
+  timeout), every verdict path, simulated Mac detector cases, the doctor
+  self-test, the Python floor, and M01's files/lesson.
+
+### Design choices and deviations
+
+- The harness is a header, not a separate `.mm`: no extra translation unit is
+  needed and a puzzle's `test.mm` remains the only host source.
+- The device probe uses `system_profiler` for the device name; the real
+  end-to-end check is `doctor --metal-selftest`, which compiles and runs a
+  kernel through the same APIs as the harness.
+- Validation is an optional second run, enabled by `metal_validation` in a
+  puzzle's meta (M01 enables it). Only error/failure/assertion-looking
+  validation lines mark the memory check dirty; ordinary validation chatter
+  is not treated as an error.
+- The memory score is guard zones + unchanged inputs, not a complete memory
+  sanitizer. The report says "partial", and races are always listed as not
+  checked.
+
+### Python floor and Mac readiness
+
+Python **3.9** is the floor. A static `ast.parse(..., feature_version=(3, 9))`
+sweep over the repository found no newer syntax; the only annotation that
+would have failed at definition time (`tests/test_arena_export.py`) gained
+`from __future__ import annotations`. `pz.py` now exits early with the message
+"GPU Dojo needs Python 3.9 or newer" and names the macOS fix. The startup,
+serve, list and doctor paths do not use `/proc`, hard-coded `/root` or `/tmp`
+paths, `xdg-open`, or Linux-only commands; `nvidia-smi` is only probed for
+CUDA and `/api/gpu` already returns `unknown` when it is absent.
+
+### Checks (Linux + NVIDIA; Metal not executed)
+
+- `python3 -m unittest discover -s tests` -> 161 tests OK, exit 0.
+- `python3 pz.py verify` -> CUDA **23 OK / 0 BAD**, exit 0.
+- `python3 pz.py verify --track triton` -> **16 OK / 0 BAD**, exit 0.
+- `python3 pz.py arena verify --lang all 1 31 48` -> **6 OK / 0 BAD**, exit 0.
+- `python3 pz.py lint-lessons --track cuda|triton|metal` -> 23 / 16 / 1
+  lessons, all standard 2, 0 failing.
+- `tests/browser_arena.py --port 8150 --cdp-port 9360` -> 128 checks, 0 failed.
+- `tests/browser_lessons.py --port 8151 --cdp-port 9361 --skip-runs` -> 14,332
+  checks, 0 failed; it includes M01 and checks the blocked-run banner on Linux.
+- `pz.py doctor` -> exit 0 with a Metal section; `pz.py doctor --metal-selftest`
+  on Linux -> exit 1 with the Linux arm64 reason and no compile attempt.
+- `pz.py verify --track metal` on Linux -> exit 1 with the same reason, no
+  crash.
+- No own server or Chrome left running (8150/8151/9360/9361 free).
+
+### Apple API calls to check on the Mac
+
+These are the calls where a small API difference would matter: `MTLDevice.hasUnifiedMemory`,
+`MTLCommandBuffer.GPUStartTime` / `GPUEndTime`, `MTLCommandBuffer.status == MTLCommandBufferStatusError`,
+`-[MTLDevice newLibraryWithSource:options:error:]` (deprecated in newer SDKs but present),
+`MTLCompileOptions.fastMathEnabled`, `-[MTLComputeCommandEncoder setBuffer:offset:atIndex:]`
+(offset alignment), `dispatchThreads:threadsPerThreadgroup:`,
+`dispatchThreadgroups:threadsPerThreadgroup:`, `MTLComputePipelineState.maxTotalThreadsPerThreadgroup`,
+and `MTLResourceStorageModeShared`. Nothing else in the driver is new.
+
+### Owner's short path
+
+```sh
+xcode-select --install
+cd ~/gpu-dojo
+python3 pz.py doctor
+python3 pz.py doctor --metal-selftest
+python3 pz.py verify --track metal
+python3 pz.py serve
+```
+
+Then open <http://127.0.0.1:8000>, choose Metal, and solve M01. Full details and
+what to paste back on failure are in `docs/METAL_SETUP.md`.
+
+### M0 review fixes
+
+- **Detector (`checker/system.py`):** the Metal track no longer depends on the
+  localized text of `system_profiler`. `can_run` comes from macOS + Apple
+  Silicon + `xcrun --find clang++` (the selftest is the end-to-end proof). The
+  GPU name is read from `system_profiler -json SPDisplaysDataType`
+  (`sppci_model` / `_name`), falling back to `Apple GPU`; a profiler timeout
+  (45 s limit) is reported explicitly and does not block the track. A Rosetta
+  or Intel Python (`x86_64` process) is accepted on an M-series Mac when
+  `sysctl -n hw.optional.arm64` prints 1; the arch stays in the details and
+  reason.
+- **Validation (`checker/runner.py`):** the debug-layer patterns now include
+  `failed assertion`, `validate[A-Za-z]+:`, `-[MTL...` and `Metal Validation`.
+  A non-zero validation run keeps the last ~20 non-`@@PZ` lines as the report,
+  SIGABRT (`rc == -6`) is worded "Metal API validation stopped the program",
+  and a dirty memory result always has a non-empty explanation.
+- **Host build (`checker/runner.py`):** `compile_metal` runs `metal_clangxx`
+  first (its timeout is caught), and a missing/broken toolchain gets its own
+  message. `test.mm` is blamed only when the log does not contain a toolchain
+  signature (`xcrun: error`, `unable to find utility`, license, SDK, invalid
+  developer path); those get `xcode-select --install` or
+  `sudo xcode-select --reset` guidance. Runtime compile diagnostics fall back
+  to the tested `parse_metal_diagnostics` when the harness sends none.
+- **Docs / lesson:** the license advice now says
+  `sudo xcodebuild -license accept` applies only to full Xcode; the setup doc
+  also offers `git clone <your repo URL>` and notes that a clone has no
+  `workspace/`. M01 now says the harness passes a threadgroup size of 64
+  (capped by the pipeline maximum) and that `dispatchThreads` only makes the
+  last threadgroup partial. The harness comment records that every test must
+  call a check (benchmark-only tests included).
+- **Tests:** added simulated localized JSON profiler output, profiler timeout,
+  Rosetta x86_64, Intel rejection, validation assertion/SIGABRT and non-zero
+  tails, `metal_clangxx` timeout, host-build toolchain hints, and the
+  diagnostics fallback. `python3 -m unittest discover -s tests` -> **171 tests
+  OK**, exit 0; `pz.py lint-lessons --track metal` -> 1 lesson, standard 2,
+  0 failing. `pz.py doctor` -> exit 0 with a clear Linux reason;
+  `pz.py doctor --metal-selftest` on Linux -> exit 1 with the same reason and
+  no crash. No GPU runs were made for these review fixes.

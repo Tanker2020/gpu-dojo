@@ -15,8 +15,9 @@ plus a command line with three parts:
 Everything runs locally and offline. The lessons, problems, tests and solutions are original material; the puzzle
 format is inspired by Sasha Rush's GPU-Puzzles and Modular's Mojo GPU puzzles.
 
-**Status:** under active development. Planned next: Triton for the remaining arena problems, a Metal track for
-Apple Silicon, and renaming the arena to "GPU Arena". The plans and build logs are in [docs/](docs/README.md).
+**Status:** under active development. Triton covers 97 arena problems, and the first Metal puzzle (M01 Map)
+and its runner are in place; more Metal puzzles and the Metal arena are next. The plans and build logs are in
+[docs/](docs/README.md).
 
 ## Requirements
 
@@ -24,12 +25,15 @@ Apple Silicon, and renaming the arena to "GPU Arena". The plans and build logs a
   puzzle 23 needs tensor cores (Volta or newer).
 - The CUDA toolkit with `nvcc` and `compute-sanitizer` on your `PATH` (or in `/usr/local/cuda/bin`, or set
   `CUDA_HOME`). Verified with CUDA 13.4.
-- Python 3 (developed with 3.12). The app itself uses the standard library only: there is nothing to
-  `pip install` for the CUDA parts.
+- Python 3.9 or newer (developed with 3.12). The app itself uses the standard library only: there is
+  nothing to `pip install` for the CUDA or Metal parts.
 - For the Triton parts (optional): a separate Python environment with the pinned torch and triton from
   `arena_engine/requirements-triton.txt`, plus `gcc` and the Python headers (`Python.h`, from `python3-dev`).
   See [Triton setup](#triton-setup).
 - A browser. The editor (CodeMirror, MIT licence) is bundled in `web/vendor/`, so no internet access is needed.
+
+For the Metal track on an Apple Silicon Mac, follow **[docs/METAL_SETUP.md](docs/METAL_SETUP.md)**.
+Only the Xcode command line tools are needed; the learner's `.metal` source is compiled by Metal at run time.
 
 ## Quick start
 

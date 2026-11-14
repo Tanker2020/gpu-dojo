@@ -68,9 +68,15 @@ class Api(unittest.TestCase):
         (tri / "lesson.md").write_text("# Demo\n")
         (tri / "starter.py").write_text("# starter\n")
         (tri / "solution.py").write_text("# solution\n")
-        empty = cls.tmp / "empty_metal"
-        empty.mkdir()
-        base_env = {"PZ_WORKSPACE": str(cls.ws), "PZ_PUZZLES_TRITON": str(cls.tmp / "triton_puzzles"), "PZ_PUZZLES_METAL": str(empty)}
+        metal = cls.tmp / "metal_puzzles" / "m01_demo"
+        metal.mkdir(parents=True)
+        (metal / "meta.json").write_text(json.dumps({"title": "Demo", "number": 1, "chapter": "Start", "summary": "s",
+                                                     "concepts": [], "standard": 2}))
+        (metal / "lesson.md").write_text("# Demo\n")
+        (metal / "starter.metal").write_text("// starter\n")
+        (metal / "solution.metal").write_text("// solution\n")
+        base_env = {"PZ_WORKSPACE": str(cls.ws), "PZ_PUZZLES_TRITON": str(cls.tmp / "triton_puzzles"),
+                    "PZ_PUZZLES_METAL": str(cls.tmp / "metal_puzzles")}
         cls.p1, cls.url = start(base_env, cls.tmp)
         # A machine with no nvcc, no nvidia-smi and no GPU: PATH holds nothing useful.
         bare = cls.tmp / "bare"
@@ -260,21 +266,21 @@ class Api(unittest.TestCase):
             self.assertTrue({"language_status", "solved_languages", "best_by_language"} <= set(p), p["slug"])
 
     # ---- tracks
-    def test_tracks_listing_and_empty_tracks(self):
+    def test_tracks_listing(self):
         _, t = call(self.url, "/api/tracks")
         by = {x["id"]: x for x in t["tracks"]}
         self.assertEqual(list(by), ["cuda", "triton", "metal"])
         self.assertEqual(by["cuda"]["count"], 23)
         self.assertEqual(by["cuda"]["route"], "#/puzzles")
-        self.assertEqual(by["metal"]["count"], 0)
+        self.assertEqual(by["metal"]["count"], 1)
+        self.assertTrue(by["metal"]["has_runner"])
         self.assertEqual(by["triton"]["editor_mode"], "python")
-        self.assertEqual(call(self.url, "/api/track/metal/puzzles"), (200, {"puzzles": []}))
+        self.assertEqual([p["id"] for p in call(self.url, "/api/track/metal/puzzles")[1]["puzzles"]], ["m01_demo"])
 
-    def test_real_empty_track_directories_exist(self):
+    def test_real_track_directories_exist(self):
         for d in ("puzzles_triton", "puzzles_metal"):
             self.assertTrue((ROOT / d).is_dir())
-        self.assertFalse(any((ROOT / "puzzles_metal").glob("*/meta.json")))     # Metal is still empty
-        self.assertTrue(any((ROOT / "puzzles_triton").glob("*/meta.json")))     # Triton has its first puzzles (phase T1)
+            self.assertTrue(any((ROOT / d).glob("*/meta.json")))
 
     def test_unknown_track_and_puzzle(self):
         self.assertEqual(call(self.url, "/api/track/nope/puzzles")[0], 404)
@@ -297,6 +303,21 @@ class Api(unittest.TestCase):
         self.assertEqual(call(self.url, "/api/track/triton/puzzle/t01_demo/solution")[1], {"solution": "# solution\n"})
         # the same id is not visible on the CUDA track
         self.assertEqual(call(self.url, "/api/puzzle/t01_demo")[0], 404)
+
+    def test_metal_track_payload_save_and_blocked_run(self):
+        _, p = call(self.url, "/api/track/metal/puzzle/m01_demo")
+        self.assertEqual((p["track"], p["language"], p["ext"], p["editor_mode"]), ("metal", "metal", "metal", "text/x-c++src"))
+        self.assertEqual(p["code"], "// starter\n")
+        call(self.url, "/api/track/metal/puzzle/m01_demo/save", {"code": "// mine\n"})
+        self.assertEqual((self.ws / "metal" / "m01_demo.metal").read_text(), "// mine\n")
+        self.assertFalse((self.ws / "m01_demo.metal").exists())
+        _, r = call(self.url, "/api/track/metal/puzzle/m01_demo/reset", {})
+        self.assertEqual(r["code"], "// starter\n")
+        self.assertEqual(call(self.url, "/api/track/metal/puzzle/m01_demo/solution")[1], {"solution": "// solution\n"})
+        s, e = call(self.url, "/api/track/metal/puzzle/m01_demo/run", {"code": "// mine\n"})
+        self.assertEqual(s, 409, e)
+        self.assertIn("Metal", e["error"])
+        self.assertFalse(e["can_run"])
 
     def test_progress_keys_of_other_tracks_do_not_leak_into_cuda(self):
         sys.path.insert(0, str(ROOT / "checker"))

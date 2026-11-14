@@ -53,6 +53,20 @@ def resolve(pid: str, track: str = "cuda") -> str:
     sys.exit(f"unknown puzzle '{pid}'. Try: python3 pz.py list")
 
 
+MIN_PYTHON = (3, 9)
+
+
+def check_python(version=None) -> bool:
+    """The app needs Python 3.9 or newer. `version` is injectable for the unit test."""
+    v = tuple((version or sys.version_info)[:2])
+    if v < MIN_PYTHON:
+        sys.stderr.write(
+            "GPU Dojo needs Python %d.%d or newer (this is %d.%d). On macOS run `xcode-select --install` "
+            "for Python 3.9, or install Python 3.12 from python.org.\n" % (*MIN_PYTHON, *v))
+        return False
+    return True
+
+
 def cmd_list(a):
     track = getattr(a, "track", "cuda")
     prog = runner.load_progress(track)
@@ -77,7 +91,11 @@ def print_result(r: dict):
         print(r["compile"]["log"])
         return
     if r.get("device"):
-        print(f"{C['d']}{r.get('language', 'cuda')} on {r['device']['name']} (sm_{r['device']['cc'].replace('.', '')}){C['x']}")
+        lang = r.get("language", "cuda")
+        if lang == "cuda":
+            print(f"{C['d']}{lang} on {r['device']['name']} (sm_{r['device']['cc'].replace('.', '')}){C['x']}")
+        else:
+            print(f"{C['d']}{lang} on {r['device']['name']}{C['x']}")
     for rule in r["rules"]:
         tag = f"{C['g']}✔{C['x']}" if rule["ok"] else f"{C['r']}✘{C['x']}"
         print(f"  {tag} rule: {rule['desc']}" + (f"  ({rule['message']})" if rule.get("message") and not rule["ok"] else ""))
@@ -296,6 +314,9 @@ def cmd_doctor(a):
     if a.json:
         import json
         print(json.dumps(rep, indent=2))
+        if getattr(a, "metal_selftest", False):
+            r = system.metal_selftest()
+            sys.exit(0 if r["ok"] else 1)
         return
     p = rep["platform"]
     print(f"{C['b']}GPU Dojo doctor{C['x']}  ({p['system']} {p['machine']}, Python {p['python']}, checked in {rep['took_ms']} ms)\n")
@@ -308,11 +329,22 @@ def cmd_doctor(a):
             if v not in (None, "", [], {}):
                 print(f"{'':<16} {C['d']}{k}: {v}{C['x']}")
         print()
+    if getattr(a, "metal_selftest", False):
+        r = system.metal_selftest()
+        print(f"{C['b']}Metal self-test{C['x']}")
+        for s in r["steps"]:
+            tag = f"{C['g']}OK{C['x']}" if s["ok"] else f"{C['r']}FAIL{C['x']}"
+            print(f"  {tag} {s['name']}: {s.get('detail', '')}")
+        print()
     print("Paste this output when asking for help.")
+    if getattr(a, "metal_selftest", False):
+        sys.exit(0 if r["ok"] else 1)
 
 
 def main():
-    ap = argparse.ArgumentParser(description="CUDA Puzzles")
+    if not check_python():
+        sys.exit(1)
+    ap = argparse.ArgumentParser(description="GPU Dojo")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("serve")
     s.add_argument("--host", default="127.0.0.1")
@@ -321,6 +353,7 @@ def main():
     ls.add_argument("--track", default="cuda", choices=tracks.TRACK_IDS)
     dr = sub.add_parser("doctor", help="what this machine can run")
     dr.add_argument("--json", action="store_true")
+    dr.add_argument("--metal-selftest", action="store_true", help="compile and run one tiny Metal kernel")
     c = sub.add_parser("check")
     c.add_argument("--track", default="cuda", choices=tracks.TRACK_IDS)
     c.add_argument("puzzle")

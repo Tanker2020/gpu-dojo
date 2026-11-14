@@ -1,0 +1,19 @@
+{
+  "title": "Map",
+  "number": 1,
+  "chapter": "Threads & grids",
+  "summary": "Your first Metal kernel: one thread per element.",
+  "concepts": ["kernel", "thread_position_in_grid", "dispatchThreads"],
+  "hints": [
+    "The thread's number is `thread_position_in_grid`, declared as a `uint` parameter with `[[thread_position_in_grid]]`.",
+    "Read `a[i]` with the buffer argument `a` and write `out[i]` with the buffer argument `out`. Both are `device float*`.",
+    "The body is one line: `out[i] = a[i] + 10.0f;`."
+  ],
+  "rules": [
+    {"desc": "defines a compute kernel named add_ten", "pattern": "kernel\\s+void\\s+add_ten\\s*\\(", "require": true},
+    {"desc": "uses thread_position_in_grid", "pattern": "thread_position_in_grid", "require": true}
+  ],
+  "scoring": {"tests": 50, "memory": 20, "perf": 30},
+  "metal_validation": true,
+  "standard": 2
+}

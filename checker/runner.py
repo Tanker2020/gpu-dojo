@@ -888,7 +888,347 @@ def check_triton(meta: dict, code: str, run_sanitizers: bool = True, record: boo
     return result
 
 
-RUNNERS = {"cuda": check_cuda, "triton": check_triton}   # track runner key -> fn(meta, code, run_sanitizers, record) -> result
+
+# ----------------------------------------------------------------------------
+# Metal runner: clang++ builds the test host once, the host compiles the
+# learner's .metal at run time with newLibraryWithSource.
+# ----------------------------------------------------------------------------
+METAL_HARNESS = CHECKER / "harness_metal.h"
+METAL_BUILD = BUILD / "metal"
+METAL_RUN_TIMEOUT = 60
+METAL_SCORING = {"tests": 50, "memory": 20, "perf": 30}
+METAL_MEMORY_CHECKED = [
+    "writes just before or after each output buffer (1024-element guard zones filled with 0xA5)",
+    "the input arrays are compared with a copy after every test",
+]
+METAL_MEMORY_NOT_CHECKED = [
+    "out-of-bounds reads: a read past the end returns whatever is in the buffer and changes nothing",
+    "writes that skip over the guard zones",
+    "data races: Metal has no race checker, so a race shows up only as a wrong answer",
+]
+METAL_VALIDATION_PATTERNS = re.compile(
+    r"(?i)(failed\s+assertion|validate[A-Za-z]+\s*:|-\s*\[\s*MTL|metal\s+validation|"
+    r"((metal|api|shader)\s+validation[^\n]*(error|fail|invalid|abort|assert))|"
+    r"((error|fail|invalid|abort|assert)[^\n]*(metal|api|shader)\s+validation))")
+
+
+def find_xcrun() -> str | None:
+    return shutil.which("xcrun")
+
+
+def metal_clangxx(xcrun: str | None = None) -> str | None:
+    """The clang++ that Xcode's command line tools provide. None when xcrun cannot find it."""
+    xcrun = xcrun or find_xcrun()
+    if not xcrun:
+        return None
+    try:
+        p = subprocess.run([xcrun, "-sdk", "macosx", "--find", "clang++"], capture_output=True, text=True, timeout=10)
+    except (subprocess.TimeoutExpired, OSError):
+        return None
+    if p.returncode != 0:
+        return None
+    line = p.stdout.strip().splitlines()
+    return line[0] if line else None
+
+
+def metal_build_command(test_mm: Path, binary: Path, include_dirs: list[Path], xcrun: str | None = None) -> list[str]:
+    """The exact clang++ command used to build one puzzle's test host (also unit-tested on Linux)."""
+    xcrun = xcrun or find_xcrun() or "xcrun"
+    cmd = [xcrun, "clang++", "-std=c++17", "-fobjc-arc", "-O2", "-Wno-deprecated-declarations"]
+    for d in include_dirs:
+        cmd += ["-I", str(d)]
+    cmd += [str(test_mm), "-o", str(binary), "-framework", "Metal", "-framework", "Foundation"]
+    return cmd
+
+
+def parse_metal_diagnostics(log: str) -> list[dict]:
+    """Map Metal compiler lines in the learner file to the learner's line numbers."""
+    out = []
+    for m in re.finditer(r"(?:program_source|your_code\.metal):(\d+):(\d+):[ ]*(error|warning):[ ]*([^\n]*)", log):
+        out.append({"line": int(m.group(1)), "col": int(m.group(2)), "severity": m.group(3),
+                    "message": m.group(4).strip()})
+    return out
+
+
+def _metal_host_build_hint(log: str) -> str | None:
+    """A fix for the common Mac toolchain failures, or None when the error looks like test.mm."""
+    low = log.lower()
+    if "license" in low:
+        return ("The Xcode/command-line-tools license has not been accepted. With full Xcode run "
+                "`sudo xcodebuild -license accept`. With only the command line tools, run "
+                "`xcode-select --install` again or `sudo xcode-select --reset`; the CLT installer accepts its own license.")
+    if ("invalid active developer path" in low or "unable to find utility" in low
+            or "xcrun: error" in low or "active developer directory" in low):
+        return ("The active developer directory or the command line tools are broken. Run "
+                "`xcode-select --install`. If full Xcode was moved or deleted, run `sudo xcode-select --reset` "
+                "(or reinstall the command line tools).")
+    if ("sdk" in low and ("not found" in low or "cannot" in low)) or "no such file or directory" in low:
+        return ("The macOS SDK or a toolchain file is missing. Run `xcode-select --install`; if full Xcode was "
+                "moved or deleted, run `sudo xcode-select --reset`.")
+    return None
+
+
+def compile_metal(meta: dict, code: str, tag: str) -> dict:
+    """Compile test.mm + harness; write the learner's source for the runtime Metal compile.
+    Returns {ok, log, binary, user, build_dir, cached}."""
+    test_mm = meta["dir"] / "test.mm"
+    if not test_mm.exists():
+        return {"ok": False, "log": f"internal: {test_mm} is missing", "binary": None, "user": None,
+                "build_dir": None, "cached": False}
+    harness_src = METAL_HARNESS.read_text()
+    test_src = test_mm.read_text()
+    xcrun = find_xcrun()
+    build_dir = METAL_BUILD / meta["id"] / tag
+    build_dir.mkdir(parents=True, exist_ok=True)
+    user = build_dir / "your_code.metal"
+    user.write_text(code)
+    if not xcrun:
+        return {"ok": False, "log": "xcrun was not found. Install the Xcode command line tools with "
+                                    "`xcode-select --install`; if full Xcode was moved or deleted, run "
+                                    "`sudo xcode-select --reset`.", "binary": None, "user": user,
+                "build_dir": build_dir, "cached": False}
+    clangxx = metal_clangxx(xcrun)
+    if not clangxx:
+        return {"ok": False, "log": "xcrun could not find clang++, so the command line tools are incomplete or the "
+                                    "active developer directory is wrong. Run `xcode-select --install`; if full Xcode "
+                                    "was moved or deleted, run `sudo xcode-select --reset`.", "binary": None,
+                "user": user, "build_dir": build_dir, "cached": False}
+    key = _hash(test_src, harness_src, str(meta["dir"]), "metal-v1")
+    binary = build_dir / f"test_{key}"
+    if binary.exists():
+        return {"ok": True, "log": "", "binary": binary, "user": user, "build_dir": build_dir, "cached": True}
+    for old in build_dir.glob("test_*"):
+        old.unlink(missing_ok=True)
+    cmd = metal_build_command(test_mm, binary, [CHECKER, meta["dir"]], xcrun)
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=COMPILE_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "log": "clang++ timed out", "binary": None, "user": user,
+                "build_dir": build_dir, "cached": False}
+    log = (p.stdout + p.stderr).strip()
+    log = log.replace(str(test_mm), "test.mm").replace(str(METAL_HARNESS), "harness_metal.h")
+    ok = p.returncode == 0 and binary.exists()
+    if not ok:
+        hint = _metal_host_build_hint(log)
+        if hint:
+            log = hint + "\n\n" + log
+        else:
+            log = ("The Objective-C++ test host did not compile. This is usually a bug in the puzzle's test.mm, not "
+                   "in your .metal file.\n" + log)
+    return {"ok": ok, "log": log, "binary": binary if ok else None, "user": user,
+            "build_dir": build_dir, "cached": False}
+
+
+def run_metal(meta: dict, comp: dict, extra_args: list[str] | None = None) -> dict:
+    limit = int(meta.get("time_limit", METAL_RUN_TIMEOUT))
+    raw, rc, timed_out = _run([str(comp["binary"]), "--user", str(comp["user"]), *(extra_args or [])], limit)
+    res = parse_harness_output(raw)
+    res["returncode"], res["timed_out"] = rc, timed_out
+    if timed_out:
+        res["fatal"] = (f"Timed out after {limit}s. A kernel probably never finishes (an infinite loop), or your "
+                        "kernel waits forever. Only the tests before it were judged.")
+    elif not res["done"] and not res["fatal"] and not res.get("compile_error"):
+        res["fatal"] = f"The test program crashed (exit code {rc}). See the program output."
+    return res
+
+
+def metal_validation(meta: dict, comp: dict) -> dict:
+    """Optional API/shader validation pass (MTL_DEBUG_LAYER + MTL_SHADER_VALIDATION)."""
+    env = {**os.environ, "MTL_DEBUG_LAYER": "1", "MTL_SHADER_VALIDATION": "1"}
+    limit = int(meta.get("time_limit", METAL_RUN_TIMEOUT))
+    raw, rc, timed_out = _run([str(comp["binary"]), "--user", str(comp["user"]), "--sanitize", "--no-perf"],
+                              limit, env)
+    res = parse_harness_output(raw)
+    out_lines = [line for line in raw.splitlines() if not line.startswith("@@PZ ")]
+    bad = [line.strip() for line in out_lines if METAL_VALIDATION_PATTERNS.search(line)]
+    clean = (not timed_out) and rc == 0 and res["done"] and not res["fatal"] and not bad
+    if timed_out:
+        summary = "the Metal validation run timed out"
+    elif rc == -6:
+        summary = "Metal API validation stopped the program (SIGABRT)"
+    elif rc != 0 or not res["done"]:
+        summary = f"Metal API validation stopped the program (exit code {rc})"
+    elif bad:
+        summary = f"{len(bad)} Metal API/shader validation message(s)"
+    else:
+        summary = "no Metal API/shader validation errors were reported"
+    report_lines = bad[:]
+    if not clean:
+        # The debug layer often aborts after printing a validation assertion;
+        # include the tail so the owner and the UI always have an explanation.
+        for line in out_lines[-20:]:
+            if line.strip() and line not in report_lines:
+                report_lines.append(line.strip())
+    if not report_lines and not clean:
+        report_lines = ["The Metal validation process produced no output before it stopped."]
+    return {"ran": True, "clean": clean, "summary": summary, "report": "\n".join(report_lines[:20])}
+
+
+_metal_ref_lock = threading.Lock()
+
+
+def metal_reference_perf(meta: dict, device_name: str) -> dict:
+    sol = (meta["dir"] / "solution.metal").read_text()
+    test_src = (meta["dir"] / "test.mm").read_text()
+    cache_file = BUILD / "ref_perf_metal.json"
+    key = f"{meta['id']}|{device_name}|{_hash(sol, test_src, METAL_HARNESS.read_text(), 'metal-v1')}"
+    with _metal_ref_lock:
+        try:
+            cache = json.loads(cache_file.read_text())
+        except Exception:
+            cache = {}
+        if key in cache:
+            return cache[key]
+        comp = compile_metal(meta, sol, "reference")
+        if not comp["ok"]:
+            return {}
+        runs = []
+        for _ in range(3):
+            res = run_metal(meta, comp)
+            if not res["done"]:
+                return {}
+            runs.append({p["name"]: p for p in res["perf"]})
+        perf = {}
+        for name in runs[0]:
+            rows = sorted((r[name] for r in runs if name in r), key=lambda p: p["ms"])
+            perf[name] = rows[len(rows) // 2]
+        cache[key] = perf
+        BUILD.mkdir(exist_ok=True)
+        cache_file.write_text(json.dumps(cache, indent=1))
+        return perf
+
+
+def _metal_zero_score(scoring: dict) -> dict:
+    return {"total": 0, "tests": 0, "tests_max": scoring["tests"], "sanitizer": 0, "sanitizer_max": 0,
+            "memory": 0, "memory_max": scoring["memory"], "perf": 0, "perf_max": scoring["perf"]}
+
+
+def check_metal(meta: dict, code: str, run_sanitizers: bool = True, record: bool = True) -> dict:
+    """The Metal runner. Compile Error, Time Limit Exceeded, Runtime Error, Wrong Answer, Memory Error,
+    Rule Violated or Accepted. There is no Race Detected: Metal has no race checker."""
+    pid = meta["id"]
+    t0 = time.time()
+    scoring = {**METAL_SCORING, **meta.get("scoring", {})}
+    result: dict = {"puzzle": pid, "track": "metal", "language": "metal", "status": "ok", "solved": False,
+                    "verdict": None, "sanitizer": [], "memory": None, "perf": [], "tests": [],
+                    "rules": check_rules(meta, code)}
+
+    def finish_compile(log, diags):
+        result["status"] = "compile_error"
+        result["verdict"] = "Compile Error"
+        result["compile"] = {"ok": False, "log": log, "diagnostics": diags, "cached": False}
+        result["score"] = _metal_zero_score(scoring)
+        result["elapsed"] = round(time.time() - t0, 2)
+        if record:
+            result["progress"] = record_progress(pid, result, "metal")
+        return result
+
+    with GPU_LOCK:
+        comp = compile_metal(meta, code, "user")
+        if not comp["ok"]:
+            return finish_compile(comp["log"], [])
+        run = run_metal(meta, comp)
+        result.update({k: run[k] for k in ("device", "stdout", "fatal", "timed_out")})
+        ce = run.get("compile_error")
+        if ce:
+            ce_log = ce.get("log") or ce.get("message", "")
+            return finish_compile(ce_log, ce.get("diagnostics") or parse_metal_diagnostics(ce_log))
+        result["compile"] = {"ok": True, "log": "", "diagnostics": [], "cached": comp["cached"]}
+
+        by_name = {t["name"]: t for t in run["tests"]}
+        tests = []
+        for p in run["plan"]:
+            t = by_name.get(p["name"])
+            if t is None:
+                t = {"name": p["name"], "points": p["points"], "passed": False, "not_run": True, "checks": []}
+            tests.append(t)
+        result["tests"] = tests
+        total_pts = sum(p["points"] for p in run["plan"]) or 1
+        earned = sum(t["points"] for t in tests if t.get("passed"))
+        all_pass = bool(run["plan"]) and earned == total_pts and not run["fatal"]
+
+        damaged, n_memory_checks = [], 0
+        for t in tests:
+            for c in t.get("checks", []):
+                if c.get("kind") == "memory":
+                    n_memory_checks += 1
+                    if not c["passed"]:
+                        damaged.append({"test": t["name"], "message": c["message"]})
+        validation = None
+        if run_sanitizers and all_pass and meta.get("metal_validation") and not run["timed_out"]:
+            validation = metal_validation(meta, comp)
+            if not validation["clean"]:
+                damaged.append({"test": "Metal validation", "message": validation["summary"] +
+                                (("\n" + validation["report"]) if validation.get("report") else "")})
+        clean = not damaged and n_memory_checks > 0 and not run["fatal"] and not run["timed_out"]
+        result["memory"] = {
+            "title": "Memory check (partial)",
+            "clean": clean if (damaged or n_memory_checks) else None,
+            "summary": ("no damage found in the guard zones" if clean else
+                        f"{len(damaged)} guard zone or validation problem(s)" if damaged else
+                        "not completed (the program stopped early)"),
+            "checked": METAL_MEMORY_CHECKED,
+            "not_checked": METAL_MEMORY_NOT_CHECKED,
+            "damaged": damaged,
+            "validation": validation,
+        }
+
+        perf_rows, perf_frac = [], 0.0
+        if scoring["perf"] and all_pass and run["perf"]:
+            ref = metal_reference_perf(meta, (run["device"] or {}).get("name", "?"))
+            fracs = []
+            device_name = (run["device"] or {}).get("name", "?")
+            for p in run["perf"]:
+                r = ref.get(p["name"])
+                row = {**p}
+                if r:
+                    ratio = p["ms"] / max(r["ms"], 1e-6)
+                    frac, tier = perf_tier(ratio)
+                    row.update({"ref_ms": r["ms"], "ratio": ratio, "tier": tier,
+                                "ref_gbps": r.get("gbps"), "ref_gflops": r.get("gflops"),
+                                "ref_device": device_name})
+                    fracs.append(frac)
+                perf_rows.append(row)
+            perf_frac = sum(fracs) / len(fracs) if fracs else 0.0
+        elif run["perf"]:
+            perf_rows = run["perf"]
+        result["perf"] = perf_rows
+
+    rules_ok = all(r["ok"] for r in result["rules"])
+    s_tests = scoring["tests"] * earned / total_pts
+    s_mem = scoring["memory"] if (all_pass and clean) else 0
+    s_perf = scoring["perf"] * perf_frac
+    total = s_tests + s_mem + s_perf
+    if not rules_ok:
+        total *= 0.5
+    result["score"] = {"total": round(total), "tests": round(s_tests, 1), "tests_max": scoring["tests"],
+                       "sanitizer": 0, "sanitizer_max": 0, "memory": s_mem, "memory_max": scoring["memory"],
+                       "perf": round(s_perf, 1), "perf_max": scoring["perf"], "rules_penalty": not rules_ok}
+    result["solved"] = all_pass and clean and rules_ok
+
+    failed_checks = [(t, c) for t in tests for c in t.get("checks", []) if not c.get("passed")]
+    runtime_fail = any(c["label"] == "runtime" for _t, c in failed_checks)
+    wrong = any(c.get("kind") != "memory" and c["label"] != "runtime" for _t, c in failed_checks) or \
+        (any(t.get("not_run") for t in tests) and not run["fatal"] and not run["timed_out"])
+    if run["timed_out"]:
+        result["status"], result["verdict"] = "timeout", "Time Limit Exceeded"
+    elif run["fatal"] or runtime_fail:
+        result["status"], result["verdict"] = "runtime_error", "Runtime Error"
+    elif wrong:
+        result["verdict"] = "Wrong Answer"
+    elif damaged:
+        result["verdict"] = "Memory Error"
+    elif not rules_ok:
+        result["verdict"] = "Rule Violated"
+    else:
+        result["verdict"] = "Accepted"
+    result["elapsed"] = round(time.time() - t0, 2)
+    if record:
+        result["progress"] = record_progress(pid, result, "metal")
+    return result
+
+
+RUNNERS = {"cuda": check_cuda, "triton": check_triton, "metal": check_metal}   # track runner key -> fn(meta, code, run_sanitizers, record) -> result
 
 
 def gpu_info() -> dict:

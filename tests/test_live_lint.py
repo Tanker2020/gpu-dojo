@@ -131,8 +131,8 @@ class LintApi(unittest.TestCase):
         self.assertEqual(d.get("compile_skipped"), "busy", d)
         self.assertTrue(all(x.get("source") != "nvcc" for x in d["diagnostics"]), d)
 
-    def test_metal_is_empty(self):
-        d = self.lint({"kind": "puzzle", "id": "p01_map", "track": "metal", "code": "not code"})
+    def test_metal_live_lint_is_not_available(self):
+        d = self.lint({"kind": "puzzle", "id": "m01_map", "track": "metal", "code": "not code"})
         self.assertEqual(d["diagnostics"], [])
 
     def test_bad_requests(self):

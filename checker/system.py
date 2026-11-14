@@ -252,31 +252,186 @@ def probe_triton(env: Env | None = None) -> dict:
 # ----------------------------------------------------------------------------
 # Metal
 # ----------------------------------------------------------------------------
+
+METAL_PROFILER_TIMEOUT = 45
+
+
+def _metal_profiler_names(raw: str) -> list[str]:
+    """GPU names from `system_profiler -json SPDisplaysDataType` (localization-independent)."""
+    import json
+    start = raw.find("{")
+    if start < 0:
+        return []
+    try:
+        data = json.loads(raw[start:])
+    except ValueError:
+        return []
+    out = []
+    for item in data.get("SPDisplaysDataType") or []:
+        if not isinstance(item, dict):
+            continue
+        name = item.get("sppci_model") or item.get("_name")
+        if isinstance(name, str) and name.strip():
+            out.append(name.strip())
+    return out
+
+
 def probe_metal(env: Env | None = None) -> dict:
+    """Metal is usable when this is macOS on Apple Silicon and xcrun finds clang++.
+    The GPU name is read from system_profiler's JSON (labels are localized), and
+    a profiler timeout/error never blocks the track: doctor --metal-selftest is the
+    real end-to-end proof."""
     env = env or Env()
     here = f"{env.system} {env.machine}"
-    details = {"platform": here}
-    if env.system != "Darwin" or env.machine not in ("arm64", "aarch64"):
-        return _result("metal", False, f"Metal runs only on macOS with Apple Silicon (arm64); this machine is {here}.",
+    details: dict = {"platform": here, "arch": env.machine}
+    if env.system != "Darwin":
+        return _result("metal", False, f"Metal runs only on macOS with Apple Silicon; this machine is {here}.",
                        "Run this app on an Apple Silicon Mac to use the Metal track.", details=details)
+    apple = env.machine in ("arm64", "aarch64")
+    if not apple:
+        # platform.machine() is the PROCESS arch: a Rosetta or Intel Python is x86_64 on an M-series Mac.
+        r = env.run([env.which("sysctl") or "sysctl", "-n", "hw.optional.arm64"], CMD_TIMEOUT)
+        details["hw.optional.arm64"] = _first_line(r.out) if r.rc == 0 else None
+        apple = r.rc == 0 and r.out.strip() == "1"
+    details["apple_silicon"] = apple
+    if not apple:
+        return _result("metal", False,
+                       f"Metal runs only on macOS with Apple Silicon; this machine is {here} and "
+                       "`sysctl -n hw.optional.arm64` does not report 1.",
+                       "Run this app on an Apple Silicon Mac (not an Intel Mac; an x86_64 Python on Apple Silicon "
+                       "is accepted when hw.optional.arm64 is 1).", details=details)
     xcrun = env.which("xcrun")
     if not xcrun:
         return _result("metal", False, "xcrun was not found, so the Xcode command line tools are not installed.",
-                       "Run `xcode-select --install`.", details=details)
-    r = env.run([xcrun, "-sdk", "macosx", "--find", "metal"], CMD_TIMEOUT)
-    if r.rc != 0 or not r.out.strip():
-        return _result("metal", False, f"xcrun cannot find the Metal compiler ({_first_line(r.out, 'no output')}).",
-                       "Install Xcode (the Metal compiler is part of full Xcode, not only the command line tools), run it once, "
-                       "then `sudo xcode-select -s /Applications/Xcode.app`.", details=details)
-    details["metal_compiler"] = r.out.strip().splitlines()[0]
-    r = env.run([env.which("system_profiler") or "system_profiler", "SPDisplaysDataType"], 20)
-    names = [ln.split(":", 1)[1].strip() for ln in r.out.splitlines() if ln.strip().startswith("Chipset Model:")]
-    metal_ok = r.rc == 0 and "Metal" in r.out
-    if not (names and metal_ok):
-        return _result("metal", False, f"no Metal device was reported by system_profiler ({_first_line(r.out, 'no output')}).",
-                       "Metal needs an Apple Silicon GPU; check System Information > Graphics.", details=details)
+                       "Run `xcode-select --install`. The command line tools installer accepts its own license; "
+                       "`sudo xcodebuild -license accept` is only for a full Xcode installation.", details=details)
+    details["xcrun"] = xcrun
+    r = env.run([xcrun, "--sdk", "macosx", "--find", "clang++"], CMD_TIMEOUT)
+    clangxx = (r.out.strip().splitlines()[0].strip() if r.rc == 0 and r.out.strip() else None)
+    if not clangxx:
+        return _result("metal", False, f"xcrun cannot find clang++ ({_first_line(r.out, 'no output')}).",
+                       "Run `xcode-select --install` (the command line tools include clang++). If full Xcode was "
+                       "moved or deleted, run `sudo xcode-select --reset`. Full Xcode is not required: the learner's "
+                       ".metal is compiled by Metal at run time.", details=details)
+    details["clangxx"] = clangxx
+    r = env.run([clangxx, "--version"], CMD_TIMEOUT)
+    details["clang_version"] = _first_line(r.out) if r.rc == 0 else None
+    if r.rc != 0:
+        return _result("metal", False, f"clang++ could not run ({_first_line(r.out, 'no output')}).",
+                       "Run `xcode-select --install`; if full Xcode was moved or deleted, run "
+                       "`sudo xcode-select --reset`.", details=details)
+    r = env.run([xcrun, "--sdk", "macosx", "--find", "metal"], CMD_TIMEOUT)
+    details["offline_metal_compiler"] = (r.out.strip().splitlines()[0].strip()
+                                       if r.rc == 0 and r.out.strip() else None)
+    r = env.run([env.which("sw_vers") or "sw_vers", "-productVersion"], CMD_TIMEOUT)
+    details["macos"] = _first_line(r.out) if r.rc == 0 else None
+    r = env.run([env.which("sysctl") or "sysctl", "-n", "machdep.cpu.brand_string"], CMD_TIMEOUT)
+    details["chip"] = _first_line(r.out) if r.rc == 0 else None
+
+    profiler = env.which("system_profiler")
+    names: list[str] = []
+    if not profiler:
+        details["system_profiler"] = "not found; using the fallback GPU name"
+    else:
+        r = env.run([profiler, "-json", "SPDisplaysDataType"], METAL_PROFILER_TIMEOUT)
+        if r.timed_out:
+            details["system_profiler"] = f"timed out after {METAL_PROFILER_TIMEOUT} s; using the fallback GPU name"
+        elif r.rc != 0:
+            details["system_profiler"] = f"failed ({_first_line(r.out, 'no output')}); using the fallback GPU name"
+        else:
+            names = _metal_profiler_names(r.out)
+            details["system_profiler"] = "ok" if names else "no GPU name in the JSON; using the fallback"
+    device = names[0] if names else "Apple GPU"
     details["devices"] = names
-    return _result("metal", True, f"Metal compiler and {names[0]} found.", device=names[0], details=details)
+    details["device"] = device
+    note = "" if details.get("offline_metal_compiler") else " (offline `metal` compiler not found; runtime compilation is used)"
+    extra = ""
+    if isinstance(details.get("system_profiler"), str) and "timed out" in details["system_profiler"]:
+        extra = "; system_profiler timed out, so the GPU name is a fallback"
+    elif not names:
+        extra = "; GPU name is a fallback"
+    arch_note = "" if env.machine in ("arm64", "aarch64") else f" ({env.machine} Python on Apple Silicon)"
+    return _result("metal", True,
+                   f"Metal runtime compilation (clang++) is available; device {device}{arch_note}{extra}{note}.",
+                   device=device, details=details)
+
+METAL_SELFTEST_SRC = r'''#import <Foundation/Foundation.h>
+#import <Metal/Metal.h>
+#include <cstdio>
+int main() {
+    @autoreleasepool {
+        id<MTLDevice> d = MTLCreateSystemDefaultDevice();
+        if (!d) { printf("STEP device FAIL no Metal device\n"); return 2; }
+        printf("STEP device OK %s\n", [[d name] UTF8String]);
+        NSError* e = nil;
+        NSString* src = @"#include <metal_stdlib>\nusing namespace metal;\n"
+                         "kernel void bump(device float* x [[buffer(0)]], uint i [[thread_position_in_grid]]) "
+                         "{ x[i] = x[i] + 1.0f; }";
+        id<MTLLibrary> lib = [d newLibraryWithSource:src options:nil error:&e];
+        if (!lib) { printf("STEP compile FAIL %s\n", e ? [[e localizedDescription] UTF8String] : "unknown"); return 3; }
+        printf("STEP compile OK\n");
+        id<MTLFunction> fn = [lib newFunctionWithName:@"bump"];
+        id<MTLComputePipelineState> pso = [d newComputePipelineStateWithFunction:fn error:&e];
+        if (!pso) { printf("STEP pipeline FAIL %s\n", e ? [[e localizedDescription] UTF8String] : "unknown"); return 4; }
+        printf("STEP pipeline OK\n");
+        id<MTLBuffer> buf = [d newBufferWithLength:4 * sizeof(float) options:MTLResourceStorageModeShared];
+        float* p = (float*)[buf contents];
+        p[0] = 1; p[1] = 2; p[2] = 3; p[3] = 4;
+        id<MTLCommandQueue> q = [d newCommandQueue];
+        id<MTLCommandBuffer> cb = [q commandBuffer];
+        id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
+        [enc setComputePipelineState:pso];
+        [enc setBuffer:buf offset:0 atIndex:0];
+        [enc dispatchThreads:MTLSizeMake(4, 1, 1) threadsPerThreadgroup:MTLSizeMake(4, 1, 1)];
+        [enc endEncoding];
+        [cb commit];
+        [cb waitUntilCompleted];
+        if (cb.status != MTLCommandBufferStatusCompleted) { printf("STEP run FAIL command buffer status %ld\n", (long)cb.status); return 5; }
+        if (p[0] == 2 && p[1] == 3 && p[2] == 4 && p[3] == 5) printf("STEP run OK\n");
+        else { printf("STEP run FAIL got %g %g %g %g\n", p[0], p[1], p[2], p[3]); return 6; }
+        printf("SELFTEST OK\n");
+        return 0;
+    }
+}
+'''
+
+
+def metal_selftest(env: Env | None = None) -> dict:
+    # Compile and run one tiny Metal kernel, one visible step per action for doctor --metal-selftest.
+    import tempfile
+    env = env or Env()
+    probe = probe_metal(env)
+    if not probe["can_run"]:
+        return {"ok": False,
+                "steps": [{"name": "Metal", "ok": False,
+                           "detail": probe["reason"] + ((" Fix: " + probe["fix"]) if probe.get("fix") else "")}],
+                "log": probe["reason"]}
+    steps = [{"name": "probe", "ok": True, "detail": probe["reason"]}]
+    tmp = Path(tempfile.mkdtemp(prefix="pz_metal_selftest_"))
+    src = tmp / "selftest.mm"
+    binary = tmp / "selftest"
+    src.write_text(METAL_SELFTEST_SRC)
+    try:
+        import runner as _runner
+        cmd = _runner.metal_build_command(src, binary, [], env.which("xcrun"))
+        r = env.run(cmd, 120)
+        if r.rc != 0:
+            steps.append({"name": "clang++", "ok": False, "detail": _first_line(r.out, "no output")})
+            return {"ok": False, "steps": steps, "log": r.out}
+        steps.append({"name": "clang++", "ok": True, "detail": "test host compiled"})
+        r = env.run([str(binary)], 60)
+        for line in r.out.splitlines():
+            if line.startswith("STEP "):
+                parts = line[5:].split(" ", 2)
+                steps.append({"name": parts[0], "ok": len(parts) > 1 and parts[1] == "OK",
+                              "detail": parts[2] if len(parts) > 2 else ""})
+        ok = r.rc == 0 and "SELFTEST OK" in r.out
+        if not ok and not any(x["name"] == "run" for x in steps):
+            steps.append({"name": "run", "ok": False, "detail": _first_line(r.out, "no output")})
+        return {"ok": ok, "steps": steps, "log": r.out}
+    finally:
+        import shutil as _shutil
+        _shutil.rmtree(tmp, ignore_errors=True)
 
 
 PROBES = {"cuda": probe_cuda, "triton": probe_triton, "metal": probe_metal}
