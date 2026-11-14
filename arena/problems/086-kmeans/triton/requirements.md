@@ -1,0 +1,5 @@
+- `points` is `(N, D)` int32 and `centroids_init` is `(K, D)` int32; neither may be modified. `labels` `(N,)` int32 and `centroids` `(K, D)` int32 start uninitialized and must be fully written.
+- Distances are exact squared integer distances, up to about 1.3e8: use int32 (not float), and keep the **first strict minimum** so exact ties go to the smallest cluster index.
+- Coordinate sums can exceed 2^31: accumulate in int64 and divide by the cluster size with **C truncation toward zero**, including negative sums.
+- A cluster with no points keeps its previous centroid unchanged; never divide by zero.
+- `labels` must be the assignment made in the last iteration, i.e. with the centroids from before the last update; `iters` is exactly the requested number of iterations.

@@ -1833,3 +1833,58 @@ stays valid.
 - `python3 tests/browser_arena.py --port 8150 --cdp-port 9360 --shots $S/shots_b3` -> 129 checks,
   0 failed, exit 0.
 - No own server or Chrome left running.
+
+
+## Phase A2 batch 4 (2026-11-14)
+
+The attention/sort/FFT/graph batch is complete. The Triton track is now **90 OK / 0 BAD / 3 SKIP / 7
+MISSING**.
+
+### Batch 4 results
+
+| id | slug | status | perf | sol r1/r2 | naive r1/r2 | ratio r1/r2 | note |
+|---|---|---|---|---|---|---|---|
+| 073 | moe-topk-gating | full | true | gold/gold | bronze/bronze | 2.38/2.37 | packed top-k 8, stable weights |
+| 074 | sliding-window-max | adapted | true | gold/gold | bronze/bronze | 2.32/2.31 | sparse-table doubling, log2(W) passes |
+| 075 | prime-sieve | full | true | gold/gold | slow/slow | 3.19/3.16 | vector marking per base value |
+| 076 | softmax-attention | full | true | gold/gold | slow/slow | 2.96/2.89 | online softmax, 32-query tiles |
+| 077 | causal-attention | full | true | gold/gold | bronze/bronze | 1.70/1.72 | masked online softmax |
+| 078 | multi-head-attention | full | true | gold/gold | slow/slow | 2.98/2.98 | lengths mask, packed heads |
+| 079 | flash-attention | full | true | gold/gold | slow/slow | 3.09/3.11 | online softmax + natural-log lse |
+| 080 | grouped-query-attention | full | true | gold/gold | slow/slow | 4.21/4.21 | kv-head sharing, decode-aware |
+| 081 | sliding-window-attention | full | true | gold/gold | slow/slow | 2.98/2.99 | windowed key tiles |
+| 082 | linear-attention | full | true | gold/gold | slow/slow | 4.12/4.18 | chunked state + prefix scan |
+| 083 | paged-attention-decode | full | true | gold/gold | very slow/very slow | 38.9/39.0 | page-table gather, online softmax |
+| 084 | radix-sort | adapted | true | gold/gold | slow/slow | 3.55/3.54 | four stable 8-bit LSD passes |
+| 085 | sort-floats | adapted | true | gold/gold | slow/slow | 3.40/3.40 | sortable-bit radix sort |
+| 086 | kmeans | full | true | gold/gold | very slow/very slow | 15.97/15.93 | exact int32 distances, int64 sums |
+| 087 | fft-1d | adapted | true | gold/gold | very slow/very slow | 6.34/6.32 | radix-2 stages, exact twiddles |
+| 088 | bfs | adapted | true | gold/gold | slow/slow | 2.61/2.64 | hybrid small/large frontiers |
+| 089 | floyd-warshall | adapted | true | gold/gold | very slow/very slow | 37.2/37.4 | one tiled kernel per k |
+| 090 | connected-components | adapted | true | gold/gold | bronze/bronze | 1.95/1.97 | CAS union-find + pointer jumping |
+
+Every perf-true naive is a lower tier on both runs and at least **0.097** from any tier boundary
+(077 at 1.70/1.72, bronze).
+
+### Triage changes
+
+- No status changes. `074`, `084`, `085`, `087`, `088`, `089` and `090` gained the required
+  learner-facing note; all eighteen problems rank performance.
+
+### Tests
+
+`tests/test_arena_verify.py` now has `BATCH4` alongside `BATCH1`–`BATCH3` (90 verified, 7 missing).
+The “full but still MISSING” example moved from `073-moe-topk-gating` to `094-layernorm-backward` in
+`tests/test_arena_verify.py`, `tests/test_tracks_api.py` and `tests/browser_arena.py`;
+`tests/test_live_lint.py` expects 90 arena Triton solutions.
+
+### Checks
+
+- `python3 -m unittest discover -s tests` -> 138 tests OK, exit 0.
+- `python3 pz.py arena verify --lang triton <batch-4 ids>` (twice) -> 18 OK / 0 BAD both runs,
+  exit 0; tiers and ratios above.
+- `python3 pz.py arena verify --lang triton` -> `OK 90  BAD 0  SKIP 3  MISSING 7`, exit 0.
+- `python3 $S/compare_cuda.py` -> 100 checked, 0 mismatches, exit 0.
+- `python3 tests/browser_arena.py --port 8150 --cdp-port 9360 --shots $S/shots_b4` -> 0 failed,
+  exit 0.
+- No own server or Chrome left running.

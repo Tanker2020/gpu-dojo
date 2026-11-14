@@ -1,363 +1,371 @@
 {
- "id": 85,
- "slug": "sort-floats",
- "title": "Sort Floats",
- "difficulty": "Hard",
- "tags": [
-  "sorting",
-  "scan",
-  "memory-bound",
-  "multi-kernel",
-  "numerics",
-  "shared-memory"
- ],
- "learn": [
-  "p13_prefix_sum_blocks",
-  "p12_prefix_sum"
- ],
- "similar": [
-  "radix-sort",
-  "merge-sorted",
-  "top-k"
- ],
- "inspired_by": "LeetGPU",
- "perf": true,
- "hints": [
-  "Any sorting algorithm is allowed. A comparison network (bitonic sort) is easy to write: every stage is one compare-exchange per pair, but it needs a power-of-two length and about (log N)^2 / 2 sweeps over the data. A radix sort needs only a few sweeps, but it sorts unsigned integers.",
-  "A float can be treated as an integer, but not by reinterpreting its bits: as unsigned integers every negative float is LARGER than every positive one, and among negatives the larger magnitude has the larger bit pattern. Try the numbers -1, -2, 1, 2 by hand.",
-  "A reversible bit trick fixes it: if the sign bit is set, flip ALL 32 bits; otherwise flip only the sign bit. Compared as unsigned integers, the transformed keys are in the same order as the floats. Sort the keys and apply the inverse transform at the end.",
-  "The transform can be done while loading in the first pass and undone while storing in the last pass, so it costs no extra memory traffic. -0.0 and +0.0 compare equal for the checker, but the output must still contain exactly the zeros that the input contained, with their signs."
- ],
- "params": [
-  {
-   "name": "input",
-   "type": "float",
-   "role": "in",
-   "size": "N",
-   "gen": {
-    "kind": "custom",
-    "name": "f_mixed"
-   }
+  "id": 85,
+  "slug": "sort-floats",
+  "title": "Sort Floats",
+  "difficulty": "Hard",
+  "tags": [
+    "sorting",
+    "scan",
+    "memory-bound",
+    "multi-kernel",
+    "numerics",
+    "shared-memory"
+  ],
+  "learn": [
+    "p13_prefix_sum_blocks",
+    "p12_prefix_sum"
+  ],
+  "similar": [
+    "radix-sort",
+    "merge-sorted",
+    "top-k"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "Any sorting algorithm is allowed. A comparison network (bitonic sort) is easy to write: every stage is one compare-exchange per pair, but it needs a power-of-two length and about (log N)^2 / 2 sweeps over the data. A radix sort needs only a few sweeps, but it sorts unsigned integers.",
+    "A float can be treated as an integer, but not by reinterpreting its bits: as unsigned integers every negative float is LARGER than every positive one, and among negatives the larger magnitude has the larger bit pattern. Try the numbers -1, -2, 1, 2 by hand.",
+    "A reversible bit trick fixes it: if the sign bit is set, flip ALL 32 bits; otherwise flip only the sign bit. Compared as unsigned integers, the transformed keys are in the same order as the floats. Sort the keys and apply the inverse transform at the end.",
+    "The transform can be done while loading in the first pass and undone while storing in the last pass, so it costs no extra memory traffic. -0.0 and +0.0 compare equal for the checker, but the output must still contain exactly the zeros that the input contained, with their signs."
+  ],
+  "params": [
+    {
+      "name": "input",
+      "type": "float",
+      "role": "in",
+      "size": "N",
+      "gen": {
+        "kind": "custom",
+        "name": "f_mixed"
+      }
+    },
+    {
+      "name": "output",
+      "type": "float",
+      "role": "out",
+      "size": "N"
+    },
+    {
+      "name": "N",
+      "type": "int",
+      "role": "scalar"
+    }
+  ],
+  "check": {
+    "mode": "custom"
   },
-  {
-   "name": "output",
-   "type": "float",
-   "role": "out",
-   "size": "N"
-  },
-  {
-   "name": "N",
-   "type": "int",
-   "role": "scalar"
+  "tests": [
+    {
+      "name": "Example 1",
+      "example": true,
+      "scalars": {
+        "N": 5
+      },
+      "data": {
+        "input": [
+          3,
+          -1,
+          2.5,
+          -7,
+          0
+        ]
+      },
+      "expect": {
+        "output": [
+          -7,
+          -1,
+          0,
+          2.5,
+          3
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (negatives of both sizes and duplicates)",
+      "example": true,
+      "scalars": {
+        "N": 6
+      },
+      "data": {
+        "input": [
+          -2,
+          1,
+          -2,
+          2,
+          -1,
+          1
+        ]
+      },
+      "expect": {
+        "output": [
+          -2,
+          -2,
+          -1,
+          1,
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "name": "N = 1",
+      "scalars": {
+        "N": 1
+      },
+      "gen": {
+        "input": {
+          "kind": "custom",
+          "name": "f_mixed"
+        }
+      }
+    },
+    {
+      "name": "N = 2",
+      "scalars": {
+        "N": 2
+      },
+      "gen": {
+        "input": {
+          "kind": "custom",
+          "name": "f_mixed"
+        }
+      }
+    },
+    {
+      "name": "N = 5, raw bit patterns would give the wrong order",
+      "scalars": {
+        "N": 5
+      },
+      "gen": {
+        "input": {
+          "kind": "custom",
+          "name": "f_wide"
+        }
+      }
+    },
+    {
+      "name": "N = 1000, mixed signs",
+      "scalars": {
+        "N": 1000
+      },
+      "gen": {
+        "input": {
+          "kind": "custom",
+          "name": "f_mixed"
+        }
+      }
+    },
+    {
+      "name": "N = 4097 (one key over a 4096-key tile), mixed signs",
+      "scalars": {
+        "N": 4097
+      },
+      "gen": {
+        "input": {
+          "kind": "custom",
+          "name": "f_mixed"
+        }
+      }
+    },
+    {
+      "name": "N = 100,000, all negative",
+      "scalars": {
+        "N": 100000
+      },
+      "gen": {
+        "input": {
+          "kind": "custom",
+          "name": "f_neg"
+        }
+      }
+    },
+    {
+      "name": "N = 100,000, many -0.0 and +0.0 mixed with -1 and 1",
+      "scalars": {
+        "N": 100000
+      },
+      "gen": {
+        "input": {
+          "kind": "custom",
+          "name": "f_zeros"
+        }
+      }
+    },
+    {
+      "name": "N = 70,001, all keys are -0.0",
+      "scalars": {
+        "N": 70001
+      },
+      "gen": {
+        "input": {
+          "kind": "custom",
+          "name": "f_negzero"
+        }
+      }
+    },
+    {
+      "name": "N = 100,000, denormals and zeros of both signs",
+      "scalars": {
+        "N": 100000
+      },
+      "gen": {
+        "input": {
+          "kind": "custom",
+          "name": "f_denorm"
+        }
+      }
+    },
+    {
+      "name": "N = 100,000, with +inf and -inf",
+      "scalars": {
+        "N": 100000
+      },
+      "gen": {
+        "input": {
+          "kind": "custom",
+          "name": "f_inf"
+        }
+      }
+    },
+    {
+      "name": "N = 100,000, every exponent, both signs",
+      "scalars": {
+        "N": 100000
+      },
+      "gen": {
+        "input": {
+          "kind": "custom",
+          "name": "f_wide"
+        }
+      }
+    },
+    {
+      "name": "N = 100,000, the extreme values of the format (+-FLT_MAX, +-FLT_MIN, +-denorm_min, +-0, +-inf, +-1)",
+      "scalars": {
+        "N": 100000
+      },
+      "gen": {
+        "input": {
+          "kind": "custom",
+          "name": "f_extreme"
+        }
+      }
+    },
+    {
+      "name": "N = 100,000, already sorted ascending",
+      "scalars": {
+        "N": 100000
+      },
+      "gen": {
+        "input": {
+          "kind": "custom",
+          "name": "f_sorted"
+        }
+      }
+    },
+    {
+      "name": "N = 100,000, reverse sorted",
+      "scalars": {
+        "N": 100000
+      },
+      "gen": {
+        "input": {
+          "kind": "custom",
+          "name": "f_reverse"
+        }
+      }
+    },
+    {
+      "name": "N = 300,001, uniform in [-1, 1)",
+      "scalars": {
+        "N": 300001
+      },
+      "gen": {
+        "input": {
+          "kind": "custom",
+          "name": "f_unit"
+        }
+      }
+    },
+    {
+      "name": "N = 1,000,003, every exponent, both signs",
+      "scalars": {
+        "N": 1000003
+      },
+      "gen": {
+        "input": {
+          "kind": "custom",
+          "name": "f_wide"
+        }
+      },
+      "heavy": true
+    },
+    {
+      "name": "N = 16,777,216 (a power of two), uniform in [-1, 1)",
+      "scalars": {
+        "N": 16777216
+      },
+      "gen": {
+        "input": {
+          "kind": "custom",
+          "name": "f_unit"
+        }
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "8*N",
+        "flops": "N"
+      }
+    },
+    {
+      "name": "N = 25,000,000 (not a power of two), mixed signs",
+      "scalars": {
+        "N": 25000000
+      },
+      "gen": {
+        "input": {
+          "kind": "custom",
+          "name": "f_mixed"
+        }
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "8*N",
+        "flops": "N"
+      }
+    },
+    {
+      "name": "N = 33,554,432 (the maximum), every exponent",
+      "scalars": {
+        "N": 33554432
+      },
+      "gen": {
+        "input": {
+          "kind": "custom",
+          "name": "f_wide"
+        }
+      },
+      "heavy": true,
+      "oracle": "gpu"
+    }
+  ],
+  "sanitizers": [
+    "memcheck",
+    "racecheck"
+  ],
+  "timeout_s": 120,
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "adapted",
+      "reason": "Same task; the radix sort with warp-match ranking becomes a Triton radix/tl.sort with the float bit transform.",
+      "note": "Map float bits to sortable uint32 (sign flip), sort with tl.sort/radix passes, map back; -0.0 and +0.0 bit patterns must both survive.",
+      "perf": true,
+      "learner_note": "Triton has no device-wide sort, so the float-to-sortable-bit transform is folded into the counting pass and the stable scatter is rebuilt from tl.histogram, tl.cumsum and tl.sort."
+    }
   }
- ],
- "check": {
-  "mode": "custom"
- },
- "tests": [
-  {
-   "name": "Example 1",
-   "example": true,
-   "scalars": {
-    "N": 5
-   },
-   "data": {
-    "input": [
-     3,
-     -1,
-     2.5,
-     -7,
-     0
-    ]
-   },
-   "expect": {
-    "output": [
-     -7,
-     -1,
-     0,
-     2.5,
-     3
-    ]
-   }
-  },
-  {
-   "name": "Example 2 (negatives of both sizes and duplicates)",
-   "example": true,
-   "scalars": {
-    "N": 6
-   },
-   "data": {
-    "input": [
-     -2,
-     1,
-     -2,
-     2,
-     -1,
-     1
-    ]
-   },
-   "expect": {
-    "output": [
-     -2,
-     -2,
-     -1,
-     1,
-     1,
-     2
-    ]
-   }
-  },
-  {
-   "name": "N = 1",
-   "scalars": {
-    "N": 1
-   },
-   "gen": {
-    "input": {
-     "kind": "custom",
-     "name": "f_mixed"
-    }
-   }
-  },
-  {
-   "name": "N = 2",
-   "scalars": {
-    "N": 2
-   },
-   "gen": {
-    "input": {
-     "kind": "custom",
-     "name": "f_mixed"
-    }
-   }
-  },
-  {
-   "name": "N = 5, raw bit patterns would give the wrong order",
-   "scalars": {
-    "N": 5
-   },
-   "gen": {
-    "input": {
-     "kind": "custom",
-     "name": "f_wide"
-    }
-   }
-  },
-  {
-   "name": "N = 1000, mixed signs",
-   "scalars": {
-    "N": 1000
-   },
-   "gen": {
-    "input": {
-     "kind": "custom",
-     "name": "f_mixed"
-    }
-   }
-  },
-  {
-   "name": "N = 4097 (one key over a 4096-key tile), mixed signs",
-   "scalars": {
-    "N": 4097
-   },
-   "gen": {
-    "input": {
-     "kind": "custom",
-     "name": "f_mixed"
-    }
-   }
-  },
-  {
-   "name": "N = 100,000, all negative",
-   "scalars": {
-    "N": 100000
-   },
-   "gen": {
-    "input": {
-     "kind": "custom",
-     "name": "f_neg"
-    }
-   }
-  },
-  {
-   "name": "N = 100,000, many -0.0 and +0.0 mixed with -1 and 1",
-   "scalars": {
-    "N": 100000
-   },
-   "gen": {
-    "input": {
-     "kind": "custom",
-     "name": "f_zeros"
-    }
-   }
-  },
-  {
-   "name": "N = 70,001, all keys are -0.0",
-   "scalars": {
-    "N": 70001
-   },
-   "gen": {
-    "input": {
-     "kind": "custom",
-     "name": "f_negzero"
-    }
-   }
-  },
-  {
-   "name": "N = 100,000, denormals and zeros of both signs",
-   "scalars": {
-    "N": 100000
-   },
-   "gen": {
-    "input": {
-     "kind": "custom",
-     "name": "f_denorm"
-    }
-   }
-  },
-  {
-   "name": "N = 100,000, with +inf and -inf",
-   "scalars": {
-    "N": 100000
-   },
-   "gen": {
-    "input": {
-     "kind": "custom",
-     "name": "f_inf"
-    }
-   }
-  },
-  {
-   "name": "N = 100,000, every exponent, both signs",
-   "scalars": {
-    "N": 100000
-   },
-   "gen": {
-    "input": {
-     "kind": "custom",
-     "name": "f_wide"
-    }
-   }
-  },
-  {
-   "name": "N = 100,000, the extreme values of the format (+-FLT_MAX, +-FLT_MIN, +-denorm_min, +-0, +-inf, +-1)",
-   "scalars": {
-    "N": 100000
-   },
-   "gen": {
-    "input": {
-     "kind": "custom",
-     "name": "f_extreme"
-    }
-   }
-  },
-  {
-   "name": "N = 100,000, already sorted ascending",
-   "scalars": {
-    "N": 100000
-   },
-   "gen": {
-    "input": {
-     "kind": "custom",
-     "name": "f_sorted"
-    }
-   }
-  },
-  {
-   "name": "N = 100,000, reverse sorted",
-   "scalars": {
-    "N": 100000
-   },
-   "gen": {
-    "input": {
-     "kind": "custom",
-     "name": "f_reverse"
-    }
-   }
-  },
-  {
-   "name": "N = 300,001, uniform in [-1, 1)",
-   "scalars": {
-    "N": 300001
-   },
-   "gen": {
-    "input": {
-     "kind": "custom",
-     "name": "f_unit"
-    }
-   }
-  },
-  {
-   "name": "N = 1,000,003, every exponent, both signs",
-   "scalars": {
-    "N": 1000003
-   },
-   "gen": {
-    "input": {
-     "kind": "custom",
-     "name": "f_wide"
-    }
-   },
-   "heavy": true
-  },
-  {
-   "name": "N = 16,777,216 (a power of two), uniform in [-1, 1)",
-   "scalars": {
-    "N": 16777216
-   },
-   "gen": {
-    "input": {
-     "kind": "custom",
-     "name": "f_unit"
-    }
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "8*N",
-    "flops": "N"
-   }
-  },
-  {
-   "name": "N = 25,000,000 (not a power of two), mixed signs",
-   "scalars": {
-    "N": 25000000
-   },
-   "gen": {
-    "input": {
-     "kind": "custom",
-     "name": "f_mixed"
-    }
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "8*N",
-    "flops": "N"
-   }
-  },
-  {
-   "name": "N = 33,554,432 (the maximum), every exponent",
-   "scalars": {
-    "N": 33554432
-   },
-   "gen": {
-    "input": {
-     "kind": "custom",
-     "name": "f_wide"
-    }
-   },
-   "heavy": true,
-   "oracle": "gpu"
-  }
- ],
- "sanitizers": [
-  "memcheck",
-  "racecheck"
- ],
- "timeout_s": 120,
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "adapted", "reason": "Same task; the radix sort with warp-match ranking becomes a Triton radix/tl.sort with the float bit transform.", "note": "Map float bits to sortable uint32 (sign flip), sort with tl.sort/radix passes, map back; -0.0 and +0.0 bit patterns must both survive."}
- }
 }

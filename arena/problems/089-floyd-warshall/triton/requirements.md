@@ -1,0 +1,5 @@
+- `W` is `(V, V)` int32 row-major and must not be modified; `D` is `(V, V)` int32, starts uninitialized, and every entry must be written. `n = V * V` can be 4,194,304.
+- `W[i][i] = 0`; every other entry is `INF = 1,000,000,000` (no edge) or an integer in `[-1000, 1000]`. Negative and zero weights occur, there is no negative cycle, and `|D[i][j]| <= 2,047,000` for every reachable pair.
+- The `k` loop must stay outermost; inside one step all `V^2` updates are independent. Row `k` and column `k` do not change during step `k`, so reading and re-storing them in place is safe.
+- `INF + INF = 2,000,000,000` fits in int32, but `INF + w` with `w < 0` looks like a path. Either skip an update when an operand is `INF`, or let false values accumulate (they stay at least `INF - 2,047,000 > INF/2`) and map every final entry `>= INF/2` back to exactly `INF`; a real distance is never that large.
+- `1 <= V <= 2,048`; one kernel per `k` is allowed (about 2,048 launches), and `W` may not be copied with a torch operation.

@@ -1,0 +1,4 @@
+- `dist` is int32 and uninitialized: write all `V` entries, with `dist[source] = 0` and exactly `-1` for every unreachable vertex. `row_ptr` and `col_idx` must not be modified.
+- `1 <= V <= 5,000,000`, `0 <= E <= 100,000,000`, `source` may have no out-edges. Self-loops, duplicate edges, isolated vertices and unreachable regions all occur; the comparison is exact.
+- The longest shortest path is at most 27,000 edges, but it can be a single path of 17,999 levels or a 1,024 x 1,024 grid with 2,046 levels. A vertex discovered by many parents in one level must enter the next frontier exactly once (`tl.atomic_min` on `dist[u]` gives exactly one winner).
+- Triton has no grid-wide barrier: levels are separate kernel launches or `tl.debug_barrier` inside one program. The host may not read a device value back, so the frontier size must stay on the device and the number of launches must be fixed in advance.

@@ -1,0 +1,6 @@
+- `Q`, `K`, `V` must not be modified. `output` (`H*S*d`) is uninitialized; every element must be written.
+- `phi(x) = x + 1` for `x > 0`, `phi(x) = exp(x)` for `x <= 0`, applied elementwise to `Q` and `K` only (never to `V`).
+- Causal, own token included: token `i` uses `j <= i`. The denominator is `sum_{j<=i} phi(q_i) . phi(k_j) + 1e-6`; output is numerator over that denominator.
+- Layout: element `(h, i, c)` of `Q`, `K`, `V`, `output` is at `(h*S + i)*d + c`, row-major.
+- `1 <= H <= 64`, `1 <= S <= 65,536`, `1 <= d <= 64`, `H*S*d <= 134,217,728`; `S = 32,768` must not build an `S x S` matrix per head.
+- Phi is strictly positive; the `-30` constant test makes phi ~1e-13, so keep the `1e-6` term. Compared with atol 1e-4 and rtol 1e-3.

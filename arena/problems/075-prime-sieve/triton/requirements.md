@@ -1,0 +1,4 @@
+- `is_prime` is `(N+1,)` uint8 and `count` is `(1,)` int32; both start uninitialized (garbage), so write every `is_prime` byte and initialize `count` yourself.
+- `0` and `1` are not prime; `1 <= N <= 100,000,000`, `is_prime[i] = 1` exactly for primes and `count = sum(is_prime)`.
+- The check is exact; start crossing off at `p*p`, never `2p` (otherwise `p` itself becomes composite).
+- Only `p <= sqrt(N)` can have multiples in range; launching marking work for composite `p` is harmless because all of its multiples are already composite.

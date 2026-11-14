@@ -1,0 +1,6 @@
+- `input` and `output` are float32 `(2*N,)`, interleaved complex `(re, im)` pairs. `output` is uninitialized and `input` must not be modified.
+- `N = 2^m`, `0 <= m <= 24`, so `1 <= N <= 16,777,216`.
+- Forward transform `X[k] = sum_n x[n] * exp(-2*pi*i*n*k/N)`: minus sign, no `1/N` scaling. `N = 1` copies the input.
+- Twiddles must be computed from the exact angle (`j/h`, `h` a power of two, via cospi/sinpi or a table), not by a recurrence.
+- Check: relative L2 error `||got - exp|| / ||exp|| <= 2e-6` against a double-precision FFT; the error is measured over the whole spectrum, not per element.
+- Performance is measured at `N = 16,777,216` and `N = 8,388,608`.

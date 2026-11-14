@@ -3,9 +3,21 @@
   "slug": "sliding-window-max",
   "title": "Sliding Window Maximum",
   "difficulty": "Medium",
-  "tags": ["stencil", "shared-memory", "memory-bound", "multi-kernel", "online-algorithm"],
-  "learn": ["p09_pooling"],
-  "similar": ["max-pool-2d", "row-argmax", "prefix-sum"],
+  "tags": [
+    "stencil",
+    "shared-memory",
+    "memory-bound",
+    "multi-kernel",
+    "online-algorithm"
+  ],
+  "learn": [
+    "p09_pooling"
+  ],
+  "similar": [
+    "max-pool-2d",
+    "row-argmax",
+    "prefix-sum"
+  ],
   "perf": true,
   "hints": [
     "out[i] is the maximum of W consecutive inputs. A thread per output that loops over its window is correct but does W loads per output, and W can be 4096. The classic serial answer, a monotonic deque, is O(N) but sequential, and a deque does not map to a GPU.",
@@ -14,44 +26,253 @@
     "Do the steps in shared memory: a block takes TILE outputs, loads TILE + W - 1 inputs (the halo), and ping-pongs between two shared buffers. Never start a running maximum from 0: with all-negative data the answer is negative (start from the first element or from -infinity)."
   ],
   "params": [
-    {"name": "x", "type": "float", "role": "in", "size": "N", "gen": {"kind": "uniform", "lo": -1000, "hi": 1000}},
-    {"name": "out", "type": "float", "role": "out", "size": "N-W+1"},
-    {"name": "N", "type": "int", "role": "scalar"},
-    {"name": "W", "type": "int", "role": "scalar"}
+    {
+      "name": "x",
+      "type": "float",
+      "role": "in",
+      "size": "N",
+      "gen": {
+        "kind": "uniform",
+        "lo": -1000,
+        "hi": 1000
+      }
+    },
+    {
+      "name": "out",
+      "type": "float",
+      "role": "out",
+      "size": "N-W+1"
+    },
+    {
+      "name": "N",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "W",
+      "type": "int",
+      "role": "scalar"
+    }
   ],
-  "check": {"mode": "exact"},
+  "check": {
+    "mode": "exact"
+  },
   "tests": [
-    {"name": "Example 1", "example": true, "scalars": {"N": 8, "W": 3},
-     "data": {"x": [1, 3, -1, -3, 5, 3, 6, 7]}, "expect": {"out": [3, 3, 5, 5, 6, 7]}},
-    {"name": "Example 2 (all values negative, W = N)", "example": true, "scalars": {"N": 4, "W": 4},
-     "data": {"x": [-5, -2, -9, -7]}, "expect": {"out": [-2]}},
-    {"name": "N = 1, W = 1", "scalars": {"N": 1, "W": 1}},
-    {"name": "N = 1000, W = 1 (the output is the input)", "scalars": {"N": 1000, "W": 1}},
-    {"name": "N = 1000, W = 2", "scalars": {"N": 1000, "W": 2}},
-    {"name": "N = 5000, W = 3 (not a power of two)", "scalars": {"N": 5000, "W": 3}},
-    {"name": "N = 5000, W = 64 (a power of two: the two halves coincide)", "scalars": {"N": 5000, "W": 64}},
-    {"name": "N = 3000, W = 3000 (a single output)", "scalars": {"N": 3000, "W": 3000}},
-    {"name": "N = 10,000, W = 4096 (the largest window)", "scalars": {"N": 10000, "W": 4096}},
-    {"name": "N = 4097, W = 4095 (3 outputs)", "scalars": {"N": 4097, "W": 4095}},
-    {"name": "N = 100,000, W = 1000, increasing data (the max is always the last element)", "scalars": {"N": 100000, "W": 1000},
-     "gen": {"x": {"kind": "arange", "start": -50000, "step": 1}}},
-    {"name": "N = 100,000, W = 1000, decreasing data (the max is always the first element)", "scalars": {"N": 100000, "W": 1000},
-     "gen": {"x": {"kind": "arange", "start": 50000, "step": -1}}},
-    {"name": "N = 100,000, W = 777, all values negative (a running maximum must not start from 0)", "scalars": {"N": 100000, "W": 777},
-     "gen": {"x": {"kind": "uniform", "lo": -500, "hi": -1}}},
-    {"name": "N = 1,000,003, W = 33, few distinct values (plateaus)", "scalars": {"N": 1000003, "W": 33},
-     "gen": {"x": {"kind": "randint", "lo": 0, "hi": 3}}},
-    {"name": "N = 33,554,432, W = 16", "scalars": {"N": 33554432, "W": 16}, "heavy": true,
-     "bench": {"bytes": "8*N", "flops": "N"}},
-    {"name": "N = 33,554,432, W = 1000", "scalars": {"N": 33554432, "W": 1000}, "heavy": true,
-     "bench": {"bytes": "8*N", "flops": "N"}},
-    {"name": "N = 33,554,432, W = 4096", "scalars": {"N": 33554432, "W": 4096}, "heavy": true,
-     "bench": {"bytes": "8*N", "flops": "N"}}
+    {
+      "name": "Example 1",
+      "example": true,
+      "scalars": {
+        "N": 8,
+        "W": 3
+      },
+      "data": {
+        "x": [
+          1,
+          3,
+          -1,
+          -3,
+          5,
+          3,
+          6,
+          7
+        ]
+      },
+      "expect": {
+        "out": [
+          3,
+          3,
+          5,
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (all values negative, W = N)",
+      "example": true,
+      "scalars": {
+        "N": 4,
+        "W": 4
+      },
+      "data": {
+        "x": [
+          -5,
+          -2,
+          -9,
+          -7
+        ]
+      },
+      "expect": {
+        "out": [
+          -2
+        ]
+      }
+    },
+    {
+      "name": "N = 1, W = 1",
+      "scalars": {
+        "N": 1,
+        "W": 1
+      }
+    },
+    {
+      "name": "N = 1000, W = 1 (the output is the input)",
+      "scalars": {
+        "N": 1000,
+        "W": 1
+      }
+    },
+    {
+      "name": "N = 1000, W = 2",
+      "scalars": {
+        "N": 1000,
+        "W": 2
+      }
+    },
+    {
+      "name": "N = 5000, W = 3 (not a power of two)",
+      "scalars": {
+        "N": 5000,
+        "W": 3
+      }
+    },
+    {
+      "name": "N = 5000, W = 64 (a power of two: the two halves coincide)",
+      "scalars": {
+        "N": 5000,
+        "W": 64
+      }
+    },
+    {
+      "name": "N = 3000, W = 3000 (a single output)",
+      "scalars": {
+        "N": 3000,
+        "W": 3000
+      }
+    },
+    {
+      "name": "N = 10,000, W = 4096 (the largest window)",
+      "scalars": {
+        "N": 10000,
+        "W": 4096
+      }
+    },
+    {
+      "name": "N = 4097, W = 4095 (3 outputs)",
+      "scalars": {
+        "N": 4097,
+        "W": 4095
+      }
+    },
+    {
+      "name": "N = 100,000, W = 1000, increasing data (the max is always the last element)",
+      "scalars": {
+        "N": 100000,
+        "W": 1000
+      },
+      "gen": {
+        "x": {
+          "kind": "arange",
+          "start": -50000,
+          "step": 1
+        }
+      }
+    },
+    {
+      "name": "N = 100,000, W = 1000, decreasing data (the max is always the first element)",
+      "scalars": {
+        "N": 100000,
+        "W": 1000
+      },
+      "gen": {
+        "x": {
+          "kind": "arange",
+          "start": 50000,
+          "step": -1
+        }
+      }
+    },
+    {
+      "name": "N = 100,000, W = 777, all values negative (a running maximum must not start from 0)",
+      "scalars": {
+        "N": 100000,
+        "W": 777
+      },
+      "gen": {
+        "x": {
+          "kind": "uniform",
+          "lo": -500,
+          "hi": -1
+        }
+      }
+    },
+    {
+      "name": "N = 1,000,003, W = 33, few distinct values (plateaus)",
+      "scalars": {
+        "N": 1000003,
+        "W": 33
+      },
+      "gen": {
+        "x": {
+          "kind": "randint",
+          "lo": 0,
+          "hi": 3
+        }
+      }
+    },
+    {
+      "name": "N = 33,554,432, W = 16",
+      "scalars": {
+        "N": 33554432,
+        "W": 16
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "8*N",
+        "flops": "N"
+      }
+    },
+    {
+      "name": "N = 33,554,432, W = 1000",
+      "scalars": {
+        "N": 33554432,
+        "W": 1000
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "8*N",
+        "flops": "N"
+      }
+    },
+    {
+      "name": "N = 33,554,432, W = 4096",
+      "scalars": {
+        "N": 33554432,
+        "W": 4096
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "8*N",
+        "flops": "N"
+      }
+    }
   ],
-  "sanitizers": ["memcheck", "racecheck"],
+  "sanitizers": [
+    "memcheck",
+    "racecheck"
+  ],
   "timeout_s": 90,
   "languages": {
-    "cuda": {"status": "full"},
-    "triton": {"status": "adapted", "reason": "Same task; the shared-memory doubling scheme becomes log2(W) global passes or a 2D (BLOCK,W) tile with tl.max.", "note": "Use the doubling trick with global load/store between stages (or a masked (BLOCK,W) tile when W is small); Triton has no shared buffer to ping-pong."}
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "adapted",
+      "reason": "Same task; the shared-memory doubling scheme becomes log2(W) global passes or a 2D (BLOCK,W) tile with tl.max.",
+      "note": "Use the doubling trick with global load/store between stages (or a masked (BLOCK,W) tile when W is small); Triton has no shared buffer to ping-pong.",
+      "perf": true,
+      "learner_note": "Triton has no shared-memory ping-pong here, so the CUDA doubling becomes log2(W) global-memory passes and the learner must mask every pass themselves."
+    }
   }
 }

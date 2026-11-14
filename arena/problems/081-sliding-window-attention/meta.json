@@ -1,395 +1,402 @@
 {
- "id": 81,
- "slug": "sliding-window-attention",
- "title": "Sliding-Window Attention",
- "difficulty": "Hard",
- "tags": [
-  "attention",
-  "softmax",
-  "matmul",
-  "online-algorithm",
-  "shared-memory",
-  "numerics",
-  "llm"
- ],
- "learn": [
-  "p22_softmax"
- ],
- "similar": [
-  "causal-attention",
-  "flash-attention",
-  "sliding-window-max"
- ],
- "inspired_by": "LeetGPU",
- "perf": true,
- "hints": [
-  "The window holds exactly W keys: query i sees j = i-W+1 .. i, the current position included (and nothing before position 0). W = 1 means each query sees only itself, so output = V. W can be larger than S, in which case it is plain causal attention. Check both ends of the window by hand on a tiny case.",
-  "As in causal attention, masked scores must become -infinity before the softmax (a zero would still get weight), and the maximum has to be taken over the visible keys only. The tests include a case where the first key *outside* the window has the largest score and one where the first *future* key has it.",
-  "Masking an S x S matrix does O(S^2) work although each row needs only W keys. Skip what is invisible: a block that owns query rows q0..q0+BM-1 only needs keys from max(0, q0-W+1) to q0+BM-1. Round the start down to a tile, loop over those tiles only, and apply the exact per-row comparison on the tiles at the two edges.",
-  "Use the fused online softmax (running max m, sum l, accumulator rescaled by exp(m_old - m_new)). Careful: on the first tile a row can see no key at all (the tile starts left of that row's window), so its running maximum is still -infinity; computing exp(-inf - (-inf)) gives NaN. Treat 'nothing seen yet' explicitly."
- ],
- "params": [
-  {
-   "name": "Q",
-   "type": "float",
-   "role": "in",
-   "size": "H*S*d",
-   "shape": [
-    "H*S",
-    "d"
-   ],
-   "gen": {
-    "kind": "normal",
-    "mean": 0,
-    "std": 1
-   }
+  "id": 81,
+  "slug": "sliding-window-attention",
+  "title": "Sliding-Window Attention",
+  "difficulty": "Hard",
+  "tags": [
+    "attention",
+    "softmax",
+    "matmul",
+    "online-algorithm",
+    "shared-memory",
+    "numerics",
+    "llm"
+  ],
+  "learn": [
+    "p22_softmax"
+  ],
+  "similar": [
+    "causal-attention",
+    "flash-attention",
+    "sliding-window-max"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "The window holds exactly W keys: query i sees j = i-W+1 .. i, the current position included (and nothing before position 0). W = 1 means each query sees only itself, so output = V. W can be larger than S, in which case it is plain causal attention. Check both ends of the window by hand on a tiny case.",
+    "As in causal attention, masked scores must become -infinity before the softmax (a zero would still get weight), and the maximum has to be taken over the visible keys only. The tests include a case where the first key *outside* the window has the largest score and one where the first *future* key has it.",
+    "Masking an S x S matrix does O(S^2) work although each row needs only W keys. Skip what is invisible: a block that owns query rows q0..q0+BM-1 only needs keys from max(0, q0-W+1) to q0+BM-1. Round the start down to a tile, loop over those tiles only, and apply the exact per-row comparison on the tiles at the two edges.",
+    "Use the fused online softmax (running max m, sum l, accumulator rescaled by exp(m_old - m_new)). Careful: on the first tile a row can see no key at all (the tile starts left of that row's window), so its running maximum is still -infinity; computing exp(-inf - (-inf)) gives NaN. Treat 'nothing seen yet' explicitly."
+  ],
+  "params": [
+    {
+      "name": "Q",
+      "type": "float",
+      "role": "in",
+      "size": "H*S*d",
+      "shape": [
+        "H*S",
+        "d"
+      ],
+      "gen": {
+        "kind": "normal",
+        "mean": 0,
+        "std": 1
+      }
+    },
+    {
+      "name": "K",
+      "type": "float",
+      "role": "in",
+      "size": "H*S*d",
+      "shape": [
+        "H*S",
+        "d"
+      ],
+      "gen": {
+        "kind": "normal",
+        "mean": 0,
+        "std": 1
+      }
+    },
+    {
+      "name": "V",
+      "type": "float",
+      "role": "in",
+      "size": "H*S*d",
+      "shape": [
+        "H*S",
+        "d"
+      ],
+      "gen": {
+        "kind": "normal",
+        "mean": 0,
+        "std": 1
+      }
+    },
+    {
+      "name": "output",
+      "type": "float",
+      "role": "out",
+      "size": "H*S*d",
+      "shape": [
+        "H*S",
+        "d"
+      ]
+    },
+    {
+      "name": "H",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "S",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "d",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "W",
+      "type": "int",
+      "role": "scalar"
+    }
+  ],
+  "check": {
+    "mode": "close",
+    "atol": 0.0001,
+    "rtol": 0.001
   },
-  {
-   "name": "K",
-   "type": "float",
-   "role": "in",
-   "size": "H*S*d",
-   "shape": [
-    "H*S",
-    "d"
-   ],
-   "gen": {
-    "kind": "normal",
-    "mean": 0,
-    "std": 1
-   }
-  },
-  {
-   "name": "V",
-   "type": "float",
-   "role": "in",
-   "size": "H*S*d",
-   "shape": [
-    "H*S",
-    "d"
-   ],
-   "gen": {
-    "kind": "normal",
-    "mean": 0,
-    "std": 1
-   }
-  },
-  {
-   "name": "output",
-   "type": "float",
-   "role": "out",
-   "size": "H*S*d",
-   "shape": [
-    "H*S",
-    "d"
-   ]
-  },
-  {
-   "name": "H",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "S",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "d",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "W",
-   "type": "int",
-   "role": "scalar"
+  "tests": [
+    {
+      "name": "Example 1 (all scores equal: each output is the mean of its window)",
+      "example": true,
+      "scalars": {
+        "H": 1,
+        "S": 4,
+        "d": 1,
+        "W": 2
+      },
+      "data": {
+        "Q": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "K": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "V": [
+          1,
+          2,
+          4,
+          8
+        ]
+      },
+      "expect": {
+        "output": [
+          1,
+          1.5,
+          3,
+          6
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (2 heads, W = 2)",
+      "example": true,
+      "scalars": {
+        "H": 2,
+        "S": 3,
+        "d": 2,
+        "W": 2
+      },
+      "data": {
+        "Q": [
+          1,
+          0,
+          0,
+          1,
+          1,
+          1,
+          2,
+          0,
+          0,
+          2,
+          -1,
+          1
+        ],
+        "K": [
+          1,
+          0,
+          0,
+          1,
+          1,
+          1,
+          0,
+          1,
+          1,
+          0,
+          2,
+          2
+        ],
+        "V": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12
+        ]
+      },
+      "expect": {
+        "output": [
+          1.0,
+          2.0,
+          2.339523,
+          3.339523,
+          4.339523,
+          5.339523,
+          7.0,
+          8.0,
+          7.391141,
+          8.391141,
+          10.339523,
+          11.339523
+        ]
+      }
+    },
+    {
+      "name": "H = S = d = W = 1",
+      "scalars": {
+        "H": 1,
+        "S": 1,
+        "d": 1,
+        "W": 1
+      }
+    },
+    {
+      "name": "W = 1: every query sees only itself (output = V)",
+      "scalars": {
+        "H": 2,
+        "S": 50,
+        "d": 16,
+        "W": 1
+      }
+    },
+    {
+      "name": "S = 17, d = 5, W = 16 (the window ends exactly at a tile boundary)",
+      "scalars": {
+        "H": 1,
+        "S": 17,
+        "d": 5,
+        "W": 16
+      }
+    },
+    {
+      "name": "H = 3, S = 100, d = 17, W = 33",
+      "scalars": {
+        "H": 3,
+        "S": 100,
+        "d": 17,
+        "W": 33
+      }
+    },
+    {
+      "name": "H = 2, S = 130, d = 128, W = 70",
+      "scalars": {
+        "H": 2,
+        "S": 130,
+        "d": 128,
+        "W": 70
+      }
+    },
+    {
+      "name": "S = 60, d = 8, W = 1,000,000 (window larger than S: plain causal attention)",
+      "scalars": {
+        "H": 2,
+        "S": 60,
+        "d": 8,
+        "W": 1000000
+      }
+    },
+    {
+      "name": "S = 64, d = 32, W = 64 (W = S)",
+      "scalars": {
+        "H": 1,
+        "S": 64,
+        "d": 32,
+        "W": 64
+      }
+    },
+    {
+      "name": "S = 120, d = 8, W = 30, keys shrink with position (the first key outside the window would dominate)",
+      "scalars": {
+        "H": 2,
+        "S": 120,
+        "d": 8,
+        "W": 30
+      },
+      "gen": {
+        "Q": {
+          "kind": "const",
+          "value": 1
+        },
+        "K": {
+          "kind": "arange",
+          "start": 100,
+          "step": -0.01
+        }
+      }
+    },
+    {
+      "name": "S = 120, d = 8, W = 30, keys grow with position (a visible future key would dominate)",
+      "scalars": {
+        "H": 2,
+        "S": 120,
+        "d": 8,
+        "W": 30
+      },
+      "gen": {
+        "Q": {
+          "kind": "const",
+          "value": 1
+        },
+        "K": {
+          "kind": "arange",
+          "start": 0,
+          "step": 0.01
+        }
+      }
+    },
+    {
+      "name": "H = 2, S = 100, d = 64, W = 20, huge scores (needs the max trick)",
+      "scalars": {
+        "H": 2,
+        "S": 100,
+        "d": 64,
+        "W": 20
+      },
+      "gen": {
+        "Q": {
+          "kind": "normal",
+          "mean": 0,
+          "std": 6
+        },
+        "K": {
+          "kind": "normal",
+          "mean": 0,
+          "std": 6
+        }
+      }
+    },
+    {
+      "name": "H = 2, S = 1000, d = 32, W = 100 (many tiles, windows spanning several)",
+      "scalars": {
+        "H": 2,
+        "S": 1000,
+        "d": 32,
+        "W": 100
+      }
+    },
+    {
+      "name": "H = 8, S = 16384, d = 64, W = 512",
+      "scalars": {
+        "H": 8,
+        "S": 16384,
+        "d": 64,
+        "W": 512
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "16*H*S*d",
+        "flops": "4*H*d*(S*W-W*(W-1)/2)"
+      }
+    },
+    {
+      "name": "H = 8, S = 8192, d = 128, W = 128",
+      "scalars": {
+        "H": 8,
+        "S": 8192,
+        "d": 128,
+        "W": 128
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "16*H*S*d",
+        "flops": "4*H*d*(S*W-W*(W-1)/2)"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck",
+    "racecheck"
+  ],
+  "timeout_s": 60,
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "full",
+      "reason": "Causal attention restricted to the last W keys; online softmax and a two-sided window mask.",
+      "note": "Tile queries, start the key loop at max(0, q0-W+1), mask both j<=i and j>=i-W+1; online softmax.",
+      "perf": true
+    }
   }
- ],
- "check": {
-  "mode": "close",
-  "atol": 0.0001,
-  "rtol": 0.001
- },
- "tests": [
-  {
-   "name": "Example 1 (all scores equal: each output is the mean of its window)",
-   "example": true,
-   "scalars": {
-    "H": 1,
-    "S": 4,
-    "d": 1,
-    "W": 2
-   },
-   "data": {
-    "Q": [
-     0,
-     0,
-     0,
-     0
-    ],
-    "K": [
-     0,
-     0,
-     0,
-     0
-    ],
-    "V": [
-     1,
-     2,
-     4,
-     8
-    ]
-   },
-   "expect": {
-    "output": [
-     1,
-     1.5,
-     3,
-     6
-    ]
-   }
-  },
-  {
-   "name": "Example 2 (2 heads, W = 2)",
-   "example": true,
-   "scalars": {
-    "H": 2,
-    "S": 3,
-    "d": 2,
-    "W": 2
-   },
-   "data": {
-    "Q": [
-     1,
-     0,
-     0,
-     1,
-     1,
-     1,
-     2,
-     0,
-     0,
-     2,
-     -1,
-     1
-    ],
-    "K": [
-     1,
-     0,
-     0,
-     1,
-     1,
-     1,
-     0,
-     1,
-     1,
-     0,
-     2,
-     2
-    ],
-    "V": [
-     1,
-     2,
-     3,
-     4,
-     5,
-     6,
-     7,
-     8,
-     9,
-     10,
-     11,
-     12
-    ]
-   },
-   "expect": {
-    "output": [
-     1.0,
-     2.0,
-     2.339523,
-     3.339523,
-     4.339523,
-     5.339523,
-     7.0,
-     8.0,
-     7.391141,
-     8.391141,
-     10.339523,
-     11.339523
-    ]
-   }
-  },
-  {
-   "name": "H = S = d = W = 1",
-   "scalars": {
-    "H": 1,
-    "S": 1,
-    "d": 1,
-    "W": 1
-   }
-  },
-  {
-   "name": "W = 1: every query sees only itself (output = V)",
-   "scalars": {
-    "H": 2,
-    "S": 50,
-    "d": 16,
-    "W": 1
-   }
-  },
-  {
-   "name": "S = 17, d = 5, W = 16 (the window ends exactly at a tile boundary)",
-   "scalars": {
-    "H": 1,
-    "S": 17,
-    "d": 5,
-    "W": 16
-   }
-  },
-  {
-   "name": "H = 3, S = 100, d = 17, W = 33",
-   "scalars": {
-    "H": 3,
-    "S": 100,
-    "d": 17,
-    "W": 33
-   }
-  },
-  {
-   "name": "H = 2, S = 130, d = 128, W = 70",
-   "scalars": {
-    "H": 2,
-    "S": 130,
-    "d": 128,
-    "W": 70
-   }
-  },
-  {
-   "name": "S = 60, d = 8, W = 1,000,000 (window larger than S: plain causal attention)",
-   "scalars": {
-    "H": 2,
-    "S": 60,
-    "d": 8,
-    "W": 1000000
-   }
-  },
-  {
-   "name": "S = 64, d = 32, W = 64 (W = S)",
-   "scalars": {
-    "H": 1,
-    "S": 64,
-    "d": 32,
-    "W": 64
-   }
-  },
-  {
-   "name": "S = 120, d = 8, W = 30, keys shrink with position (the first key outside the window would dominate)",
-   "scalars": {
-    "H": 2,
-    "S": 120,
-    "d": 8,
-    "W": 30
-   },
-   "gen": {
-    "Q": {
-     "kind": "const",
-     "value": 1
-    },
-    "K": {
-     "kind": "arange",
-     "start": 100,
-     "step": -0.01
-    }
-   }
-  },
-  {
-   "name": "S = 120, d = 8, W = 30, keys grow with position (a visible future key would dominate)",
-   "scalars": {
-    "H": 2,
-    "S": 120,
-    "d": 8,
-    "W": 30
-   },
-   "gen": {
-    "Q": {
-     "kind": "const",
-     "value": 1
-    },
-    "K": {
-     "kind": "arange",
-     "start": 0,
-     "step": 0.01
-    }
-   }
-  },
-  {
-   "name": "H = 2, S = 100, d = 64, W = 20, huge scores (needs the max trick)",
-   "scalars": {
-    "H": 2,
-    "S": 100,
-    "d": 64,
-    "W": 20
-   },
-   "gen": {
-    "Q": {
-     "kind": "normal",
-     "mean": 0,
-     "std": 6
-    },
-    "K": {
-     "kind": "normal",
-     "mean": 0,
-     "std": 6
-    }
-   }
-  },
-  {
-   "name": "H = 2, S = 1000, d = 32, W = 100 (many tiles, windows spanning several)",
-   "scalars": {
-    "H": 2,
-    "S": 1000,
-    "d": 32,
-    "W": 100
-   }
-  },
-  {
-   "name": "H = 8, S = 16384, d = 64, W = 512",
-   "scalars": {
-    "H": 8,
-    "S": 16384,
-    "d": 64,
-    "W": 512
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "16*H*S*d",
-    "flops": "4*H*d*(S*W-W*(W-1)/2)"
-   }
-  },
-  {
-   "name": "H = 8, S = 8192, d = 128, W = 128",
-   "scalars": {
-    "H": 8,
-    "S": 8192,
-    "d": 128,
-    "W": 128
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "16*H*S*d",
-    "flops": "4*H*d*(S*W-W*(W-1)/2)"
-   }
-  }
- ],
- "sanitizers": [
-  "memcheck",
-  "racecheck"
- ],
- "timeout_s": 60,
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "full", "reason": "Causal attention restricted to the last W keys; online softmax and a two-sided window mask.", "note": "Tile queries, start the key loop at max(0, q0-W+1), mask both j<=i and j>=i-W+1; online softmax."}
- }
 }

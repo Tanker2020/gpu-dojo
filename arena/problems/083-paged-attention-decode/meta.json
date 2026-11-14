@@ -1,676 +1,683 @@
 {
- "id": 83,
- "slug": "paged-attention-decode",
- "title": "Paged Attention (Decode)",
- "difficulty": "Hard",
- "tags": [
-  "attention",
-  "softmax",
-  "online-algorithm",
-  "memory-bound",
-  "gather-scatter",
-  "indexing",
-  "batching",
-  "llm"
- ],
- "learn": [
-  "p22_softmax",
-  "p17_warp_sum",
-  "p18_reduce_sum"
- ],
- "similar": [
-  "grouped-query-attention",
-  "kv-cache-manager",
-  "softmax-attention",
-  "sliding-window-attention"
- ],
- "inspired_by": "LeetGPU",
- "perf": true,
- "hints": [
-  "Token t of sequence b is not at position t of a contiguous array. It lives in logical page t / page_size, whose PHYSICAL page number is block_table[b * max_pages + t / page_size], at slot t % page_size inside that page. Physical pages of one sequence can be in any order, and different sequences may even share a page. Never assume page p + 1 follows page p.",
-  "The softmax runs over exactly seq_lens[b] tokens. The last page is usually only partly filled: its unused slots hold garbage (the tests put large values there), and block-table entries past the last used page are -1 and must never be read.",
-  "Use the online softmax (running max m, running sum l, accumulator rescaled by exp(m_old - m_new)) so the K and V of a token are read exactly once and no score array of length seq_len is ever stored in global memory. With scores in the hundreds the max trick is not optional: exp(100) already overflows a float.",
-  "With a few long sequences, one block per (sequence, head) leaves most of the GPU idle. Split each sequence's pages across several blocks (each produces its own m, l and partial sum), then merge the partial results with one more small kernel: out = sum_s exp(m_s - M) * acc_s / sum_s exp(m_s - M) * l_s."
- ],
- "params": [
-  {
-   "name": "Q",
-   "type": "float",
-   "role": "in",
-   "size": "B*H*d",
-   "shape": [
-    "B*H",
-    "d"
-   ],
-   "gen": {
-    "kind": "normal",
-    "mean": 0,
-    "std": 1
-   }
+  "id": 83,
+  "slug": "paged-attention-decode",
+  "title": "Paged Attention (Decode)",
+  "difficulty": "Hard",
+  "tags": [
+    "attention",
+    "softmax",
+    "online-algorithm",
+    "memory-bound",
+    "gather-scatter",
+    "indexing",
+    "batching",
+    "llm"
+  ],
+  "learn": [
+    "p22_softmax",
+    "p17_warp_sum",
+    "p18_reduce_sum"
+  ],
+  "similar": [
+    "grouped-query-attention",
+    "kv-cache-manager",
+    "softmax-attention",
+    "sliding-window-attention"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "Token t of sequence b is not at position t of a contiguous array. It lives in logical page t / page_size, whose PHYSICAL page number is block_table[b * max_pages + t / page_size], at slot t % page_size inside that page. Physical pages of one sequence can be in any order, and different sequences may even share a page. Never assume page p + 1 follows page p.",
+    "The softmax runs over exactly seq_lens[b] tokens. The last page is usually only partly filled: its unused slots hold garbage (the tests put large values there), and block-table entries past the last used page are -1 and must never be read.",
+    "Use the online softmax (running max m, running sum l, accumulator rescaled by exp(m_old - m_new)) so the K and V of a token are read exactly once and no score array of length seq_len is ever stored in global memory. With scores in the hundreds the max trick is not optional: exp(100) already overflows a float.",
+    "With a few long sequences, one block per (sequence, head) leaves most of the GPU idle. Split each sequence's pages across several blocks (each produces its own m, l and partial sum), then merge the partial results with one more small kernel: out = sum_s exp(m_s - M) * acc_s / sum_s exp(m_s - M) * l_s."
+  ],
+  "params": [
+    {
+      "name": "Q",
+      "type": "float",
+      "role": "in",
+      "size": "B*H*d",
+      "shape": [
+        "B*H",
+        "d"
+      ],
+      "gen": {
+        "kind": "normal",
+        "mean": 0,
+        "std": 1
+      }
+    },
+    {
+      "name": "K_cache",
+      "type": "float",
+      "role": "in",
+      "size": "num_pages*page_size*H*d",
+      "shape": [
+        "num_pages*page_size*H",
+        "d"
+      ],
+      "gen": {
+        "kind": "custom",
+        "name": "paged"
+      }
+    },
+    {
+      "name": "V_cache",
+      "type": "float",
+      "role": "in",
+      "size": "num_pages*page_size*H*d",
+      "shape": [
+        "num_pages*page_size*H",
+        "d"
+      ],
+      "gen": {
+        "kind": "custom",
+        "name": "paged"
+      }
+    },
+    {
+      "name": "block_table",
+      "type": "int",
+      "role": "in",
+      "size": "B*max_pages",
+      "shape": [
+        "B",
+        "max_pages"
+      ],
+      "gen": {
+        "kind": "custom",
+        "name": "paged"
+      }
+    },
+    {
+      "name": "seq_lens",
+      "type": "int",
+      "role": "in",
+      "size": "B",
+      "gen": {
+        "kind": "custom",
+        "name": "paged"
+      }
+    },
+    {
+      "name": "output",
+      "type": "float",
+      "role": "out",
+      "size": "B*H*d",
+      "shape": [
+        "B*H",
+        "d"
+      ]
+    },
+    {
+      "name": "B",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "H",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "d",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "page_size",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "max_pages",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "num_pages",
+      "type": "int",
+      "role": "scalar",
+      "derived": true
+    }
+  ],
+  "check": {
+    "mode": "close",
+    "atol": 0.0002,
+    "rtol": 0.001
   },
-  {
-   "name": "K_cache",
-   "type": "float",
-   "role": "in",
-   "size": "num_pages*page_size*H*d",
-   "shape": [
-    "num_pages*page_size*H",
-    "d"
-   ],
-   "gen": {
-    "kind": "custom",
-    "name": "paged"
-   }
-  },
-  {
-   "name": "V_cache",
-   "type": "float",
-   "role": "in",
-   "size": "num_pages*page_size*H*d",
-   "shape": [
-    "num_pages*page_size*H",
-    "d"
-   ],
-   "gen": {
-    "kind": "custom",
-    "name": "paged"
-   }
-  },
-  {
-   "name": "block_table",
-   "type": "int",
-   "role": "in",
-   "size": "B*max_pages",
-   "shape": [
-    "B",
-    "max_pages"
-   ],
-   "gen": {
-    "kind": "custom",
-    "name": "paged"
-   }
-  },
-  {
-   "name": "seq_lens",
-   "type": "int",
-   "role": "in",
-   "size": "B",
-   "gen": {
-    "kind": "custom",
-    "name": "paged"
-   }
-  },
-  {
-   "name": "output",
-   "type": "float",
-   "role": "out",
-   "size": "B*H*d",
-   "shape": [
-    "B*H",
-    "d"
-   ]
-  },
-  {
-   "name": "B",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "H",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "d",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "page_size",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "max_pages",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "num_pages",
-   "type": "int",
-   "role": "scalar",
-   "derived": true
+  "tests": [
+    {
+      "name": "Example 1 (physical pages 2 then 0, last page half full)",
+      "example": true,
+      "scalars": {
+        "B": 1,
+        "H": 1,
+        "d": 2,
+        "page_size": 2,
+        "max_pages": 2,
+        "num_pages": 3
+      },
+      "data": {
+        "Q": [
+          1,
+          0
+        ],
+        "K_cache": [
+          0,
+          2,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          1,
+          0,
+          0,
+          1
+        ],
+        "V_cache": [
+          5,
+          7,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          1,
+          2,
+          3,
+          4
+        ],
+        "block_table": [
+          2,
+          0
+        ],
+        "seq_lens": [
+          3
+        ]
+      },
+      "expect": {
+        "output": [
+          2.48953,
+          3.737786
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (two sequences of different lengths, one with a -1 table entry)",
+      "example": true,
+      "scalars": {
+        "B": 2,
+        "H": 1,
+        "d": 2,
+        "page_size": 2,
+        "max_pages": 2,
+        "num_pages": 4
+      },
+      "data": {
+        "Q": [
+          1,
+          1,
+          0.5,
+          -1
+        ],
+        "K_cache": [
+          1,
+          1,
+          9,
+          9,
+          0,
+          1,
+          1,
+          0,
+          9,
+          9,
+          9,
+          9,
+          2,
+          0,
+          0,
+          2
+        ],
+        "V_cache": [
+          10,
+          20,
+          99,
+          99,
+          1,
+          2,
+          3,
+          4,
+          99,
+          99,
+          99,
+          99,
+          5,
+          6,
+          7,
+          8
+        ],
+        "block_table": [
+          3,
+          1,
+          0,
+          -1
+        ],
+        "seq_lens": [
+          4,
+          1
+        ]
+      },
+      "expect": {
+        "output": [
+          4.679046,
+          5.679046,
+          10.0,
+          20.0
+        ]
+      }
+    },
+    {
+      "name": "B = H = d = 1, page_size = 1, one token",
+      "scalars": {
+        "B": 1,
+        "H": 1,
+        "d": 1,
+        "page_size": 1,
+        "max_pages": 1
+      },
+      "gen": {
+        "K_cache": {
+          "kind": "custom",
+          "name": "paged"
+        },
+        "V_cache": {
+          "kind": "custom",
+          "name": "paged"
+        },
+        "block_table": {
+          "kind": "custom",
+          "name": "paged"
+        },
+        "seq_lens": {
+          "kind": "custom",
+          "name": "paged"
+        }
+      }
+    },
+    {
+      "name": "B = 3, H = 2, d = 8, page_size = 4, up to 5 pages (shuffled pages)",
+      "scalars": {
+        "B": 3,
+        "H": 2,
+        "d": 8,
+        "page_size": 4,
+        "max_pages": 5
+      },
+      "gen": {
+        "K_cache": {
+          "kind": "custom",
+          "name": "paged"
+        },
+        "V_cache": {
+          "kind": "custom",
+          "name": "paged"
+        },
+        "block_table": {
+          "kind": "custom",
+          "name": "paged"
+        },
+        "seq_lens": {
+          "kind": "custom",
+          "name": "paged"
+        }
+      }
+    },
+    {
+      "name": "B = 4, H = 3, d = 33 (not a multiple of 4), page_size = 16, up to 9 pages",
+      "scalars": {
+        "B": 4,
+        "H": 3,
+        "d": 33,
+        "page_size": 16,
+        "max_pages": 9
+      },
+      "gen": {
+        "K_cache": {
+          "kind": "custom",
+          "name": "paged"
+        },
+        "V_cache": {
+          "kind": "custom",
+          "name": "paged"
+        },
+        "block_table": {
+          "kind": "custom",
+          "name": "paged"
+        },
+        "seq_lens": {
+          "kind": "custom",
+          "name": "paged"
+        }
+      }
+    },
+    {
+      "name": "B = 5, H = 2, d = 64, page_size = 7 (not a power of two), up to 20 pages",
+      "scalars": {
+        "B": 5,
+        "H": 2,
+        "d": 64,
+        "page_size": 7,
+        "max_pages": 20
+      },
+      "gen": {
+        "K_cache": {
+          "kind": "custom",
+          "name": "paged"
+        },
+        "V_cache": {
+          "kind": "custom",
+          "name": "paged"
+        },
+        "block_table": {
+          "kind": "custom",
+          "name": "paged"
+        },
+        "seq_lens": {
+          "kind": "custom",
+          "name": "paged"
+        }
+      }
+    },
+    {
+      "name": "B = 3, H = 2, d = 16, page_size = 1 (every token is its own page)",
+      "scalars": {
+        "B": 3,
+        "H": 2,
+        "d": 16,
+        "page_size": 1,
+        "max_pages": 50
+      },
+      "gen": {
+        "K_cache": {
+          "kind": "custom",
+          "name": "paged"
+        },
+        "V_cache": {
+          "kind": "custom",
+          "name": "paged"
+        },
+        "block_table": {
+          "kind": "custom",
+          "name": "paged"
+        },
+        "seq_lens": {
+          "kind": "custom",
+          "name": "paged"
+        }
+      }
+    },
+    {
+      "name": "B = 2, H = 2, d = 64, page_size = 64, up to 9 pages",
+      "scalars": {
+        "B": 2,
+        "H": 2,
+        "d": 64,
+        "page_size": 64,
+        "max_pages": 9
+      },
+      "gen": {
+        "K_cache": {
+          "kind": "custom",
+          "name": "paged"
+        },
+        "V_cache": {
+          "kind": "custom",
+          "name": "paged"
+        },
+        "block_table": {
+          "kind": "custom",
+          "name": "paged"
+        },
+        "seq_lens": {
+          "kind": "custom",
+          "name": "paged"
+        }
+      }
+    },
+    {
+      "name": "B = 4, H = 4, d = 128, page_size = 16, up to 40 pages",
+      "scalars": {
+        "B": 4,
+        "H": 4,
+        "d": 128,
+        "page_size": 16,
+        "max_pages": 40
+      },
+      "gen": {
+        "K_cache": {
+          "kind": "custom",
+          "name": "paged"
+        },
+        "V_cache": {
+          "kind": "custom",
+          "name": "paged"
+        },
+        "block_table": {
+          "kind": "custom",
+          "name": "paged"
+        },
+        "seq_lens": {
+          "kind": "custom",
+          "name": "paged"
+        }
+      }
+    },
+    {
+      "name": "B = 6, H = 2, d = 24, page_size = 8, pages used in decreasing physical order",
+      "scalars": {
+        "B": 6,
+        "H": 2,
+        "d": 24,
+        "page_size": 8,
+        "max_pages": 12
+      },
+      "gen": {
+        "K_cache": {
+          "kind": "custom",
+          "name": "paged_rev"
+        },
+        "V_cache": {
+          "kind": "custom",
+          "name": "paged_rev"
+        },
+        "block_table": {
+          "kind": "custom",
+          "name": "paged_rev"
+        },
+        "seq_lens": {
+          "kind": "custom",
+          "name": "paged_rev"
+        }
+      }
+    },
+    {
+      "name": "B = 5, H = 2, d = 32, page_size = 8, shared prefix pages and a page mapped twice",
+      "scalars": {
+        "B": 5,
+        "H": 2,
+        "d": 32,
+        "page_size": 8,
+        "max_pages": 10
+      },
+      "gen": {
+        "K_cache": {
+          "kind": "custom",
+          "name": "paged_shared"
+        },
+        "V_cache": {
+          "kind": "custom",
+          "name": "paged_shared"
+        },
+        "block_table": {
+          "kind": "custom",
+          "name": "paged_shared"
+        },
+        "seq_lens": {
+          "kind": "custom",
+          "name": "paged_shared"
+        }
+      }
+    },
+    {
+      "name": "B = 4, H = 2, d = 64, page_size = 16, scores in the hundreds (exp overflows without the max)",
+      "scalars": {
+        "B": 4,
+        "H": 2,
+        "d": 64,
+        "page_size": 16,
+        "max_pages": 12
+      },
+      "gen": {
+        "K_cache": {
+          "kind": "custom",
+          "name": "paged_big"
+        },
+        "V_cache": {
+          "kind": "custom",
+          "name": "paged_big"
+        },
+        "block_table": {
+          "kind": "custom",
+          "name": "paged_big"
+        },
+        "seq_lens": {
+          "kind": "custom",
+          "name": "paged_big"
+        },
+        "Q": {
+          "kind": "normal",
+          "mean": 0,
+          "std": 6
+        }
+      }
+    },
+    {
+      "name": "B = 1, H = 4, d = 64, page_size = 16, one sequence of 1,500 pages (24,000 tokens)",
+      "scalars": {
+        "B": 1,
+        "H": 4,
+        "d": 64,
+        "page_size": 16,
+        "max_pages": 1500
+      },
+      "gen": {
+        "K_cache": {
+          "kind": "custom",
+          "name": "paged"
+        },
+        "V_cache": {
+          "kind": "custom",
+          "name": "paged"
+        },
+        "block_table": {
+          "kind": "custom",
+          "name": "paged"
+        },
+        "seq_lens": {
+          "kind": "custom",
+          "name": "paged"
+        }
+      },
+      "heavy": true
+    },
+    {
+      "name": "B = 16, H = 8, d = 128, page_size = 16, 2,048 tokens per sequence",
+      "scalars": {
+        "B": 16,
+        "H": 8,
+        "d": 128,
+        "page_size": 16,
+        "max_pages": 128
+      },
+      "gen": {
+        "K_cache": {
+          "kind": "custom",
+          "name": "paged_full"
+        },
+        "V_cache": {
+          "kind": "custom",
+          "name": "paged_full"
+        },
+        "block_table": {
+          "kind": "custom",
+          "name": "paged_full"
+        },
+        "seq_lens": {
+          "kind": "custom",
+          "name": "paged_full"
+        }
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "8*B*H*d*max_pages*page_size + 8*B*H*d",
+        "flops": "4*B*H*d*max_pages*page_size"
+      }
+    },
+    {
+      "name": "B = 2, H = 16, d = 128, page_size = 16, 8,192 tokens per sequence (few sequences, long context)",
+      "scalars": {
+        "B": 2,
+        "H": 16,
+        "d": 128,
+        "page_size": 16,
+        "max_pages": 512
+      },
+      "gen": {
+        "K_cache": {
+          "kind": "custom",
+          "name": "paged_full"
+        },
+        "V_cache": {
+          "kind": "custom",
+          "name": "paged_full"
+        },
+        "block_table": {
+          "kind": "custom",
+          "name": "paged_full"
+        },
+        "seq_lens": {
+          "kind": "custom",
+          "name": "paged_full"
+        }
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "8*B*H*d*max_pages*page_size + 8*B*H*d",
+        "flops": "4*B*H*d*max_pages*page_size"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck",
+    "racecheck"
+  ],
+  "timeout_s": 90,
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "full",
+      "reason": "Decode attention over a paged KV cache: gather pages per block table, online softmax, split-K merge.",
+      "note": "Triton pointer arithmetic can follow block_table; map (b,h,split) to the grid and merge partial (m,l,acc) in a second kernel.",
+      "perf": true
+    }
   }
- ],
- "check": {
-  "mode": "close",
-  "atol": 0.0002,
-  "rtol": 0.001
- },
- "tests": [
-  {
-   "name": "Example 1 (physical pages 2 then 0, last page half full)",
-   "example": true,
-   "scalars": {
-    "B": 1,
-    "H": 1,
-    "d": 2,
-    "page_size": 2,
-    "max_pages": 2,
-    "num_pages": 3
-   },
-   "data": {
-    "Q": [
-     1,
-     0
-    ],
-    "K_cache": [
-     0,
-     2,
-     9,
-     9,
-     9,
-     9,
-     9,
-     9,
-     1,
-     0,
-     0,
-     1
-    ],
-    "V_cache": [
-     5,
-     7,
-     100,
-     100,
-     100,
-     100,
-     100,
-     100,
-     1,
-     2,
-     3,
-     4
-    ],
-    "block_table": [
-     2,
-     0
-    ],
-    "seq_lens": [
-     3
-    ]
-   },
-   "expect": {
-    "output": [
-     2.48953,
-     3.737786
-    ]
-   }
-  },
-  {
-   "name": "Example 2 (two sequences of different lengths, one with a -1 table entry)",
-   "example": true,
-   "scalars": {
-    "B": 2,
-    "H": 1,
-    "d": 2,
-    "page_size": 2,
-    "max_pages": 2,
-    "num_pages": 4
-   },
-   "data": {
-    "Q": [
-     1,
-     1,
-     0.5,
-     -1
-    ],
-    "K_cache": [
-     1,
-     1,
-     9,
-     9,
-     0,
-     1,
-     1,
-     0,
-     9,
-     9,
-     9,
-     9,
-     2,
-     0,
-     0,
-     2
-    ],
-    "V_cache": [
-     10,
-     20,
-     99,
-     99,
-     1,
-     2,
-     3,
-     4,
-     99,
-     99,
-     99,
-     99,
-     5,
-     6,
-     7,
-     8
-    ],
-    "block_table": [
-     3,
-     1,
-     0,
-     -1
-    ],
-    "seq_lens": [
-     4,
-     1
-    ]
-   },
-   "expect": {
-    "output": [
-     4.679046,
-     5.679046,
-     10.0,
-     20.0
-    ]
-   }
-  },
-  {
-   "name": "B = H = d = 1, page_size = 1, one token",
-   "scalars": {
-    "B": 1,
-    "H": 1,
-    "d": 1,
-    "page_size": 1,
-    "max_pages": 1
-   },
-   "gen": {
-    "K_cache": {
-     "kind": "custom",
-     "name": "paged"
-    },
-    "V_cache": {
-     "kind": "custom",
-     "name": "paged"
-    },
-    "block_table": {
-     "kind": "custom",
-     "name": "paged"
-    },
-    "seq_lens": {
-     "kind": "custom",
-     "name": "paged"
-    }
-   }
-  },
-  {
-   "name": "B = 3, H = 2, d = 8, page_size = 4, up to 5 pages (shuffled pages)",
-   "scalars": {
-    "B": 3,
-    "H": 2,
-    "d": 8,
-    "page_size": 4,
-    "max_pages": 5
-   },
-   "gen": {
-    "K_cache": {
-     "kind": "custom",
-     "name": "paged"
-    },
-    "V_cache": {
-     "kind": "custom",
-     "name": "paged"
-    },
-    "block_table": {
-     "kind": "custom",
-     "name": "paged"
-    },
-    "seq_lens": {
-     "kind": "custom",
-     "name": "paged"
-    }
-   }
-  },
-  {
-   "name": "B = 4, H = 3, d = 33 (not a multiple of 4), page_size = 16, up to 9 pages",
-   "scalars": {
-    "B": 4,
-    "H": 3,
-    "d": 33,
-    "page_size": 16,
-    "max_pages": 9
-   },
-   "gen": {
-    "K_cache": {
-     "kind": "custom",
-     "name": "paged"
-    },
-    "V_cache": {
-     "kind": "custom",
-     "name": "paged"
-    },
-    "block_table": {
-     "kind": "custom",
-     "name": "paged"
-    },
-    "seq_lens": {
-     "kind": "custom",
-     "name": "paged"
-    }
-   }
-  },
-  {
-   "name": "B = 5, H = 2, d = 64, page_size = 7 (not a power of two), up to 20 pages",
-   "scalars": {
-    "B": 5,
-    "H": 2,
-    "d": 64,
-    "page_size": 7,
-    "max_pages": 20
-   },
-   "gen": {
-    "K_cache": {
-     "kind": "custom",
-     "name": "paged"
-    },
-    "V_cache": {
-     "kind": "custom",
-     "name": "paged"
-    },
-    "block_table": {
-     "kind": "custom",
-     "name": "paged"
-    },
-    "seq_lens": {
-     "kind": "custom",
-     "name": "paged"
-    }
-   }
-  },
-  {
-   "name": "B = 3, H = 2, d = 16, page_size = 1 (every token is its own page)",
-   "scalars": {
-    "B": 3,
-    "H": 2,
-    "d": 16,
-    "page_size": 1,
-    "max_pages": 50
-   },
-   "gen": {
-    "K_cache": {
-     "kind": "custom",
-     "name": "paged"
-    },
-    "V_cache": {
-     "kind": "custom",
-     "name": "paged"
-    },
-    "block_table": {
-     "kind": "custom",
-     "name": "paged"
-    },
-    "seq_lens": {
-     "kind": "custom",
-     "name": "paged"
-    }
-   }
-  },
-  {
-   "name": "B = 2, H = 2, d = 64, page_size = 64, up to 9 pages",
-   "scalars": {
-    "B": 2,
-    "H": 2,
-    "d": 64,
-    "page_size": 64,
-    "max_pages": 9
-   },
-   "gen": {
-    "K_cache": {
-     "kind": "custom",
-     "name": "paged"
-    },
-    "V_cache": {
-     "kind": "custom",
-     "name": "paged"
-    },
-    "block_table": {
-     "kind": "custom",
-     "name": "paged"
-    },
-    "seq_lens": {
-     "kind": "custom",
-     "name": "paged"
-    }
-   }
-  },
-  {
-   "name": "B = 4, H = 4, d = 128, page_size = 16, up to 40 pages",
-   "scalars": {
-    "B": 4,
-    "H": 4,
-    "d": 128,
-    "page_size": 16,
-    "max_pages": 40
-   },
-   "gen": {
-    "K_cache": {
-     "kind": "custom",
-     "name": "paged"
-    },
-    "V_cache": {
-     "kind": "custom",
-     "name": "paged"
-    },
-    "block_table": {
-     "kind": "custom",
-     "name": "paged"
-    },
-    "seq_lens": {
-     "kind": "custom",
-     "name": "paged"
-    }
-   }
-  },
-  {
-   "name": "B = 6, H = 2, d = 24, page_size = 8, pages used in decreasing physical order",
-   "scalars": {
-    "B": 6,
-    "H": 2,
-    "d": 24,
-    "page_size": 8,
-    "max_pages": 12
-   },
-   "gen": {
-    "K_cache": {
-     "kind": "custom",
-     "name": "paged_rev"
-    },
-    "V_cache": {
-     "kind": "custom",
-     "name": "paged_rev"
-    },
-    "block_table": {
-     "kind": "custom",
-     "name": "paged_rev"
-    },
-    "seq_lens": {
-     "kind": "custom",
-     "name": "paged_rev"
-    }
-   }
-  },
-  {
-   "name": "B = 5, H = 2, d = 32, page_size = 8, shared prefix pages and a page mapped twice",
-   "scalars": {
-    "B": 5,
-    "H": 2,
-    "d": 32,
-    "page_size": 8,
-    "max_pages": 10
-   },
-   "gen": {
-    "K_cache": {
-     "kind": "custom",
-     "name": "paged_shared"
-    },
-    "V_cache": {
-     "kind": "custom",
-     "name": "paged_shared"
-    },
-    "block_table": {
-     "kind": "custom",
-     "name": "paged_shared"
-    },
-    "seq_lens": {
-     "kind": "custom",
-     "name": "paged_shared"
-    }
-   }
-  },
-  {
-   "name": "B = 4, H = 2, d = 64, page_size = 16, scores in the hundreds (exp overflows without the max)",
-   "scalars": {
-    "B": 4,
-    "H": 2,
-    "d": 64,
-    "page_size": 16,
-    "max_pages": 12
-   },
-   "gen": {
-    "K_cache": {
-     "kind": "custom",
-     "name": "paged_big"
-    },
-    "V_cache": {
-     "kind": "custom",
-     "name": "paged_big"
-    },
-    "block_table": {
-     "kind": "custom",
-     "name": "paged_big"
-    },
-    "seq_lens": {
-     "kind": "custom",
-     "name": "paged_big"
-    },
-    "Q": {
-     "kind": "normal",
-     "mean": 0,
-     "std": 6
-    }
-   }
-  },
-  {
-   "name": "B = 1, H = 4, d = 64, page_size = 16, one sequence of 1,500 pages (24,000 tokens)",
-   "scalars": {
-    "B": 1,
-    "H": 4,
-    "d": 64,
-    "page_size": 16,
-    "max_pages": 1500
-   },
-   "gen": {
-    "K_cache": {
-     "kind": "custom",
-     "name": "paged"
-    },
-    "V_cache": {
-     "kind": "custom",
-     "name": "paged"
-    },
-    "block_table": {
-     "kind": "custom",
-     "name": "paged"
-    },
-    "seq_lens": {
-     "kind": "custom",
-     "name": "paged"
-    }
-   },
-   "heavy": true
-  },
-  {
-   "name": "B = 16, H = 8, d = 128, page_size = 16, 2,048 tokens per sequence",
-   "scalars": {
-    "B": 16,
-    "H": 8,
-    "d": 128,
-    "page_size": 16,
-    "max_pages": 128
-   },
-   "gen": {
-    "K_cache": {
-     "kind": "custom",
-     "name": "paged_full"
-    },
-    "V_cache": {
-     "kind": "custom",
-     "name": "paged_full"
-    },
-    "block_table": {
-     "kind": "custom",
-     "name": "paged_full"
-    },
-    "seq_lens": {
-     "kind": "custom",
-     "name": "paged_full"
-    }
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "8*B*H*d*max_pages*page_size + 8*B*H*d",
-    "flops": "4*B*H*d*max_pages*page_size"
-   }
-  },
-  {
-   "name": "B = 2, H = 16, d = 128, page_size = 16, 8,192 tokens per sequence (few sequences, long context)",
-   "scalars": {
-    "B": 2,
-    "H": 16,
-    "d": 128,
-    "page_size": 16,
-    "max_pages": 512
-   },
-   "gen": {
-    "K_cache": {
-     "kind": "custom",
-     "name": "paged_full"
-    },
-    "V_cache": {
-     "kind": "custom",
-     "name": "paged_full"
-    },
-    "block_table": {
-     "kind": "custom",
-     "name": "paged_full"
-    },
-    "seq_lens": {
-     "kind": "custom",
-     "name": "paged_full"
-    }
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "8*B*H*d*max_pages*page_size + 8*B*H*d",
-    "flops": "4*B*H*d*max_pages*page_size"
-   }
-  }
- ],
- "sanitizers": [
-  "memcheck",
-  "racecheck"
- ],
- "timeout_s": 90,
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "full", "reason": "Decode attention over a paged KV cache: gather pages per block table, online softmax, split-K merge.", "note": "Triton pointer arithmetic can follow block_table; map (b,h,split) to the grid and merge partial (m,l,acc) in a second kernel."}
- }
 }

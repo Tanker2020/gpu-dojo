@@ -1,0 +1,5 @@
+- `logits` is `(T, E)` float32 and must not be modified; `indices` `(T, k)` int32 and `weights` `(T, k)` float32 start uninitialized and every element must be written.
+- `1 <= k <= min(E, 8)` and `E <= 512`, so `k` is not always a power of two; pad the top-k width to 8 and mask the extra lanes.
+- Order is descending by logit; exact ties are broken toward the **smaller expert index**, including at the k-th place.
+- `indices` is compared exactly, `weights` with atol 1e-6 / rtol 1e-5; the softmax denominator over all experts cancels, so normalize `exp(logit - max)` over only the k selected logits.
+- Logits reach ±1000: always subtract the selected maximum before `exp`; `T*E <= 100,000,000`.

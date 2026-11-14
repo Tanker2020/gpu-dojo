@@ -3,9 +3,22 @@
   "slug": "prime-sieve",
   "title": "Prime Sieve",
   "difficulty": "Medium",
-  "tags": ["atomics", "shared-memory", "reduction", "memory-bound", "multi-kernel", "search"],
-  "learn": ["p18_reduce_sum"],
-  "similar": ["histogram", "reduction-sum", "stream-compaction"],
+  "tags": [
+    "atomics",
+    "shared-memory",
+    "reduction",
+    "memory-bound",
+    "multi-kernel",
+    "search"
+  ],
+  "learn": [
+    "p18_reduce_sum"
+  ],
+  "similar": [
+    "histogram",
+    "reduction-sum",
+    "stream-compaction"
+  ],
   "perf": true,
   "hints": [
     "The cheap idea per number is trial division by every d <= sqrt(n); it is correct, but needs thousands of divisions per prime and a warp waits for its slowest lane. The sieve of Eratosthenes crosses off the multiples of each prime instead: total work about N log log N, no division at all.",
@@ -14,42 +27,210 @@
     "The multiples of 2 are half of all the work: sieve odd numbers only (one bit per odd number). Small primes have thousands of multiples per segment and large ones almost none, so let the whole block cooperate on a small prime and give each large prime to a single thread. Count the primes with a block reduction and one atomicAdd per block into `count`, which you must zero yourself first."
   ],
   "params": [
-    {"name": "is_prime", "type": "uint8_t", "role": "out", "size": "N+1"},
-    {"name": "count", "type": "int", "role": "out", "size": "1"},
-    {"name": "N", "type": "int", "role": "scalar"}
+    {
+      "name": "is_prime",
+      "type": "uint8_t",
+      "role": "out",
+      "size": "N+1"
+    },
+    {
+      "name": "count",
+      "type": "int",
+      "role": "out",
+      "size": "1"
+    },
+    {
+      "name": "N",
+      "type": "int",
+      "role": "scalar"
+    }
   ],
-  "check": {"mode": "exact"},
+  "check": {
+    "mode": "exact"
+  },
   "tests": [
-    {"name": "Example 1 (N = 10)", "example": true, "scalars": {"N": 10},
-     "expect": {"is_prime": [0, 0, 1, 1, 0, 1, 0, 1, 0, 0, 0], "count": [4]}},
-    {"name": "Example 2 (N = 2: the only even prime)", "example": true, "scalars": {"N": 2},
-     "expect": {"is_prime": [0, 0, 1], "count": [1]}},
-    {"name": "N = 1 (no primes)", "scalars": {"N": 1}},
-    {"name": "N = 3", "scalars": {"N": 3}},
-    {"name": "N = 4 (4 = 2 * 2)", "scalars": {"N": 4}},
-    {"name": "N = 25 (a prime square: 25 must be crossed off)", "scalars": {"N": 25}},
-    {"name": "N = 49", "scalars": {"N": 49}},
-    {"name": "N = 100 (25 primes)", "scalars": {"N": 100}},
-    {"name": "N = 120", "scalars": {"N": 120}},
-    {"name": "N = 121 (11 * 11 = N exactly)", "scalars": {"N": 121}},
-    {"name": "N = 127 (N is prime, not a multiple of 8)", "scalars": {"N": 127}},
-    {"name": "N = 100,000 (9592 primes)", "scalars": {"N": 100000}},
-    {"name": "N = 524,287 (just below a 2^19 segment boundary)", "scalars": {"N": 524287}},
-    {"name": "N = 524,288", "scalars": {"N": 524288}},
-    {"name": "N = 524,289", "scalars": {"N": 524289}},
-    {"name": "N = 1,018,080 (= 1009^2 - 1)", "scalars": {"N": 1018080}},
-    {"name": "N = 1,018,081 (= 1009^2)", "scalars": {"N": 1018081}},
-    {"name": "N = 1,300,001", "scalars": {"N": 1300001}},
-    {"name": "N = 99,460,729 (= 9973^2, the largest prime square under 10^8)", "scalars": {"N": 99460729}, "heavy": true},
-    {"name": "N = 100,000,000", "scalars": {"N": 100000000}, "heavy": true,
-     "bench": {"bytes": "N", "flops": "3*N"}},
-    {"name": "N = 30,000,000", "scalars": {"N": 30000000}, "heavy": true,
-     "bench": {"bytes": "N", "flops": "3*N"}}
+    {
+      "name": "Example 1 (N = 10)",
+      "example": true,
+      "scalars": {
+        "N": 10
+      },
+      "expect": {
+        "is_prime": [
+          0,
+          0,
+          1,
+          1,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0
+        ],
+        "count": [
+          4
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (N = 2: the only even prime)",
+      "example": true,
+      "scalars": {
+        "N": 2
+      },
+      "expect": {
+        "is_prime": [
+          0,
+          0,
+          1
+        ],
+        "count": [
+          1
+        ]
+      }
+    },
+    {
+      "name": "N = 1 (no primes)",
+      "scalars": {
+        "N": 1
+      }
+    },
+    {
+      "name": "N = 3",
+      "scalars": {
+        "N": 3
+      }
+    },
+    {
+      "name": "N = 4 (4 = 2 * 2)",
+      "scalars": {
+        "N": 4
+      }
+    },
+    {
+      "name": "N = 25 (a prime square: 25 must be crossed off)",
+      "scalars": {
+        "N": 25
+      }
+    },
+    {
+      "name": "N = 49",
+      "scalars": {
+        "N": 49
+      }
+    },
+    {
+      "name": "N = 100 (25 primes)",
+      "scalars": {
+        "N": 100
+      }
+    },
+    {
+      "name": "N = 120",
+      "scalars": {
+        "N": 120
+      }
+    },
+    {
+      "name": "N = 121 (11 * 11 = N exactly)",
+      "scalars": {
+        "N": 121
+      }
+    },
+    {
+      "name": "N = 127 (N is prime, not a multiple of 8)",
+      "scalars": {
+        "N": 127
+      }
+    },
+    {
+      "name": "N = 100,000 (9592 primes)",
+      "scalars": {
+        "N": 100000
+      }
+    },
+    {
+      "name": "N = 524,287 (just below a 2^19 segment boundary)",
+      "scalars": {
+        "N": 524287
+      }
+    },
+    {
+      "name": "N = 524,288",
+      "scalars": {
+        "N": 524288
+      }
+    },
+    {
+      "name": "N = 524,289",
+      "scalars": {
+        "N": 524289
+      }
+    },
+    {
+      "name": "N = 1,018,080 (= 1009^2 - 1)",
+      "scalars": {
+        "N": 1018080
+      }
+    },
+    {
+      "name": "N = 1,018,081 (= 1009^2)",
+      "scalars": {
+        "N": 1018081
+      }
+    },
+    {
+      "name": "N = 1,300,001",
+      "scalars": {
+        "N": 1300001
+      }
+    },
+    {
+      "name": "N = 99,460,729 (= 9973^2, the largest prime square under 10^8)",
+      "scalars": {
+        "N": 99460729
+      },
+      "heavy": true
+    },
+    {
+      "name": "N = 100,000,000",
+      "scalars": {
+        "N": 100000000
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "N",
+        "flops": "3*N"
+      }
+    },
+    {
+      "name": "N = 30,000,000",
+      "scalars": {
+        "N": 30000000
+      },
+      "heavy": true,
+      "bench": {
+        "bytes": "N",
+        "flops": "3*N"
+      }
+    }
   ],
-  "sanitizers": ["memcheck", "racecheck"],
+  "sanitizers": [
+    "memcheck",
+    "racecheck"
+  ],
   "timeout_s": 90,
   "languages": {
-    "cuda": {"status": "full"},
-    "triton": {"status": "full", "reason": "Segmented Eratosthenes: find base primes, mark multiples, expand bits to bytes and count.", "note": "Triton can mark multiples with masked stores/atomics; a global byte array works, or per-segment bit tricks with tl.histogram/tl.sum."}
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "full",
+      "reason": "Segmented Eratosthenes: find base primes, mark multiples, expand bits to bytes and count.",
+      "note": "Triton can mark multiples with masked stores/atomics; a global byte array works, or per-segment bit tricks with tl.histogram/tl.sum.",
+      "perf": true
+    }
   }
 }

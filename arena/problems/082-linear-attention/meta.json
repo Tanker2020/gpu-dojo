@@ -1,336 +1,343 @@
 {
- "id": 82,
- "slug": "linear-attention",
- "title": "Linear Attention",
- "difficulty": "Hard",
- "tags": [
-  "attention",
-  "scan",
-  "matmul",
-  "shared-memory",
-  "tiling",
-  "online-algorithm",
-  "llm"
- ],
- "learn": [
-  "p16_matmul_tiled",
-  "p13_prefix_sum_blocks"
- ],
- "similar": [
-  "softmax-attention",
-  "linear-recurrence",
-  "causal-attention"
- ],
- "inspired_by": "LeetGPU",
- "perf": true,
- "hints": [
-  "Without the softmax, attention can be re-associated: sum_j (phi(q) . phi(k_j)) v_j = phi(q)^T (sum_j phi(k_j) v_j^T). The inner sum is a d x d matrix (plus a d-vector z = sum_j phi(k_j) for the denominator), so the cost can drop from O(S^2 d) to O(S d^2). For the causal version the sum runs over j <= i, which makes it a running state.",
-  "Careful with the feature map: phi(x) = elu(x) + 1 is x + 1 for x > 0 and exp(x) for x <= 0, applied to Q and K but NOT to V. It is strictly positive, so the denominator is positive (the tests include inputs that are mostly negative, and mostly positive). The denominator is phi(q_i) . z_i + 1e-6, with the current token included in z_i.",
-  "The recurrence S_i = S_{i-1} + phi(k_i) v_i^T is sequential over tokens, which leaves most of the GPU idle when there are few heads. Make it parallel like a scan: split the sequence into chunks of C tokens, compute every chunk's own d x d contribution independently, scan those few contributions in order, then finish every chunk in parallel.",
-  "Finishing a chunk needs two pieces: the contribution of everything BEFORE the chunk (phi(Q_chunk) times the scanned state, a small matrix product) and the causal interaction INSIDE the chunk (a C x C lower-triangular matrix phi(Q) phi(K)^T times V). Don't forget the same two pieces in the denominator, and the epsilon."
- ],
- "params": [
-  {
-   "name": "Q",
-   "type": "float",
-   "role": "in",
-   "size": "H*S*d",
-   "shape": [
-    "H*S",
-    "d"
-   ],
-   "gen": {
-    "kind": "normal",
-    "mean": 0,
-    "std": 1
-   }
+  "id": 82,
+  "slug": "linear-attention",
+  "title": "Linear Attention",
+  "difficulty": "Hard",
+  "tags": [
+    "attention",
+    "scan",
+    "matmul",
+    "shared-memory",
+    "tiling",
+    "online-algorithm",
+    "llm"
+  ],
+  "learn": [
+    "p16_matmul_tiled",
+    "p13_prefix_sum_blocks"
+  ],
+  "similar": [
+    "softmax-attention",
+    "linear-recurrence",
+    "causal-attention"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "Without the softmax, attention can be re-associated: sum_j (phi(q) . phi(k_j)) v_j = phi(q)^T (sum_j phi(k_j) v_j^T). The inner sum is a d x d matrix (plus a d-vector z = sum_j phi(k_j) for the denominator), so the cost can drop from O(S^2 d) to O(S d^2). For the causal version the sum runs over j <= i, which makes it a running state.",
+    "Careful with the feature map: phi(x) = elu(x) + 1 is x + 1 for x > 0 and exp(x) for x <= 0, applied to Q and K but NOT to V. It is strictly positive, so the denominator is positive (the tests include inputs that are mostly negative, and mostly positive). The denominator is phi(q_i) . z_i + 1e-6, with the current token included in z_i.",
+    "The recurrence S_i = S_{i-1} + phi(k_i) v_i^T is sequential over tokens, which leaves most of the GPU idle when there are few heads. Make it parallel like a scan: split the sequence into chunks of C tokens, compute every chunk's own d x d contribution independently, scan those few contributions in order, then finish every chunk in parallel.",
+    "Finishing a chunk needs two pieces: the contribution of everything BEFORE the chunk (phi(Q_chunk) times the scanned state, a small matrix product) and the causal interaction INSIDE the chunk (a C x C lower-triangular matrix phi(Q) phi(K)^T times V). Don't forget the same two pieces in the denominator, and the epsilon."
+  ],
+  "params": [
+    {
+      "name": "Q",
+      "type": "float",
+      "role": "in",
+      "size": "H*S*d",
+      "shape": [
+        "H*S",
+        "d"
+      ],
+      "gen": {
+        "kind": "normal",
+        "mean": 0,
+        "std": 1
+      }
+    },
+    {
+      "name": "K",
+      "type": "float",
+      "role": "in",
+      "size": "H*S*d",
+      "shape": [
+        "H*S",
+        "d"
+      ],
+      "gen": {
+        "kind": "normal",
+        "mean": 0,
+        "std": 1
+      }
+    },
+    {
+      "name": "V",
+      "type": "float",
+      "role": "in",
+      "size": "H*S*d",
+      "shape": [
+        "H*S",
+        "d"
+      ],
+      "gen": {
+        "kind": "normal",
+        "mean": 1,
+        "std": 1
+      }
+    },
+    {
+      "name": "output",
+      "type": "float",
+      "role": "out",
+      "size": "H*S*d",
+      "shape": [
+        "H*S",
+        "d"
+      ]
+    },
+    {
+      "name": "H",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "S",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "d",
+      "type": "int",
+      "role": "scalar"
+    }
+  ],
+  "check": {
+    "mode": "close",
+    "atol": 0.0001,
+    "rtol": 0.001
   },
-  {
-   "name": "K",
-   "type": "float",
-   "role": "in",
-   "size": "H*S*d",
-   "shape": [
-    "H*S",
-    "d"
-   ],
-   "gen": {
-    "kind": "normal",
-    "mean": 0,
-    "std": 1
-   }
-  },
-  {
-   "name": "V",
-   "type": "float",
-   "role": "in",
-   "size": "H*S*d",
-   "shape": [
-    "H*S",
-    "d"
-   ],
-   "gen": {
-    "kind": "normal",
-    "mean": 1,
-    "std": 1
-   }
-  },
-  {
-   "name": "output",
-   "type": "float",
-   "role": "out",
-   "size": "H*S*d",
-   "shape": [
-    "H*S",
-    "d"
-   ]
-  },
-  {
-   "name": "H",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "S",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "d",
-   "type": "int",
-   "role": "scalar"
+  "tests": [
+    {
+      "name": "Example 1",
+      "example": true,
+      "scalars": {
+        "H": 1,
+        "S": 2,
+        "d": 1
+      },
+      "data": {
+        "Q": [
+          0,
+          1
+        ],
+        "K": [
+          0,
+          2
+        ],
+        "V": [
+          3,
+          5
+        ]
+      },
+      "expect": {
+        "output": [
+          2.999997,
+          4.499999
+        ]
+      }
+    },
+    {
+      "name": "Example 2",
+      "example": true,
+      "scalars": {
+        "H": 1,
+        "S": 3,
+        "d": 2
+      },
+      "data": {
+        "Q": [
+          1,
+          -1,
+          0,
+          2,
+          -2,
+          0.5
+        ],
+        "K": [
+          0.5,
+          0,
+          1,
+          -1,
+          2,
+          1
+        ],
+        "V": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      },
+      "expect": {
+        "output": [
+          1.0,
+          1.999999,
+          1.816356,
+          2.816356,
+          3.574223,
+          4.574223
+        ]
+      }
+    },
+    {
+      "name": "H = S = d = 1",
+      "scalars": {
+        "H": 1,
+        "S": 1,
+        "d": 1
+      }
+    },
+    {
+      "name": "H = 2, S = 5, d = 3",
+      "scalars": {
+        "H": 2,
+        "S": 5,
+        "d": 3
+      }
+    },
+    {
+      "name": "H = 3, S = 64, d = 8 (exactly one chunk)",
+      "scalars": {
+        "H": 3,
+        "S": 64,
+        "d": 8
+      }
+    },
+    {
+      "name": "H = 2, S = 65, d = 17 (one token in the second chunk)",
+      "scalars": {
+        "H": 2,
+        "S": 65,
+        "d": 17
+      }
+    },
+    {
+      "name": "H = 2, S = 200, d = 64",
+      "scalars": {
+        "H": 2,
+        "S": 200,
+        "d": 64
+      }
+    },
+    {
+      "name": "H = 1, S = 129, d = 63 (d not a multiple of 4)",
+      "scalars": {
+        "H": 1,
+        "S": 129,
+        "d": 63
+      }
+    },
+    {
+      "name": "H = 2, S = 300, d = 30, inputs mostly negative (phi = exp branch)",
+      "scalars": {
+        "H": 2,
+        "S": 300,
+        "d": 30
+      },
+      "gen": {
+        "Q": {
+          "kind": "normal",
+          "mean": -2,
+          "std": 1
+        },
+        "K": {
+          "kind": "normal",
+          "mean": -2,
+          "std": 1
+        }
+      }
+    },
+    {
+      "name": "H = 2, S = 300, d = 30, inputs mostly positive (phi = x + 1 branch), values far from zero",
+      "scalars": {
+        "H": 2,
+        "S": 300,
+        "d": 30
+      },
+      "gen": {
+        "Q": {
+          "kind": "normal",
+          "mean": 2,
+          "std": 1.5
+        },
+        "K": {
+          "kind": "normal",
+          "mean": 2,
+          "std": 1.5
+        }
+      }
+    },
+    {
+      "name": "H = 1, S = 70, d = 4, every input is -30 (phi ~ 1e-13: the epsilon dominates the denominator)",
+      "scalars": {
+        "H": 1,
+        "S": 70,
+        "d": 4
+      },
+      "gen": {
+        "Q": {
+          "kind": "const",
+          "value": -30
+        },
+        "K": {
+          "kind": "const",
+          "value": -30
+        }
+      }
+    },
+    {
+      "name": "H = 3, S = 1000, d = 33 (many chunks)",
+      "scalars": {
+        "H": 3,
+        "S": 1000,
+        "d": 33
+      }
+    },
+    {
+      "name": "H = 8, S = 32768, d = 64",
+      "scalars": {
+        "H": 8,
+        "S": 32768,
+        "d": 64
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "16*H*S*d",
+        "flops": "4*H*S*d*d+4*H*S*64*d"
+      }
+    },
+    {
+      "name": "H = 64, S = 2048, d = 32 (many short heads)",
+      "scalars": {
+        "H": 64,
+        "S": 2048,
+        "d": 32
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "16*H*S*d",
+        "flops": "4*H*S*d*d+4*H*S*64*d"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck",
+    "racecheck"
+  ],
+  "timeout_s": 60,
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "full",
+      "reason": "Chunked linear attention: phi(k)v^T state per chunk, prefix scan of chunk states, then intra-chunk causal dot.",
+      "note": "Use tl.dot for the chunk state and output; tl.cumsum/associative_scan for the chunk prefix; phi=elu+1.",
+      "perf": true
+    }
   }
- ],
- "check": {
-  "mode": "close",
-  "atol": 0.0001,
-  "rtol": 0.001
- },
- "tests": [
-  {
-   "name": "Example 1",
-   "example": true,
-   "scalars": {
-    "H": 1,
-    "S": 2,
-    "d": 1
-   },
-   "data": {
-    "Q": [
-     0,
-     1
-    ],
-    "K": [
-     0,
-     2
-    ],
-    "V": [
-     3,
-     5
-    ]
-   },
-   "expect": {
-    "output": [
-     2.999997,
-     4.499999
-    ]
-   }
-  },
-  {
-   "name": "Example 2",
-   "example": true,
-   "scalars": {
-    "H": 1,
-    "S": 3,
-    "d": 2
-   },
-   "data": {
-    "Q": [
-     1,
-     -1,
-     0,
-     2,
-     -2,
-     0.5
-    ],
-    "K": [
-     0.5,
-     0,
-     1,
-     -1,
-     2,
-     1
-    ],
-    "V": [
-     1,
-     2,
-     3,
-     4,
-     5,
-     6
-    ]
-   },
-   "expect": {
-    "output": [
-     1.0,
-     1.999999,
-     1.816356,
-     2.816356,
-     3.574223,
-     4.574223
-    ]
-   }
-  },
-  {
-   "name": "H = S = d = 1",
-   "scalars": {
-    "H": 1,
-    "S": 1,
-    "d": 1
-   }
-  },
-  {
-   "name": "H = 2, S = 5, d = 3",
-   "scalars": {
-    "H": 2,
-    "S": 5,
-    "d": 3
-   }
-  },
-  {
-   "name": "H = 3, S = 64, d = 8 (exactly one chunk)",
-   "scalars": {
-    "H": 3,
-    "S": 64,
-    "d": 8
-   }
-  },
-  {
-   "name": "H = 2, S = 65, d = 17 (one token in the second chunk)",
-   "scalars": {
-    "H": 2,
-    "S": 65,
-    "d": 17
-   }
-  },
-  {
-   "name": "H = 2, S = 200, d = 64",
-   "scalars": {
-    "H": 2,
-    "S": 200,
-    "d": 64
-   }
-  },
-  {
-   "name": "H = 1, S = 129, d = 63 (d not a multiple of 4)",
-   "scalars": {
-    "H": 1,
-    "S": 129,
-    "d": 63
-   }
-  },
-  {
-   "name": "H = 2, S = 300, d = 30, inputs mostly negative (phi = exp branch)",
-   "scalars": {
-    "H": 2,
-    "S": 300,
-    "d": 30
-   },
-   "gen": {
-    "Q": {
-     "kind": "normal",
-     "mean": -2,
-     "std": 1
-    },
-    "K": {
-     "kind": "normal",
-     "mean": -2,
-     "std": 1
-    }
-   }
-  },
-  {
-   "name": "H = 2, S = 300, d = 30, inputs mostly positive (phi = x + 1 branch), values far from zero",
-   "scalars": {
-    "H": 2,
-    "S": 300,
-    "d": 30
-   },
-   "gen": {
-    "Q": {
-     "kind": "normal",
-     "mean": 2,
-     "std": 1.5
-    },
-    "K": {
-     "kind": "normal",
-     "mean": 2,
-     "std": 1.5
-    }
-   }
-  },
-  {
-   "name": "H = 1, S = 70, d = 4, every input is -30 (phi ~ 1e-13: the epsilon dominates the denominator)",
-   "scalars": {
-    "H": 1,
-    "S": 70,
-    "d": 4
-   },
-   "gen": {
-    "Q": {
-     "kind": "const",
-     "value": -30
-    },
-    "K": {
-     "kind": "const",
-     "value": -30
-    }
-   }
-  },
-  {
-   "name": "H = 3, S = 1000, d = 33 (many chunks)",
-   "scalars": {
-    "H": 3,
-    "S": 1000,
-    "d": 33
-   }
-  },
-  {
-   "name": "H = 8, S = 32768, d = 64",
-   "scalars": {
-    "H": 8,
-    "S": 32768,
-    "d": 64
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "16*H*S*d",
-    "flops": "4*H*S*d*d+4*H*S*64*d"
-   }
-  },
-  {
-   "name": "H = 64, S = 2048, d = 32 (many short heads)",
-   "scalars": {
-    "H": 64,
-    "S": 2048,
-    "d": 32
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "16*H*S*d",
-    "flops": "4*H*S*d*d+4*H*S*64*d"
-   }
-  }
- ],
- "sanitizers": [
-  "memcheck",
-  "racecheck"
- ],
- "timeout_s": 60,
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "full", "reason": "Chunked linear attention: phi(k)v^T state per chunk, prefix scan of chunk states, then intra-chunk causal dot.", "note": "Use tl.dot for the chunk state and output; tl.cumsum/associative_scan for the chunk prefix; phi=elu+1."}
- }
 }

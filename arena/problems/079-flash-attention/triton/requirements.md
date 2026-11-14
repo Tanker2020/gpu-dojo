@@ -1,0 +1,5 @@
+- `Q`, `K` and `V` (`S x 64`, row-major) must not be modified. `output` (`S x 64`) and `lse` (`S`) are uninitialized; every element of both must be written.
+- Head dimension is fixed at 64 and the scale is `1/8`. `lse[i]` must be the natural logarithm of the row's exp-sum of visible scores: `lse = m + ln(sum(exp(s - m)))`.
+- With `causal = 1` query `i` sees only keys `j <= i` (itself included); with `causal = 0` it sees all `S` keys. Visible-key maximum only.
+- The `S x S` score matrix must never be stored: `S <= 65,536`; stream key tiles with an online max/sum and rescale. The last key tile is partial.
+- Scores reach magnitude ~100. Output uses atol 1e-4 and rtol 1e-3; `lse` uses atol 1e-3 and rtol 1e-4.

@@ -1,0 +1,5 @@
+- `input` is uint32 `(N,)`; `output` is uint32 `(N,)` and uninitialized. `input` must not be modified.
+- `1 <= N <= 50,000,000`; the keys cover the full range `0 .. 4294967295`. Comparison is exact, so the sorted array is unique.
+- The tests include sorted, reverse-sorted, all-equal, five-distinct, only-top-byte, only-low-byte and 90%-one-value keys. Every pass must be a stable counting sort; fixed-capacity buckets overflow or lose keys.
+- Sort with a @triton.jit kernel you launch; no torch.sort/argsort (or any library sort) on the host.
+- Performance is measured at `N = 50,000,000` with uniform keys and with 90% equal keys.

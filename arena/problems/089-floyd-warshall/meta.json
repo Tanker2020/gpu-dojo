@@ -1,413 +1,421 @@
 {
- "id": 89,
- "slug": "floyd-warshall",
- "title": "Floyd-Warshall All-Pairs Shortest Paths",
- "difficulty": "Hard",
- "tags": [
-  "graph",
-  "dynamic-programming",
-  "tiling",
-  "shared-memory",
-  "compute-bound",
-  "multi-kernel"
- ],
- "learn": [
-  "p16_matmul_tiled",
-  "p15_matmul_naive"
- ],
- "similar": [
-  "matrix-chain",
-  "bfs",
-  "gemm",
-  "connected-components"
- ],
- "inspired_by": "LeetGPU",
- "perf": true,
- "hints": [
-  "Floyd-Warshall is a triple loop `for k: for i: for j: D[i][j] = min(D[i][j], D[i][k] + D[k][j])` and the loop over `k` must be the OUTERMOST one: after step `k`, D holds the shortest paths that use only vertices 0..k as intermediate stops. For a fixed `k` all `V * V` updates are independent, so the obvious GPU version is one kernel per `k`. It is correct, but it streams the whole matrix through the memory system `V` times.",
-  "`INF` is 1,000,000,000, and negative weights exist. `INF + w` with `w < 0` is smaller than INF, so an unguarded `min(D[i][j], D[i][k] + D[k][j])` invents a path from `i` to `j` whenever `i` cannot reach `k` but `k` has a negative edge. Either skip the update when either operand is INF, or let false values accumulate (they stay above INF/2) and reset everything above INF/2 to INF at the end. Two INFs add up to 2e9, which still fits in an int; with INT_MAX as INF it would not.",
-  "Make the algorithm look like a matrix multiplication in the (min, +) semiring and tile it. Split D into T x T tiles. In round `r` first close the diagonal tile (r, r) on its own (all T pivots of the tile), then update the tiles in tile-row r and tile-column r using the finished diagonal tile, and only then update every other tile (i, j) from the finished tiles (i, r) and (r, j). The three phases must run in this order, as three kernels.",
-  "Phase 3 is the bulk of the work (all tiles but 2 * nb - 1) and is exactly a tiled matmul: stage the tile of column panel (i, r) and of row panel (r, j) in shared memory and keep a small patch of the output tile in registers (for example 4 x 4 per thread), so each shared-memory read feeds several add+min pairs. Pad edge tiles with INF when V is not a multiple of the tile size."
- ],
- "params": [
-  {
-   "name": "W",
-   "type": "int",
-   "role": "in",
-   "size": "V*V",
-   "shape": [
-    "V",
-    "V"
-   ],
-   "gen": {
-    "kind": "custom",
-    "name": "fw_sparse"
-   }
+  "id": 89,
+  "slug": "floyd-warshall",
+  "title": "Floyd-Warshall All-Pairs Shortest Paths",
+  "difficulty": "Hard",
+  "tags": [
+    "graph",
+    "dynamic-programming",
+    "tiling",
+    "shared-memory",
+    "compute-bound",
+    "multi-kernel"
+  ],
+  "learn": [
+    "p16_matmul_tiled",
+    "p15_matmul_naive"
+  ],
+  "similar": [
+    "matrix-chain",
+    "bfs",
+    "gemm",
+    "connected-components"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "Floyd-Warshall is a triple loop `for k: for i: for j: D[i][j] = min(D[i][j], D[i][k] + D[k][j])` and the loop over `k` must be the OUTERMOST one: after step `k`, D holds the shortest paths that use only vertices 0..k as intermediate stops. For a fixed `k` all `V * V` updates are independent, so the obvious GPU version is one kernel per `k`. It is correct, but it streams the whole matrix through the memory system `V` times.",
+    "`INF` is 1,000,000,000, and negative weights exist. `INF + w` with `w < 0` is smaller than INF, so an unguarded `min(D[i][j], D[i][k] + D[k][j])` invents a path from `i` to `j` whenever `i` cannot reach `k` but `k` has a negative edge. Either skip the update when either operand is INF, or let false values accumulate (they stay above INF/2) and reset everything above INF/2 to INF at the end. Two INFs add up to 2e9, which still fits in an int; with INT_MAX as INF it would not.",
+    "Make the algorithm look like a matrix multiplication in the (min, +) semiring and tile it. Split D into T x T tiles. In round `r` first close the diagonal tile (r, r) on its own (all T pivots of the tile), then update the tiles in tile-row r and tile-column r using the finished diagonal tile, and only then update every other tile (i, j) from the finished tiles (i, r) and (r, j). The three phases must run in this order, as three kernels.",
+    "Phase 3 is the bulk of the work (all tiles but 2 * nb - 1) and is exactly a tiled matmul: stage the tile of column panel (i, r) and of row panel (r, j) in shared memory and keep a small patch of the output tile in registers (for example 4 x 4 per thread), so each shared-memory read feeds several add+min pairs. Pad edge tiles with INF when V is not a multiple of the tile size."
+  ],
+  "params": [
+    {
+      "name": "W",
+      "type": "int",
+      "role": "in",
+      "size": "V*V",
+      "shape": [
+        "V",
+        "V"
+      ],
+      "gen": {
+        "kind": "custom",
+        "name": "fw_sparse"
+      }
+    },
+    {
+      "name": "D",
+      "type": "int",
+      "role": "out",
+      "size": "V*V",
+      "shape": [
+        "V",
+        "V"
+      ]
+    },
+    {
+      "name": "V",
+      "type": "int",
+      "role": "scalar"
+    }
+  ],
+  "check": {
+    "mode": "exact"
   },
-  {
-   "name": "D",
-   "type": "int",
-   "role": "out",
-   "size": "V*V",
-   "shape": [
-    "V",
-    "V"
-   ]
-  },
-  {
-   "name": "V",
-   "type": "int",
-   "role": "scalar"
+  "tests": [
+    {
+      "name": "Example 1 (a negative edge, a path of three edges)",
+      "example": true,
+      "scalars": {
+        "V": 3
+      },
+      "data": {
+        "W": [
+          0,
+          4,
+          1000000000,
+          1000000000,
+          0,
+          -2,
+          3,
+          1000000000,
+          0
+        ]
+      },
+      "expect": {
+        "D": [
+          0,
+          4,
+          2,
+          1,
+          0,
+          -2,
+          3,
+          7,
+          0
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (unreachable pairs: INF + (-1) must not become a path)",
+      "example": true,
+      "scalars": {
+        "V": 4
+      },
+      "data": {
+        "W": [
+          0,
+          5,
+          1000000000,
+          1000000000,
+          1000000000,
+          0,
+          1000000000,
+          1000000000,
+          1000000000,
+          1000000000,
+          0,
+          -1,
+          1000000000,
+          1000000000,
+          1000000000,
+          0
+        ]
+      },
+      "expect": {
+        "D": [
+          0,
+          5,
+          1000000000,
+          1000000000,
+          1000000000,
+          0,
+          1000000000,
+          1000000000,
+          1000000000,
+          1000000000,
+          0,
+          -1,
+          1000000000,
+          1000000000,
+          1000000000,
+          0
+        ]
+      }
+    },
+    {
+      "name": "V = 1",
+      "scalars": {
+        "V": 1
+      },
+      "gen": {
+        "W": {
+          "kind": "custom",
+          "name": "fw_none"
+        }
+      }
+    },
+    {
+      "name": "V = 2, no edges",
+      "scalars": {
+        "V": 2
+      },
+      "gen": {
+        "W": {
+          "kind": "custom",
+          "name": "fw_none"
+        }
+      }
+    },
+    {
+      "name": "V = 2, a few edges",
+      "scalars": {
+        "V": 2
+      },
+      "gen": {
+        "W": {
+          "kind": "custom",
+          "name": "fw_dense_neg"
+        }
+      }
+    },
+    {
+      "name": "V = 3, no edges at all",
+      "scalars": {
+        "V": 3
+      },
+      "gen": {
+        "W": {
+          "kind": "custom",
+          "name": "fw_none"
+        }
+      }
+    },
+    {
+      "name": "V = 33, sparse directed graph (asymmetric, many unreachable pairs)",
+      "scalars": {
+        "V": 33
+      },
+      "gen": {
+        "W": {
+          "kind": "custom",
+          "name": "fw_sparse"
+        }
+      }
+    },
+    {
+      "name": "V = 64, dense with negative edges (exactly one 64 x 64 tile)",
+      "scalars": {
+        "V": 64
+      },
+      "gen": {
+        "W": {
+          "kind": "custom",
+          "name": "fw_dense_neg"
+        }
+      }
+    },
+    {
+      "name": "V = 65, negative edges, no negative cycle",
+      "scalars": {
+        "V": 65
+      },
+      "gen": {
+        "W": {
+          "kind": "custom",
+          "name": "fw_neg"
+        }
+      }
+    },
+    {
+      "name": "V = 100, DAG with weights in [-1000, 1000] (half of the matrix stays INF)",
+      "scalars": {
+        "V": 100
+      },
+      "gen": {
+        "W": {
+          "kind": "custom",
+          "name": "fw_dag"
+        }
+      }
+    },
+    {
+      "name": "V = 129, every edge has weight 0",
+      "scalars": {
+        "V": 129
+      },
+      "gen": {
+        "W": {
+          "kind": "custom",
+          "name": "fw_zero"
+        }
+      }
+    },
+    {
+      "name": "V = 127, complete graph with all weights 0",
+      "scalars": {
+        "V": 127
+      },
+      "gen": {
+        "W": {
+          "kind": "custom",
+          "name": "fw_zero_full"
+        }
+      }
+    },
+    {
+      "name": "V = 170, one path along a random permutation of the vertices",
+      "scalars": {
+        "V": 170
+      },
+      "gen": {
+        "W": {
+          "kind": "custom",
+          "name": "fw_path_perm"
+        }
+      }
+    },
+    {
+      "name": "V = 200, the path V-1 -> V-2 -> ... -> 0",
+      "scalars": {
+        "V": 200
+      },
+      "gen": {
+        "W": {
+          "kind": "custom",
+          "name": "fw_path_rev"
+        }
+      }
+    },
+    {
+      "name": "V = 193, path with a stride of 97 (consecutive path vertices lie in different tiles)",
+      "scalars": {
+        "V": 193
+      },
+      "gen": {
+        "W": {
+          "kind": "custom",
+          "name": "fw_path_stride"
+        }
+      }
+    },
+    {
+      "name": "V = 131, directed cycle forward 1, backward 7 (asymmetric)",
+      "scalars": {
+        "V": 131
+      },
+      "gen": {
+        "W": {
+          "kind": "custom",
+          "name": "fw_cycle"
+        }
+      }
+    },
+    {
+      "name": "V = 140, three groups that cannot reach each other, isolated vertices",
+      "scalars": {
+        "V": 140
+      },
+      "gen": {
+        "W": {
+          "kind": "custom",
+          "name": "fw_comps"
+        }
+      }
+    },
+    {
+      "name": "V = 512, negative edges (8 tiles of 64)",
+      "scalars": {
+        "V": 512
+      },
+      "gen": {
+        "W": {
+          "kind": "custom",
+          "name": "fw_neg"
+        }
+      },
+      "heavy": true
+    },
+    {
+      "name": "V = 600, DAG with negative edges",
+      "scalars": {
+        "V": 600
+      },
+      "gen": {
+        "W": {
+          "kind": "custom",
+          "name": "fw_dag"
+        }
+      },
+      "heavy": true
+    },
+    {
+      "name": "V = 1,500, negative edges",
+      "scalars": {
+        "V": 1500
+      },
+      "gen": {
+        "W": {
+          "kind": "custom",
+          "name": "fw_neg"
+        }
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "8*V*V",
+        "flops": "V*V*V"
+      }
+    },
+    {
+      "name": "V = 2,048, sparse directed graph",
+      "scalars": {
+        "V": 2048
+      },
+      "gen": {
+        "W": {
+          "kind": "custom",
+          "name": "fw_sparse"
+        }
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "8*V*V",
+        "flops": "V*V*V"
+      }
+    },
+    {
+      "name": "V = 2,000, path with a stride of 97",
+      "scalars": {
+        "V": 2000
+      },
+      "gen": {
+        "W": {
+          "kind": "custom",
+          "name": "fw_path_stride"
+        }
+      },
+      "heavy": true,
+      "oracle": "gpu"
+    }
+  ],
+  "sanitizers": [
+    "memcheck",
+    "racecheck"
+  ],
+  "timeout_s": 90,
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "adapted",
+      "reason": "Same task; the 64x64 shared-memory blocked DP becomes three phases of tl.load/tl.store with 2D min-plus tiles.",
+      "note": "Use the blocked three-phase schedule: diagonal tile closed with a k loop, pivot row/column updated, then all other tiles; each phase is a kernel or a program with loops.",
+      "perf": true,
+      "learner_note": "With no shared-memory tile that survives across the k loop, each step is one launch over the whole V x V matrix, so the learner trades about 2048 launches for a simple in-place update."
+    }
   }
- ],
- "check": {
-  "mode": "exact"
- },
- "tests": [
-  {
-   "name": "Example 1 (a negative edge, a path of three edges)",
-   "example": true,
-   "scalars": {
-    "V": 3
-   },
-   "data": {
-    "W": [
-     0,
-     4,
-     1000000000,
-     1000000000,
-     0,
-     -2,
-     3,
-     1000000000,
-     0
-    ]
-   },
-   "expect": {
-    "D": [
-     0,
-     4,
-     2,
-     1,
-     0,
-     -2,
-     3,
-     7,
-     0
-    ]
-   }
-  },
-  {
-   "name": "Example 2 (unreachable pairs: INF + (-1) must not become a path)",
-   "example": true,
-   "scalars": {
-    "V": 4
-   },
-   "data": {
-    "W": [
-     0,
-     5,
-     1000000000,
-     1000000000,
-     1000000000,
-     0,
-     1000000000,
-     1000000000,
-     1000000000,
-     1000000000,
-     0,
-     -1,
-     1000000000,
-     1000000000,
-     1000000000,
-     0
-    ]
-   },
-   "expect": {
-    "D": [
-     0,
-     5,
-     1000000000,
-     1000000000,
-     1000000000,
-     0,
-     1000000000,
-     1000000000,
-     1000000000,
-     1000000000,
-     0,
-     -1,
-     1000000000,
-     1000000000,
-     1000000000,
-     0
-    ]
-   }
-  },
-  {
-   "name": "V = 1",
-   "scalars": {
-    "V": 1
-   },
-   "gen": {
-    "W": {
-     "kind": "custom",
-     "name": "fw_none"
-    }
-   }
-  },
-  {
-   "name": "V = 2, no edges",
-   "scalars": {
-    "V": 2
-   },
-   "gen": {
-    "W": {
-     "kind": "custom",
-     "name": "fw_none"
-    }
-   }
-  },
-  {
-   "name": "V = 2, a few edges",
-   "scalars": {
-    "V": 2
-   },
-   "gen": {
-    "W": {
-     "kind": "custom",
-     "name": "fw_dense_neg"
-    }
-   }
-  },
-  {
-   "name": "V = 3, no edges at all",
-   "scalars": {
-    "V": 3
-   },
-   "gen": {
-    "W": {
-     "kind": "custom",
-     "name": "fw_none"
-    }
-   }
-  },
-  {
-   "name": "V = 33, sparse directed graph (asymmetric, many unreachable pairs)",
-   "scalars": {
-    "V": 33
-   },
-   "gen": {
-    "W": {
-     "kind": "custom",
-     "name": "fw_sparse"
-    }
-   }
-  },
-  {
-   "name": "V = 64, dense with negative edges (exactly one 64 x 64 tile)",
-   "scalars": {
-    "V": 64
-   },
-   "gen": {
-    "W": {
-     "kind": "custom",
-     "name": "fw_dense_neg"
-    }
-   }
-  },
-  {
-   "name": "V = 65, negative edges, no negative cycle",
-   "scalars": {
-    "V": 65
-   },
-   "gen": {
-    "W": {
-     "kind": "custom",
-     "name": "fw_neg"
-    }
-   }
-  },
-  {
-   "name": "V = 100, DAG with weights in [-1000, 1000] (half of the matrix stays INF)",
-   "scalars": {
-    "V": 100
-   },
-   "gen": {
-    "W": {
-     "kind": "custom",
-     "name": "fw_dag"
-    }
-   }
-  },
-  {
-   "name": "V = 129, every edge has weight 0",
-   "scalars": {
-    "V": 129
-   },
-   "gen": {
-    "W": {
-     "kind": "custom",
-     "name": "fw_zero"
-    }
-   }
-  },
-  {
-   "name": "V = 127, complete graph with all weights 0",
-   "scalars": {
-    "V": 127
-   },
-   "gen": {
-    "W": {
-     "kind": "custom",
-     "name": "fw_zero_full"
-    }
-   }
-  },
-  {
-   "name": "V = 170, one path along a random permutation of the vertices",
-   "scalars": {
-    "V": 170
-   },
-   "gen": {
-    "W": {
-     "kind": "custom",
-     "name": "fw_path_perm"
-    }
-   }
-  },
-  {
-   "name": "V = 200, the path V-1 -> V-2 -> ... -> 0",
-   "scalars": {
-    "V": 200
-   },
-   "gen": {
-    "W": {
-     "kind": "custom",
-     "name": "fw_path_rev"
-    }
-   }
-  },
-  {
-   "name": "V = 193, path with a stride of 97 (consecutive path vertices lie in different tiles)",
-   "scalars": {
-    "V": 193
-   },
-   "gen": {
-    "W": {
-     "kind": "custom",
-     "name": "fw_path_stride"
-    }
-   }
-  },
-  {
-   "name": "V = 131, directed cycle forward 1, backward 7 (asymmetric)",
-   "scalars": {
-    "V": 131
-   },
-   "gen": {
-    "W": {
-     "kind": "custom",
-     "name": "fw_cycle"
-    }
-   }
-  },
-  {
-   "name": "V = 140, three groups that cannot reach each other, isolated vertices",
-   "scalars": {
-    "V": 140
-   },
-   "gen": {
-    "W": {
-     "kind": "custom",
-     "name": "fw_comps"
-    }
-   }
-  },
-  {
-   "name": "V = 512, negative edges (8 tiles of 64)",
-   "scalars": {
-    "V": 512
-   },
-   "gen": {
-    "W": {
-     "kind": "custom",
-     "name": "fw_neg"
-    }
-   },
-   "heavy": true
-  },
-  {
-   "name": "V = 600, DAG with negative edges",
-   "scalars": {
-    "V": 600
-   },
-   "gen": {
-    "W": {
-     "kind": "custom",
-     "name": "fw_dag"
-    }
-   },
-   "heavy": true
-  },
-  {
-   "name": "V = 1,500, negative edges",
-   "scalars": {
-    "V": 1500
-   },
-   "gen": {
-    "W": {
-     "kind": "custom",
-     "name": "fw_neg"
-    }
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "8*V*V",
-    "flops": "V*V*V"
-   }
-  },
-  {
-   "name": "V = 2,048, sparse directed graph",
-   "scalars": {
-    "V": 2048
-   },
-   "gen": {
-    "W": {
-     "kind": "custom",
-     "name": "fw_sparse"
-    }
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "8*V*V",
-    "flops": "V*V*V"
-   }
-  },
-  {
-   "name": "V = 2,000, path with a stride of 97",
-   "scalars": {
-    "V": 2000
-   },
-   "gen": {
-    "W": {
-     "kind": "custom",
-     "name": "fw_path_stride"
-    }
-   },
-   "heavy": true,
-   "oracle": "gpu"
-  }
- ],
- "sanitizers": [
-  "memcheck",
-  "racecheck"
- ],
- "timeout_s": 90,
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "adapted", "reason": "Same task; the 64x64 shared-memory blocked DP becomes three phases of tl.load/tl.store with 2D min-plus tiles.", "note": "Use the blocked three-phase schedule: diagonal tile closed with a k loop, pivot row/column updated, then all other tiles; each phase is a kernel or a program with loops."}
- }
 }

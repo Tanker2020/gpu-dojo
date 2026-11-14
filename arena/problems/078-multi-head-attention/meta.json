@@ -1,436 +1,443 @@
 {
- "id": 78,
- "slug": "multi-head-attention",
- "title": "Multi-Head Attention",
- "difficulty": "Hard",
- "tags": [
-  "attention",
-  "softmax",
-  "matmul",
-  "online-algorithm",
-  "shared-memory",
-  "numerics",
-  "batching",
-  "llm"
- ],
- "learn": [
-  "p16_matmul_tiled",
-  "p22_softmax"
- ],
- "similar": [
-  "softmax-attention",
-  "grouped-query-attention",
-  "batched-matmul"
- ],
- "inspired_by": "LeetGPU",
- "perf": true,
- "hints": [
-  "Every (batch, head) pair is an independent attention problem on S x d slabs: pair p = b*H + h lives at offset p*S*d in Q, K, V and output. The only thing shared across heads is the length array: pair p uses lens[p / H] (the batch index), not lens[p].",
-  "Padding mask: in batch b only the keys j < lens[b] exist. They must get zero weight, and the row maximum and the normalizer must be taken over the valid keys only. Queries at positions >= lens[b] are still computed (they attend to the valid keys). Test sizes where B, H, S and d are all different so that an index mix-up shows.",
-  "Do not run B*H launches of a single-head kernel and do not loop over heads inside one block. Put the pair in a grid dimension: grid = (query blocks, B*H). Fuse the softmax with the two products using the online-softmax recurrence (running max m, running sum l, rescale the accumulator by exp(m_old - m_new) when the max grows) so no S x S matrix per head is stored.",
-  "Each block streams only the valid keys (stop the key loop at lens[b], mask the tail of the last tile). With many heads and a short sequence the grid is wide enough by itself; with 2 heads and a long sequence the query-block dimension has to supply the parallelism."
- ],
- "params": [
-  {
-   "name": "Q",
-   "type": "float",
-   "role": "in",
-   "size": "B*H*S*d",
-   "shape": [
-    "B*H*S",
-    "d"
-   ],
-   "gen": {
-    "kind": "normal",
-    "mean": 0,
-    "std": 1
-   }
-  },
-  {
-   "name": "K",
-   "type": "float",
-   "role": "in",
-   "size": "B*H*S*d",
-   "shape": [
-    "B*H*S",
-    "d"
-   ],
-   "gen": {
-    "kind": "normal",
-    "mean": 0,
-    "std": 1
-   }
-  },
-  {
-   "name": "V",
-   "type": "float",
-   "role": "in",
-   "size": "B*H*S*d",
-   "shape": [
-    "B*H*S",
-    "d"
-   ],
-   "gen": {
-    "kind": "normal",
-    "mean": 0,
-    "std": 1
-   }
-  },
-  {
-   "name": "lens",
-   "type": "int",
-   "role": "in",
-   "size": "B",
-   "gen": {
-    "kind": "const",
-    "value": 1
-   }
-  },
-  {
-   "name": "output",
-   "type": "float",
-   "role": "out",
-   "size": "B*H*S*d",
-   "shape": [
-    "B*H*S",
-    "d"
-   ]
-  },
-  {
-   "name": "B",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "H",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "S",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "d",
-   "type": "int",
-   "role": "scalar"
-  }
- ],
- "check": {
-  "mode": "close",
-  "atol": 0.0001,
-  "rtol": 0.001
- },
- "tests": [
-  {
-   "name": "Example 1 (2 heads)",
-   "example": true,
-   "scalars": {
-    "B": 1,
-    "H": 2,
-    "S": 2,
-    "d": 2
-   },
-   "data": {
-    "Q": [
-     1,
-     0,
-     0,
-     1,
-     0,
-     1,
-     1,
-     0
-    ],
-    "K": [
-     1,
-     0,
-     1,
-     1,
-     0,
-     1,
-     2,
-     0
-    ],
-    "V": [
-     1,
-     2,
-     3,
-     4,
-     5,
-     6,
-     7,
-     8
-    ],
-    "lens": [
-     2
-    ]
-   },
-   "expect": {
-    "output": [
-     2.0,
-     3.0,
-     2.339523,
-     3.339523,
-     5.660477,
-     6.660477,
-     6.608859,
-     7.608859
-    ]
-   }
-  },
-  {
-   "name": "Example 2 (padding: lengths 2 and 3 of S = 3)",
-   "example": true,
-   "scalars": {
-    "B": 2,
-    "H": 1,
-    "S": 3,
-    "d": 1
-   },
-   "data": {
-    "Q": [
-     0,
-     0,
-     0,
-     0,
-     0,
-     0
-    ],
-    "K": [
-     1,
-     2,
-     100,
-     0,
-     0,
-     0
-    ],
-    "V": [
-     1,
-     2,
-     3,
-     4,
-     5,
-     6
-    ],
-    "lens": [
-     2,
-     3
-    ]
-   },
-   "expect": {
-    "output": [
-     1.5,
-     1.5,
-     1.5,
-     5,
-     5,
-     5
-    ]
-   }
-  },
-  {
-   "name": "B = H = S = d = 1",
-   "scalars": {
-    "B": 1,
-    "H": 1,
-    "S": 1,
-    "d": 1
-   },
-   "data": {
-    "lens": [
-     1
-    ]
-   }
-  },
-  {
-   "name": "B = 3, H = 2, S = 45, d = 17, lengths 45 / 1 / 20",
-   "scalars": {
-    "B": 3,
-    "H": 2,
-    "S": 45,
-    "d": 17
-   },
-   "data": {
-    "lens": [
-     45,
-     1,
-     20
-    ]
-   }
-  },
-  {
-   "name": "B = 2, H = 5, S = 70, d = 128, lengths 70 / 33",
-   "scalars": {
-    "B": 2,
-    "H": 5,
-    "S": 70,
-    "d": 128
-   },
-   "data": {
-    "lens": [
-     70,
-     33
-    ]
-   }
-  },
-  {
-   "name": "B = 2, H = 3, S = 64, d = 32, no padding",
-   "scalars": {
-    "B": 2,
-    "H": 3,
-    "S": 64,
-    "d": 32
-   },
-   "data": {
-    "lens": [
-     64,
-     64
-    ]
-   }
-  },
-  {
-   "name": "B = 1, H = 4, S = 130, d = 8, only 17 valid keys (one tile and one key)",
-   "scalars": {
-    "B": 1,
-    "H": 4,
-    "S": 130,
-    "d": 8
-   },
-   "data": {
-    "lens": [
-     17
-    ]
-   }
-  },
-  {
-   "name": "B = 2, H = 2, S = 100, d = 64, huge scores (needs the max trick), lengths 100 / 61",
-   "scalars": {
-    "B": 2,
-    "H": 2,
-    "S": 100,
-    "d": 64
-   },
-   "data": {
-    "lens": [
-     100,
-     61
-    ]
-   },
-   "gen": {
-    "Q": {
-     "kind": "normal",
-     "mean": 0,
-     "std": 6
+  "id": 78,
+  "slug": "multi-head-attention",
+  "title": "Multi-Head Attention",
+  "difficulty": "Hard",
+  "tags": [
+    "attention",
+    "softmax",
+    "matmul",
+    "online-algorithm",
+    "shared-memory",
+    "numerics",
+    "batching",
+    "llm"
+  ],
+  "learn": [
+    "p16_matmul_tiled",
+    "p22_softmax"
+  ],
+  "similar": [
+    "softmax-attention",
+    "grouped-query-attention",
+    "batched-matmul"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "Every (batch, head) pair is an independent attention problem on S x d slabs: pair p = b*H + h lives at offset p*S*d in Q, K, V and output. The only thing shared across heads is the length array: pair p uses lens[p / H] (the batch index), not lens[p].",
+    "Padding mask: in batch b only the keys j < lens[b] exist. They must get zero weight, and the row maximum and the normalizer must be taken over the valid keys only. Queries at positions >= lens[b] are still computed (they attend to the valid keys). Test sizes where B, H, S and d are all different so that an index mix-up shows.",
+    "Do not run B*H launches of a single-head kernel and do not loop over heads inside one block. Put the pair in a grid dimension: grid = (query blocks, B*H). Fuse the softmax with the two products using the online-softmax recurrence (running max m, running sum l, rescale the accumulator by exp(m_old - m_new) when the max grows) so no S x S matrix per head is stored.",
+    "Each block streams only the valid keys (stop the key loop at lens[b], mask the tail of the last tile). With many heads and a short sequence the grid is wide enough by itself; with 2 heads and a long sequence the query-block dimension has to supply the parallelism."
+  ],
+  "params": [
+    {
+      "name": "Q",
+      "type": "float",
+      "role": "in",
+      "size": "B*H*S*d",
+      "shape": [
+        "B*H*S",
+        "d"
+      ],
+      "gen": {
+        "kind": "normal",
+        "mean": 0,
+        "std": 1
+      }
     },
-    "K": {
-     "kind": "normal",
-     "mean": 0,
-     "std": 6
+    {
+      "name": "K",
+      "type": "float",
+      "role": "in",
+      "size": "B*H*S*d",
+      "shape": [
+        "B*H*S",
+        "d"
+      ],
+      "gen": {
+        "kind": "normal",
+        "mean": 0,
+        "std": 1
+      }
+    },
+    {
+      "name": "V",
+      "type": "float",
+      "role": "in",
+      "size": "B*H*S*d",
+      "shape": [
+        "B*H*S",
+        "d"
+      ],
+      "gen": {
+        "kind": "normal",
+        "mean": 0,
+        "std": 1
+      }
+    },
+    {
+      "name": "lens",
+      "type": "int",
+      "role": "in",
+      "size": "B",
+      "gen": {
+        "kind": "const",
+        "value": 1
+      }
+    },
+    {
+      "name": "output",
+      "type": "float",
+      "role": "out",
+      "size": "B*H*S*d",
+      "shape": [
+        "B*H*S",
+        "d"
+      ]
+    },
+    {
+      "name": "B",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "H",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "S",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "d",
+      "type": "int",
+      "role": "scalar"
     }
-   }
+  ],
+  "check": {
+    "mode": "close",
+    "atol": 0.0001,
+    "rtol": 0.001
   },
-  {
-   "name": "B = 4, H = 3, S = 257, d = 24, lengths 257 / 256 / 255 / 129",
-   "scalars": {
-    "B": 4,
-    "H": 3,
-    "S": 257,
-    "d": 24
-   },
-   "data": {
-    "lens": [
-     257,
-     256,
-     255,
-     129
-    ]
-   }
-  },
-  {
-   "name": "B = 2, H = 16, S = 2048, d = 64",
-   "scalars": {
-    "B": 2,
-    "H": 16,
-    "S": 2048,
-    "d": 64
-   },
-   "data": {
-    "lens": [
-     2048,
-     2048
-    ]
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "16*B*H*S*d",
-    "flops": "4*B*H*S*S*d"
-   }
-  },
-  {
-   "name": "B = 16, H = 16, S = 256, d = 64 (many short heads)",
-   "scalars": {
-    "B": 16,
-    "H": 16,
-    "S": 256,
-    "d": 64
-   },
-   "data": {
-    "lens": [
-     256,
-     256,
-     256,
-     256,
-     256,
-     256,
-     256,
-     256,
-     256,
-     256,
-     256,
-     256,
-     256,
-     256,
-     256,
-     256
-    ]
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "16*B*H*S*d",
-    "flops": "4*B*H*S*S*d"
-   }
-  },
-  {
-   "name": "B = 4, H = 8, S = 1000, d = 64, ragged lengths 1000 / 513 / 64 / 1",
-   "scalars": {
-    "B": 4,
-    "H": 8,
-    "S": 1000,
-    "d": 64
-   },
-   "data": {
-    "lens": [
-     1000,
-     513,
-     64,
-     1
-    ]
-   },
-   "heavy": true,
-   "oracle": "gpu"
+  "tests": [
+    {
+      "name": "Example 1 (2 heads)",
+      "example": true,
+      "scalars": {
+        "B": 1,
+        "H": 2,
+        "S": 2,
+        "d": 2
+      },
+      "data": {
+        "Q": [
+          1,
+          0,
+          0,
+          1,
+          0,
+          1,
+          1,
+          0
+        ],
+        "K": [
+          1,
+          0,
+          1,
+          1,
+          0,
+          1,
+          2,
+          0
+        ],
+        "V": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "lens": [
+          2
+        ]
+      },
+      "expect": {
+        "output": [
+          2.0,
+          3.0,
+          2.339523,
+          3.339523,
+          5.660477,
+          6.660477,
+          6.608859,
+          7.608859
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (padding: lengths 2 and 3 of S = 3)",
+      "example": true,
+      "scalars": {
+        "B": 2,
+        "H": 1,
+        "S": 3,
+        "d": 1
+      },
+      "data": {
+        "Q": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "K": [
+          1,
+          2,
+          100,
+          0,
+          0,
+          0
+        ],
+        "V": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "lens": [
+          2,
+          3
+        ]
+      },
+      "expect": {
+        "output": [
+          1.5,
+          1.5,
+          1.5,
+          5,
+          5,
+          5
+        ]
+      }
+    },
+    {
+      "name": "B = H = S = d = 1",
+      "scalars": {
+        "B": 1,
+        "H": 1,
+        "S": 1,
+        "d": 1
+      },
+      "data": {
+        "lens": [
+          1
+        ]
+      }
+    },
+    {
+      "name": "B = 3, H = 2, S = 45, d = 17, lengths 45 / 1 / 20",
+      "scalars": {
+        "B": 3,
+        "H": 2,
+        "S": 45,
+        "d": 17
+      },
+      "data": {
+        "lens": [
+          45,
+          1,
+          20
+        ]
+      }
+    },
+    {
+      "name": "B = 2, H = 5, S = 70, d = 128, lengths 70 / 33",
+      "scalars": {
+        "B": 2,
+        "H": 5,
+        "S": 70,
+        "d": 128
+      },
+      "data": {
+        "lens": [
+          70,
+          33
+        ]
+      }
+    },
+    {
+      "name": "B = 2, H = 3, S = 64, d = 32, no padding",
+      "scalars": {
+        "B": 2,
+        "H": 3,
+        "S": 64,
+        "d": 32
+      },
+      "data": {
+        "lens": [
+          64,
+          64
+        ]
+      }
+    },
+    {
+      "name": "B = 1, H = 4, S = 130, d = 8, only 17 valid keys (one tile and one key)",
+      "scalars": {
+        "B": 1,
+        "H": 4,
+        "S": 130,
+        "d": 8
+      },
+      "data": {
+        "lens": [
+          17
+        ]
+      }
+    },
+    {
+      "name": "B = 2, H = 2, S = 100, d = 64, huge scores (needs the max trick), lengths 100 / 61",
+      "scalars": {
+        "B": 2,
+        "H": 2,
+        "S": 100,
+        "d": 64
+      },
+      "data": {
+        "lens": [
+          100,
+          61
+        ]
+      },
+      "gen": {
+        "Q": {
+          "kind": "normal",
+          "mean": 0,
+          "std": 6
+        },
+        "K": {
+          "kind": "normal",
+          "mean": 0,
+          "std": 6
+        }
+      }
+    },
+    {
+      "name": "B = 4, H = 3, S = 257, d = 24, lengths 257 / 256 / 255 / 129",
+      "scalars": {
+        "B": 4,
+        "H": 3,
+        "S": 257,
+        "d": 24
+      },
+      "data": {
+        "lens": [
+          257,
+          256,
+          255,
+          129
+        ]
+      }
+    },
+    {
+      "name": "B = 2, H = 16, S = 2048, d = 64",
+      "scalars": {
+        "B": 2,
+        "H": 16,
+        "S": 2048,
+        "d": 64
+      },
+      "data": {
+        "lens": [
+          2048,
+          2048
+        ]
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "16*B*H*S*d",
+        "flops": "4*B*H*S*S*d"
+      }
+    },
+    {
+      "name": "B = 16, H = 16, S = 256, d = 64 (many short heads)",
+      "scalars": {
+        "B": 16,
+        "H": 16,
+        "S": 256,
+        "d": 64
+      },
+      "data": {
+        "lens": [
+          256,
+          256,
+          256,
+          256,
+          256,
+          256,
+          256,
+          256,
+          256,
+          256,
+          256,
+          256,
+          256,
+          256,
+          256,
+          256
+        ]
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "16*B*H*S*d",
+        "flops": "4*B*H*S*S*d"
+      }
+    },
+    {
+      "name": "B = 4, H = 8, S = 1000, d = 64, ragged lengths 1000 / 513 / 64 / 1",
+      "scalars": {
+        "B": 4,
+        "H": 8,
+        "S": 1000,
+        "d": 64
+      },
+      "data": {
+        "lens": [
+          1000,
+          513,
+          64,
+          1
+        ]
+      },
+      "heavy": true,
+      "oracle": "gpu"
+    }
+  ],
+  "sanitizers": [
+    "memcheck",
+    "racecheck"
+  ],
+  "timeout_s": 60,
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "full",
+      "reason": "Batched per-(b,h) attention with per-sequence key lengths; tl.dot tiles over S x d.",
+      "note": "Put (b,h) on the grid; mask keys >= lens[b] and write all padded query rows.",
+      "perf": true
+    }
   }
- ],
- "sanitizers": [
-  "memcheck",
-  "racecheck"
- ],
- "timeout_s": 60,
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "full", "reason": "Batched per-(b,h) attention with per-sequence key lengths; tl.dot tiles over S x d.", "note": "Put (b,h) on the grid; mask keys >= lens[b] and write all padded query rows."}
- }
 }

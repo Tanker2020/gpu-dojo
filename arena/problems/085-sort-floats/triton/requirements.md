@@ -1,0 +1,5 @@
+- `input` is float32 `(N,)`; `output` is float32 `(N,)` and uninitialized. `input` must not be modified.
+- `1 <= N <= 33,554,432`. Values are finite or `+-inf`; NaN never appears. Denormals and both zeros occur.
+- Ascending by value: `output[i] <= output[i+1]` (so `-0.0` and `+0.0` may come in either order), and the multiset of 32-bit patterns must equal the input's exactly - `-0.0` must stay `-0.0`. There is no numeric tolerance.
+- Fold float order into an unsigned key: `u >> 31 ? ~u : u | 0x80000000`, sort the keys, invert while storing. A library sort on the host is not allowed.
+- Performance is measured at `N = 16,777,216` (uniform in [-1, 1)) and `N = 25,000,000` (mixed signs).

@@ -1,0 +1,5 @@
+- `Q`, `K`, `V` and `lens` must not be modified. `output` is uninitialized; every element must be written, including the query rows at positions `lens[b] .. S-1`.
+- Each `(b, h)` is independent; `lens[b]` (one entry per batch element, not per head) is the number of valid keys. Keys `j < lens[b]` participate and the K/V padding rows must be ignored; queries are never masked by `lens`.
+- Layout: `(b, h, i, c)` of `Q`, `K`, `V`, `output` is at `((b*H + h)*S + i)*d + c`, row-major.
+- `1 <= B, H <= 64`, `1 <= S <= 4096`, `1 <= d <= 128`, `B*H*S*d <= 134,217,728`; mask the key tail and columns past `d`. Scores reach magnitude ~100, so use a max-subtracted softmax.
+- Compared with atol 1e-4 and rtol 1e-3.

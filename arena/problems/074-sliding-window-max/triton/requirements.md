@@ -1,0 +1,4 @@
+- `x` is `(N,)` float32 and must not be modified; `out` is `(N-W+1,)` float32, starts uninitialized and every element must be written.
+- Only complete windows are reported; `1 <= W <= min(N, 4096)` and values may all be negative, so never initialize a running maximum to 0.
+- The result is compared exactly (no tolerance).
+- `N` can be 100,000,000; an O(N*W) per-output scan is far too slow for W = 4096.

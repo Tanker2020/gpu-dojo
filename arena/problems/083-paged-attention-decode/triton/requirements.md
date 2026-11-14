@@ -1,0 +1,6 @@
+- `Q`, `K_cache`, `V_cache`, `block_table` and `seq_lens` must not be modified. `output` (`B*H*d`) is uninitialized; every element must be written.
+- Token `t < seq_lens[b]` lives at physical page `block_table[b*max_pages + t/page_size]`, slot `t % page_size`; `K_cache`/`V_cache` are `[num_pages][page_size][H][d]`. Pages may be shuffled, shared or listed twice, so always follow the table.
+- The softmax runs over exactly `seq_lens[b]` tokens. Only the first `n - (pages-1)*page_size` slots of the last page are valid; its remaining slots contain garbage. Entries past the last used page are `-1` and must never be dereferenced.
+- Scores reach hundreds; subtract the running maximum before `exp` and accumulate in fp32. Scale is `1/sqrt(d)`.
+- `1 <= B <= 64`, `1 <= H <= 32`, `1 <= d <= 128`, `1 <= page_size <= 64`, `1 <= max_pages <= 2,048`, `seq_lens[b] >= 1`; mask columns past `d`.
+- Compared with atol 2e-4 and rtol 1e-3; the reference accumulates in double.

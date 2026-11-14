@@ -1,0 +1,4 @@
+- `Q` (`M x d`), `K` (`N x d`) and `V` (`N x d`) must not be modified. `output` (`M x d`) is uninitialized; every element must be written.
+- The `M x N` score matrix must not be materialized; keep a max-subtracted online softmax (running `m`, `l` and `acc`) per query row. Scores reach magnitude ~100.
+- Layout is dense row-major: element `(i, c)` of a matrix is at `i * d + c`; `1 <= M, N <= 16,384`, `1 <= d <= 128`. Mask the last key tile and every column past `d`.
+- Compared with atol 1e-4 and rtol 1e-3.

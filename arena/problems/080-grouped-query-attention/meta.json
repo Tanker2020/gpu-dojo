@@ -1,416 +1,423 @@
 {
- "id": 80,
- "slug": "grouped-query-attention",
- "title": "Grouped-Query Attention",
- "difficulty": "Hard",
- "tags": [
-  "attention",
-  "softmax",
-  "matmul",
-  "online-algorithm",
-  "shared-memory",
-  "numerics",
-  "batching",
-  "llm"
- ],
- "learn": [
-  "p16_matmul_tiled",
-  "p22_softmax"
- ],
- "similar": [
-  "multi-head-attention",
-  "causal-attention",
-  "softmax-attention"
- ],
- "inspired_by": "LeetGPU",
- "perf": true,
- "hints": [
-  "Query head h reads key/value head h / g where g = Hq / Hkv (contiguous groups: heads 0..g-1 share kv head 0). The other tempting rule, h % Hkv, interleaves the groups and is wrong. Test shapes make Hq, Hkv and the batch size all different so that an index mix-up shows.",
-  "The mask is causal but aligned to the END of the keys: query i is at absolute position Skv - Sq + i, so it sees keys 0 .. Skv - Sq + i. With Sq = Skv it is the usual lower triangle; with Sq = 1 (one decoding step) the single query sees all Skv keys. Decide your off-by-one on a tiny case first.",
-  "Do not copy K and V g times ('repeat_kv') just to reuse a multi-head kernel: that multiplies the memory traffic by g. All g query heads of a group are consecutive in Q (head kv*g + a, query i is row (kv*g + a)*Sq + i), so for one (batch, kv head) their queries form one contiguous (g*Sq) x d matrix: tile that matrix, and every K/V tile you stage in shared memory serves all g heads.",
-  "Fuse with an online softmax (running max m, sum l, accumulator rescaled by exp(m_old - m_new)). Each block stops its key loop at the last key its latest query can see. For Sq = 1 each group contributes only g rows, so the grid is B*Hkv blocks: that is what occupancy looks like for decoding."
- ],
- "params": [
-  {
-   "name": "Q",
-   "type": "float",
-   "role": "in",
-   "size": "B*Hq*Sq*d",
-   "shape": [
-    "B*Hq*Sq",
-    "d"
-   ],
-   "gen": {
-    "kind": "normal",
-    "mean": 0,
-    "std": 1
-   }
-  },
-  {
-   "name": "K",
-   "type": "float",
-   "role": "in",
-   "size": "B*Hkv*Skv*d",
-   "shape": [
-    "B*Hkv*Skv",
-    "d"
-   ],
-   "gen": {
-    "kind": "normal",
-    "mean": 0,
-    "std": 1
-   }
-  },
-  {
-   "name": "V",
-   "type": "float",
-   "role": "in",
-   "size": "B*Hkv*Skv*d",
-   "shape": [
-    "B*Hkv*Skv",
-    "d"
-   ],
-   "gen": {
-    "kind": "normal",
-    "mean": 0,
-    "std": 1
-   }
-  },
-  {
-   "name": "output",
-   "type": "float",
-   "role": "out",
-   "size": "B*Hq*Sq*d",
-   "shape": [
-    "B*Hq*Sq",
-    "d"
-   ]
-  },
-  {
-   "name": "B",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "Hq",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "Hkv",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "Sq",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "Skv",
-   "type": "int",
-   "role": "scalar"
-  },
-  {
-   "name": "d",
-   "type": "int",
-   "role": "scalar"
-  }
- ],
- "check": {
-  "mode": "close",
-  "atol": 0.0001,
-  "rtol": 0.001
- },
- "tests": [
-  {
-   "name": "Example 1 (2 query heads share 1 kv head; Sq = 2, Skv = 3)",
-   "example": true,
-   "scalars": {
-    "B": 1,
-    "Hq": 2,
-    "Hkv": 1,
-    "Sq": 2,
-    "Skv": 3,
-    "d": 1
-   },
-   "data": {
-    "Q": [
-     1,
-     2,
-     3,
-     -1
-    ],
-    "K": [
-     0,
-     1,
-     2
-    ],
-    "V": [
-     10,
-     20,
-     30
-    ]
-   },
-   "expect": {
-    "output": [
-     17.310586,
-     28.509371,
-     19.525741,
-     14.247896
-    ]
-   }
-  },
-  {
-   "name": "Example 2 (a decoding step: Sq = 1, 4 query heads, 2 kv heads)",
-   "example": true,
-   "scalars": {
-    "B": 1,
-    "Hq": 4,
-    "Hkv": 2,
-    "Sq": 1,
-    "Skv": 3,
-    "d": 2
-   },
-   "data": {
-    "Q": [
-     1,
-     0,
-     0,
-     1,
-     1,
-     1,
-     -1,
-     1
-    ],
-    "K": [
-     1,
-     0,
-     0,
-     1,
-     1,
-     1,
-     0,
-     0,
-     2,
-     2,
-     -1,
-     1
-    ],
-    "V": [
-     1,
-     2,
-     3,
-     4,
-     5,
-     6,
-     10,
-     20,
-     30,
-     40,
-     50,
-     60
-    ]
-   },
-   "expect": {
-    "output": [
-     3.0,
-     4.0,
-     3.406673,
-     4.406673,
-     30.0,
-     40.0,
-     40.185254,
-     50.185254
-    ]
-   }
-  },
-  {
-   "name": "all sizes 1",
-   "scalars": {
-    "B": 1,
-    "Hq": 1,
-    "Hkv": 1,
-    "Sq": 1,
-    "Skv": 1,
-    "d": 1
-   }
-  },
-  {
-   "name": "B = 2, Hq = 6, Hkv = 2 (groups of 3), Sq = Skv = 37, d = 17",
-   "scalars": {
-    "B": 2,
-    "Hq": 6,
-    "Hkv": 2,
-    "Sq": 37,
-    "Skv": 37,
-    "d": 17
-   }
-  },
-  {
-   "name": "B = 1, Hq = 4, Hkv = 1 (multi-query), Sq = 20, Skv = 50, d = 33",
-   "scalars": {
-    "B": 1,
-    "Hq": 4,
-    "Hkv": 1,
-    "Sq": 20,
-    "Skv": 50,
-    "d": 33
-   }
-  },
-  {
-   "name": "B = 3, Hq = 8, Hkv = 4, Sq = 1, Skv = 130, d = 64 (decode)",
-   "scalars": {
-    "B": 3,
-    "Hq": 8,
-    "Hkv": 4,
-    "Sq": 1,
-    "Skv": 130,
-    "d": 64
-   }
-  },
-  {
-   "name": "B = 2, Hq = 4, Hkv = 4 (one head per group), Sq = Skv = 33, d = 8",
-   "scalars": {
-    "B": 2,
-    "Hq": 4,
-    "Hkv": 4,
-    "Sq": 33,
-    "Skv": 33,
-    "d": 8
-   }
-  },
-  {
-   "name": "B = 2, Hq = 12, Hkv = 3 (groups of 4), Sq = 5, Skv = 70, d = 128",
-   "scalars": {
-    "B": 2,
-    "Hq": 12,
-    "Hkv": 3,
-    "Sq": 5,
-    "Skv": 70,
-    "d": 128
-   }
-  },
-  {
-   "name": "B = 1, Hq = 2, Hkv = 1, Sq = Skv = 129, d = 16 (one key past a tile)",
-   "scalars": {
-    "B": 1,
-    "Hq": 2,
-    "Hkv": 1,
-    "Sq": 129,
-    "Skv": 129,
-    "d": 16
-   }
-  },
-  {
-   "name": "B = 1, Hq = 4, Hkv = 2, Sq = 17, Skv = 64, d = 64, huge scores (needs the max trick)",
-   "scalars": {
-    "B": 1,
-    "Hq": 4,
-    "Hkv": 2,
-    "Sq": 17,
-    "Skv": 64,
-    "d": 64
-   },
-   "gen": {
-    "Q": {
-     "kind": "normal",
-     "mean": 0,
-     "std": 6
+  "id": 80,
+  "slug": "grouped-query-attention",
+  "title": "Grouped-Query Attention",
+  "difficulty": "Hard",
+  "tags": [
+    "attention",
+    "softmax",
+    "matmul",
+    "online-algorithm",
+    "shared-memory",
+    "numerics",
+    "batching",
+    "llm"
+  ],
+  "learn": [
+    "p16_matmul_tiled",
+    "p22_softmax"
+  ],
+  "similar": [
+    "multi-head-attention",
+    "causal-attention",
+    "softmax-attention"
+  ],
+  "inspired_by": "LeetGPU",
+  "perf": true,
+  "hints": [
+    "Query head h reads key/value head h / g where g = Hq / Hkv (contiguous groups: heads 0..g-1 share kv head 0). The other tempting rule, h % Hkv, interleaves the groups and is wrong. Test shapes make Hq, Hkv and the batch size all different so that an index mix-up shows.",
+    "The mask is causal but aligned to the END of the keys: query i is at absolute position Skv - Sq + i, so it sees keys 0 .. Skv - Sq + i. With Sq = Skv it is the usual lower triangle; with Sq = 1 (one decoding step) the single query sees all Skv keys. Decide your off-by-one on a tiny case first.",
+    "Do not copy K and V g times ('repeat_kv') just to reuse a multi-head kernel: that multiplies the memory traffic by g. All g query heads of a group are consecutive in Q (head kv*g + a, query i is row (kv*g + a)*Sq + i), so for one (batch, kv head) their queries form one contiguous (g*Sq) x d matrix: tile that matrix, and every K/V tile you stage in shared memory serves all g heads.",
+    "Fuse with an online softmax (running max m, sum l, accumulator rescaled by exp(m_old - m_new)). Each block stops its key loop at the last key its latest query can see. For Sq = 1 each group contributes only g rows, so the grid is B*Hkv blocks: that is what occupancy looks like for decoding."
+  ],
+  "params": [
+    {
+      "name": "Q",
+      "type": "float",
+      "role": "in",
+      "size": "B*Hq*Sq*d",
+      "shape": [
+        "B*Hq*Sq",
+        "d"
+      ],
+      "gen": {
+        "kind": "normal",
+        "mean": 0,
+        "std": 1
+      }
     },
-    "K": {
-     "kind": "normal",
-     "mean": 0,
-     "std": 6
-    }
-   }
-  },
-  {
-   "name": "B = 1, Hq = 4, Hkv = 2, Sq = 40, Skv = 100, d = 8, keys grow with position (a visible future key would dominate)",
-   "scalars": {
-    "B": 1,
-    "Hq": 4,
-    "Hkv": 2,
-    "Sq": 40,
-    "Skv": 100,
-    "d": 8
-   },
-   "gen": {
-    "Q": {
-     "kind": "const",
-     "value": 1
+    {
+      "name": "K",
+      "type": "float",
+      "role": "in",
+      "size": "B*Hkv*Skv*d",
+      "shape": [
+        "B*Hkv*Skv",
+        "d"
+      ],
+      "gen": {
+        "kind": "normal",
+        "mean": 0,
+        "std": 1
+      }
     },
-    "K": {
-     "kind": "arange",
-     "start": 0,
-     "step": 0.05
+    {
+      "name": "V",
+      "type": "float",
+      "role": "in",
+      "size": "B*Hkv*Skv*d",
+      "shape": [
+        "B*Hkv*Skv",
+        "d"
+      ],
+      "gen": {
+        "kind": "normal",
+        "mean": 0,
+        "std": 1
+      }
+    },
+    {
+      "name": "output",
+      "type": "float",
+      "role": "out",
+      "size": "B*Hq*Sq*d",
+      "shape": [
+        "B*Hq*Sq",
+        "d"
+      ]
+    },
+    {
+      "name": "B",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "Hq",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "Hkv",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "Sq",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "Skv",
+      "type": "int",
+      "role": "scalar"
+    },
+    {
+      "name": "d",
+      "type": "int",
+      "role": "scalar"
     }
-   }
+  ],
+  "check": {
+    "mode": "close",
+    "atol": 0.0001,
+    "rtol": 0.001
   },
-  {
-   "name": "B = 2, Hq = 8, Hkv = 2, Sq = 1, Skv = 1100, d = 40 (long decode: the key range is split over blocks)",
-   "scalars": {
-    "B": 2,
-    "Hq": 8,
-    "Hkv": 2,
-    "Sq": 1,
-    "Skv": 1100,
-    "d": 40
-   }
-  },
-  {
-   "name": "B = 1, Hq = 6, Hkv = 3, Sq = 3, Skv = 1000, d = 24 (long cache, 3 new tokens)",
-   "scalars": {
-    "B": 1,
-    "Hq": 6,
-    "Hkv": 3,
-    "Sq": 3,
-    "Skv": 1000,
-    "d": 24
-   }
-  },
-  {
-   "name": "B = 2, Hq = 32, Hkv = 8, Sq = Skv = 1024, d = 64 (prefill)",
-   "scalars": {
-    "B": 2,
-    "Hq": 32,
-    "Hkv": 8,
-    "Sq": 1024,
-    "Skv": 1024,
-    "d": 64
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "4*d*B*(2*Hq*Sq+2*Hkv*Skv)",
-    "flops": "4*d*B*Hq*(Sq*(Skv-Sq)+Sq*(Sq+1)/2)"
-   }
-  },
-  {
-   "name": "B = 4, Hq = 32, Hkv = 8, Sq = 1, Skv = 8192, d = 128 (decode)",
-   "scalars": {
-    "B": 4,
-    "Hq": 32,
-    "Hkv": 8,
-    "Sq": 1,
-    "Skv": 8192,
-    "d": 128
-   },
-   "heavy": true,
-   "oracle": "gpu",
-   "bench": {
-    "bytes": "4*d*B*(2*Hq*Sq+2*Hkv*Skv)",
-    "flops": "4*d*B*Hq*(Sq*(Skv-Sq)+Sq*(Sq+1)/2)"
-   }
+  "tests": [
+    {
+      "name": "Example 1 (2 query heads share 1 kv head; Sq = 2, Skv = 3)",
+      "example": true,
+      "scalars": {
+        "B": 1,
+        "Hq": 2,
+        "Hkv": 1,
+        "Sq": 2,
+        "Skv": 3,
+        "d": 1
+      },
+      "data": {
+        "Q": [
+          1,
+          2,
+          3,
+          -1
+        ],
+        "K": [
+          0,
+          1,
+          2
+        ],
+        "V": [
+          10,
+          20,
+          30
+        ]
+      },
+      "expect": {
+        "output": [
+          17.310586,
+          28.509371,
+          19.525741,
+          14.247896
+        ]
+      }
+    },
+    {
+      "name": "Example 2 (a decoding step: Sq = 1, 4 query heads, 2 kv heads)",
+      "example": true,
+      "scalars": {
+        "B": 1,
+        "Hq": 4,
+        "Hkv": 2,
+        "Sq": 1,
+        "Skv": 3,
+        "d": 2
+      },
+      "data": {
+        "Q": [
+          1,
+          0,
+          0,
+          1,
+          1,
+          1,
+          -1,
+          1
+        ],
+        "K": [
+          1,
+          0,
+          0,
+          1,
+          1,
+          1,
+          0,
+          0,
+          2,
+          2,
+          -1,
+          1
+        ],
+        "V": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          10,
+          20,
+          30,
+          40,
+          50,
+          60
+        ]
+      },
+      "expect": {
+        "output": [
+          3.0,
+          4.0,
+          3.406673,
+          4.406673,
+          30.0,
+          40.0,
+          40.185254,
+          50.185254
+        ]
+      }
+    },
+    {
+      "name": "all sizes 1",
+      "scalars": {
+        "B": 1,
+        "Hq": 1,
+        "Hkv": 1,
+        "Sq": 1,
+        "Skv": 1,
+        "d": 1
+      }
+    },
+    {
+      "name": "B = 2, Hq = 6, Hkv = 2 (groups of 3), Sq = Skv = 37, d = 17",
+      "scalars": {
+        "B": 2,
+        "Hq": 6,
+        "Hkv": 2,
+        "Sq": 37,
+        "Skv": 37,
+        "d": 17
+      }
+    },
+    {
+      "name": "B = 1, Hq = 4, Hkv = 1 (multi-query), Sq = 20, Skv = 50, d = 33",
+      "scalars": {
+        "B": 1,
+        "Hq": 4,
+        "Hkv": 1,
+        "Sq": 20,
+        "Skv": 50,
+        "d": 33
+      }
+    },
+    {
+      "name": "B = 3, Hq = 8, Hkv = 4, Sq = 1, Skv = 130, d = 64 (decode)",
+      "scalars": {
+        "B": 3,
+        "Hq": 8,
+        "Hkv": 4,
+        "Sq": 1,
+        "Skv": 130,
+        "d": 64
+      }
+    },
+    {
+      "name": "B = 2, Hq = 4, Hkv = 4 (one head per group), Sq = Skv = 33, d = 8",
+      "scalars": {
+        "B": 2,
+        "Hq": 4,
+        "Hkv": 4,
+        "Sq": 33,
+        "Skv": 33,
+        "d": 8
+      }
+    },
+    {
+      "name": "B = 2, Hq = 12, Hkv = 3 (groups of 4), Sq = 5, Skv = 70, d = 128",
+      "scalars": {
+        "B": 2,
+        "Hq": 12,
+        "Hkv": 3,
+        "Sq": 5,
+        "Skv": 70,
+        "d": 128
+      }
+    },
+    {
+      "name": "B = 1, Hq = 2, Hkv = 1, Sq = Skv = 129, d = 16 (one key past a tile)",
+      "scalars": {
+        "B": 1,
+        "Hq": 2,
+        "Hkv": 1,
+        "Sq": 129,
+        "Skv": 129,
+        "d": 16
+      }
+    },
+    {
+      "name": "B = 1, Hq = 4, Hkv = 2, Sq = 17, Skv = 64, d = 64, huge scores (needs the max trick)",
+      "scalars": {
+        "B": 1,
+        "Hq": 4,
+        "Hkv": 2,
+        "Sq": 17,
+        "Skv": 64,
+        "d": 64
+      },
+      "gen": {
+        "Q": {
+          "kind": "normal",
+          "mean": 0,
+          "std": 6
+        },
+        "K": {
+          "kind": "normal",
+          "mean": 0,
+          "std": 6
+        }
+      }
+    },
+    {
+      "name": "B = 1, Hq = 4, Hkv = 2, Sq = 40, Skv = 100, d = 8, keys grow with position (a visible future key would dominate)",
+      "scalars": {
+        "B": 1,
+        "Hq": 4,
+        "Hkv": 2,
+        "Sq": 40,
+        "Skv": 100,
+        "d": 8
+      },
+      "gen": {
+        "Q": {
+          "kind": "const",
+          "value": 1
+        },
+        "K": {
+          "kind": "arange",
+          "start": 0,
+          "step": 0.05
+        }
+      }
+    },
+    {
+      "name": "B = 2, Hq = 8, Hkv = 2, Sq = 1, Skv = 1100, d = 40 (long decode: the key range is split over blocks)",
+      "scalars": {
+        "B": 2,
+        "Hq": 8,
+        "Hkv": 2,
+        "Sq": 1,
+        "Skv": 1100,
+        "d": 40
+      }
+    },
+    {
+      "name": "B = 1, Hq = 6, Hkv = 3, Sq = 3, Skv = 1000, d = 24 (long cache, 3 new tokens)",
+      "scalars": {
+        "B": 1,
+        "Hq": 6,
+        "Hkv": 3,
+        "Sq": 3,
+        "Skv": 1000,
+        "d": 24
+      }
+    },
+    {
+      "name": "B = 2, Hq = 32, Hkv = 8, Sq = Skv = 1024, d = 64 (prefill)",
+      "scalars": {
+        "B": 2,
+        "Hq": 32,
+        "Hkv": 8,
+        "Sq": 1024,
+        "Skv": 1024,
+        "d": 64
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "4*d*B*(2*Hq*Sq+2*Hkv*Skv)",
+        "flops": "4*d*B*Hq*(Sq*(Skv-Sq)+Sq*(Sq+1)/2)"
+      }
+    },
+    {
+      "name": "B = 4, Hq = 32, Hkv = 8, Sq = 1, Skv = 8192, d = 128 (decode)",
+      "scalars": {
+        "B": 4,
+        "Hq": 32,
+        "Hkv": 8,
+        "Sq": 1,
+        "Skv": 8192,
+        "d": 128
+      },
+      "heavy": true,
+      "oracle": "gpu",
+      "bench": {
+        "bytes": "4*d*B*(2*Hq*Sq+2*Hkv*Skv)",
+        "flops": "4*d*B*Hq*(Sq*(Skv-Sq)+Sq*(Sq+1)/2)"
+      }
+    }
+  ],
+  "sanitizers": [
+    "memcheck",
+    "racecheck"
+  ],
+  "timeout_s": 60,
+  "languages": {
+    "cuda": {
+      "status": "full"
+    },
+    "triton": {
+      "status": "full",
+      "reason": "GQA: q heads share a kv head; tl.dot tiles over the group, causal mask aligned to the end.",
+      "note": "Map (batch, kv head) to the grid and treat the g query heads as a contiguous row block; split-K for Sq=1 decode with a merge pass.",
+      "perf": true
+    }
   }
- ],
- "sanitizers": [
-  "memcheck",
-  "racecheck"
- ],
- "timeout_s": 60,
- "languages": {
-  "cuda": {"status": "full"},
-  "triton": {"status": "full", "reason": "GQA: q heads share a kv head; tl.dot tiles over the group, causal mask aligned to the end.", "note": "Map (batch, kv head) to the grid and treat the g query heads as a contiguous row block; split-K for Sq=1 decode with a merge pass."}
- }
 }

@@ -1,0 +1,6 @@
+- `Q`, `K` and `V` must not be modified. `output` (`H*S*d`) is uninitialized; every element must be written.
+- Query `i` of every head sees exactly the keys `j` with `max(0, i - W + 1) <= j <= i` (both ends inclusive). `W = 1` gives `output = V`; `W >= S` is plain causal attention.
+- Take the maximum and sum over visible keys only; the first visited tile may be entirely left of some rows' windows, so handle the "no key seen yet" case without producing NaN.
+- Layout: element `(h, i, c)` of `Q`, `K`, `V`, `output` is at `(h*S + i)*d + c`, row-major.
+- `1 <= H <= 64`, `1 <= S <= 16,384`, `1 <= d <= 128`, `1 <= W <= 1,000,000`; mask key tails and columns past `d`. Scores reach magnitude ~100.
+- Compared with atol 1e-4 and rtol 1e-3.

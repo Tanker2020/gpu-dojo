@@ -1,0 +1,4 @@
+- `Q`, `K` and `V` (`S x d`, row-major) must not be modified. `output` (`S x d`) is uninitialized; every element must be written.
+- Query `i` sees exactly the keys `j <= i`; the key at `i` is included and key `i + 1` is not. Row 0 must return `V[0]`.
+- Take the maximum and sum over visible keys only; scores reach magnitude ~100 and the future keys may have the largest scores. Mask the last key tile and columns past `d`.
+- `1 <= S <= 16,384`, `1 <= d <= 128`; compared with atol 1e-4 and rtol 1e-3.

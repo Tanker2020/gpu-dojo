@@ -1,0 +1,6 @@
+- `Q`, `K` and `V` must not be modified. `output` (`B*Hq*Sq*d`) is uninitialized; every element must be written.
+- Query head `h` uses key/value head `h / (Hq / Hkv)` (contiguous groups, not `h % Hkv`). `Hq` is a multiple of `Hkv`.
+- Mask is causal aligned to the END of the keys: query `i` sees keys `0 .. Skv - Sq + i`, itself included. There is no mask on query rows; with `Sq = 1` the query sees all `Skv` keys.
+- Layout: `(b, h, i, c)` of `Q`/`output` is at `((b*Hq + h)*Sq + i)*d + c`; `(b, k, j, c)` of `K`/`V` is at `((b*Hkv + k)*Skv + j)*d + c`.
+- `1 <= Hkv <= Hq <= 64`, `1 <= Sq <= Skv <= 8,192`, `1 <= d <= 128`, `B*Hkv*Skv*d <= 134,217,728`; mask key tails and columns past `d`. Scores reach magnitude ~100, so subtract the visible maximum.
+- Compared with atol 1e-4 and rtol 1e-3.
